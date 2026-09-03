@@ -1,0 +1,8 @@
+﻿services:
+  diplomagit:
+    image: diplomagit
+    build:
+      context: .
+      dockerfile: DiplomaGit/Dockerfile
+    ports:
+      - "8080:8080"

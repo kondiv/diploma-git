@@ -1,0 +1,6 @@
+@DiplomaGit_HostAddress = http://localhost:5097
+
+GET {{DiplomaGit_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
