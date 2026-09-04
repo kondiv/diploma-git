@@ -1,8 +1,29 @@
 ﻿services:
+
   diplomagit:
     image: diplomagit
+    container_name: diplomagit
+    restart: unless-stopped
     build:
       context: .
       dockerfile: DiplomaGit/Dockerfile
     ports:
       - "8080:8080"
+    depends_on:
+      - postgres
+
+  postgres:
+    image: postgres:16
+    container_name: diplomagit-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: diplomagit
+      POSTGRES_USER: diplomagit
+      POSTGRES_PASSWORD: diplomagit
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
