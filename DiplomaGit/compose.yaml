@@ -13,7 +13,7 @@
       - postgres
 
   postgres:
-    image: postgres:16
+    image: postgres:18
     container_name: diplomagit-postgres
     restart: unless-stopped
     environment:
