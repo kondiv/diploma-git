@@ -29,6 +29,7 @@
     </ItemGroup>
 
     <ItemGroup>
+      <ProjectReference Include="..\DiplomaGit.Application\DiplomaGit.Application.csproj" />
       <ProjectReference Include="..\DiplomaGit.Infrastructure\DiplomaGit.Infrastructure.csproj" />
     </ItemGroup>
 

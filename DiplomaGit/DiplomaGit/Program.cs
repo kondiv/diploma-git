@@ -1,3 +1,4 @@
+using DiplomaGit.Exceptions;
 using DiplomaGit.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
@@ -11,7 +12,8 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
-
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -20,7 +22,7 @@ if (app.Environment.IsDevelopment())
 
     app.MapScalarApiReference();
 }
-
+app.UseExceptionHandler();
 app.UseAuthorization();
 
 app.MapControllers();
