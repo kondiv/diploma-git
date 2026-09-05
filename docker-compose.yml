@@ -1,0 +1,35 @@
+version: "3.8"
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:25.0
+    command: start-dev
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    ports:
+      - "8081:8080"
+
+  gateway:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      APP_ENV: development
+      PORT: 8080
+      # Keycloak reachable from inside the compose network at http://keycloak:8080
+      KEYCLOAK_ISSUER_URL: http://keycloak:8080/realms/myrealm
+      KEYCLOAK_AUDIENCE: my-gateway-client
+      BACKEND_URL: http://backend:9000
+      ALLOWED_ORIGINS: http://localhost:3000
+      RATE_LIMIT_RPS: "2"
+      RATE_LIMIT_BURST: "10"
+    depends_on:
+      - keycloak
+      - backend
+
+  # Placeholder for your real backend service — replace with your actual image.
+  backend:
+    image: kennethreitz/httpbin
+    ports:
+      - "9000:80"
