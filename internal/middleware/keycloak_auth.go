@@ -13,11 +13,6 @@ type kcContextKey string
 
 const keycloakClaimsKey kcContextKey = "keycloak_claims"
 
-// RequireKeycloakAuth validates the Authorization: Bearer <token> header
-// against Keycloak's published JWKS. Any request without a valid, unexpired,
-// correctly-issued token is rejected with 401 before it ever reaches the
-// proxy to the backend — the backend never has to trust an unauthenticated
-// caller.
 func RequireKeycloakAuth(validator *security.KeycloakValidator) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -41,9 +36,6 @@ func RequireKeycloakAuth(validator *security.KeycloakValidator) func(http.Handle
 	}
 }
 
-// RequireRealmRole builds on RequireKeycloakAuth to also enforce that the
-// caller's token carries a specific realm role (e.g. "admin"). Mount it after
-// RequireKeycloakAuth on routes that need coarse-grained authorization.
 func RequireRealmRole(role string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

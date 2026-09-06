@@ -18,9 +18,6 @@ func (r *statusRecorder) WriteHeader(status int) {
 	r.ResponseWriter.WriteHeader(status)
 }
 
-// RequestLogger logs method, path, status, latency, and request ID for every
-// request. It deliberately never logs headers, bodies, tokens, or passwords —
-// only metadata needed for observability and incident response.
 func RequestLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()

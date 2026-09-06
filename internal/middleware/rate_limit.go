@@ -9,11 +9,6 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// IPRateLimiter maintains a token-bucket limiter per client IP address. This
-// protects sensitive endpoints (register/login/refresh) from brute-force and
-// credential-stuffing attacks without requiring an external dependency like
-// Redis for a single-instance deployment. For multi-instance deployments,
-// swap this for a shared store (e.g. Redis) behind the same interface.
 type IPRateLimiter struct {
 	mu       sync.Mutex
 	visitors map[string]*visitor

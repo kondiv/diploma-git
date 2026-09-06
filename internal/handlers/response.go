@@ -23,16 +23,10 @@ func writeJSON(w http.ResponseWriter, status int, payload interface{}) {
 	}
 }
 
-// writeError sends a generic, safe error message to the client while the
-// caller is expected to have already logged the underlying detail
-// server-side. This prevents leaking internals (stack traces, SQL errors,
-// file paths) to callers.
 func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, errorResponse{Error: message})
 }
 
-// decodeJSON parses a JSON request body into dst with a size limit to guard
-// against oversized payloads being used for resource-exhaustion attacks.
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst interface{}) error {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1 MiB
 	dec := json.NewDecoder(r.Body)

@@ -1,8 +1,3 @@
-// Package security: Keycloak JWKS support. Keycloak signs access tokens with
-// RS256 using a per-realm keypair whose public half is published at
-// {issuer}/protocol/openid-connect/certs. We fetch and cache those keys and
-// verify tokens locally (no network round-trip to Keycloak per request),
-// refreshing only when we see an unknown key id (kid).
 package security
 
 import (
@@ -29,7 +24,6 @@ type jwksResponse struct {
 	Keys []jwk `json:"keys"`
 }
 
-// JWKSCache holds RSA public keys keyed by kid, refreshed from Keycloak.
 type JWKSCache struct {
 	jwksURL string
 	client  *http.Client
@@ -37,7 +31,7 @@ type JWKSCache struct {
 	mu          sync.RWMutex
 	keys        map[string]*rsa.PublicKey
 	lastFetch   time.Time
-	minInterval time.Duration // floor between forced refreshes, to blunt DoS via bogus kids
+	minInterval time.Duration
 }
 
 func NewJWKSCache(jwksURL string) *JWKSCache {
@@ -49,8 +43,6 @@ func NewJWKSCache(jwksURL string) *JWKSCache {
 	}
 }
 
-// Get returns the public key for kid, refreshing the key set from Keycloak
-// if kid is not currently cached (handles Keycloak's periodic key rotation).
 func (c *JWKSCache) Get(kid string) (*rsa.PublicKey, error) {
 	c.mu.RLock()
 	key, ok := c.keys[kid]
@@ -76,7 +68,7 @@ func (c *JWKSCache) refresh() error {
 	c.mu.Lock()
 	if time.Since(c.lastFetch) < c.minInterval {
 		c.mu.Unlock()
-		return nil // rate-limit refreshes so a flood of bad kids can't hammer Keycloak
+		return nil
 	}
 	c.lastFetch = time.Now()
 	c.mu.Unlock()

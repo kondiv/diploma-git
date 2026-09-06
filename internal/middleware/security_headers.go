@@ -2,9 +2,6 @@ package middleware
 
 import "net/http"
 
-// SecurityHeaders sets a conservative set of hardening headers on every
-// response. These mitigate MIME-sniffing, clickjacking, and encourage
-// browsers to only ever talk to this service over TLS.
 func SecurityHeaders(isProd bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

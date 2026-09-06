@@ -18,16 +18,6 @@ import (
 	"authgateway/internal/security"
 )
 
-// New builds the fully-wired HTTP server. Route layout:
-//
-//	GET  /healthz          - liveness probe, no auth (for load balancers/orchestrators)
-//	*    /api/*            - proxied to BackendURL, requires a valid Keycloak access token
-//
-// Registration, login, logout, and token refresh are NOT implemented here —
-// they belong to Keycloak (hosted login pages / Authorization Code + PKCE
-// flow, or the Keycloak Admin REST API if you need a custom UI). This
-// service only ever sees and verifies the access token Keycloak already
-// issued.
 func New(cfg *config.Config) (*http.Server, error) {
 	validator := security.NewKeycloakValidator(cfg.KeycloakJWKSURL, cfg.KeycloakIssuerURL, cfg.KeycloakAudience)
 
@@ -63,11 +53,8 @@ func New(cfg *config.Config) (*http.Server, error) {
 	r.Route("/api", func(api chi.Router) {
 		api.Use(limiter.Limit)
 		api.Use(middleware.RequireKeycloakAuth(validator))
-		// Mounting the proxy on a wildcard forwards every method and every
-		// sub-path under /api/* to the backend, e.g. /api/orders/42 ->
-		// {BACKEND_URL}/api/orders/42. Add middleware.RequireRealmRole("admin")
-		// on specific sub-routes if some backend endpoints need it.
 		api.Handle("/*", proxy)
+
 	})
 
 	srv := &http.Server{

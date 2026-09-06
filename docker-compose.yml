@@ -7,8 +7,12 @@ services:
     environment:
       KEYCLOAK_ADMIN: admin
       KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: 172.19.144.1
+      KC_HTTP_PORT: 8080
     ports:
       - "8081:8080"
+    volumes:
+      - keycloak_data:/opt/keycloak/data 
 
   gateway:
     build: .
@@ -18,9 +22,9 @@ services:
       APP_ENV: development
       PORT: 8080
       # Keycloak reachable from inside the compose network at http://keycloak:8080
-      KEYCLOAK_ISSUER_URL: http://keycloak:8080/realms/myrealm
+      KEYCLOAK_ISSUER_URL: http://172.19.144.1:8081/realms/myrealm
       KEYCLOAK_AUDIENCE: my-gateway-client
-      BACKEND_URL: http://backend:9000
+      BACKEND_URL: http://backend:80
       ALLOWED_ORIGINS: http://localhost:3000
       RATE_LIMIT_RPS: "2"
       RATE_LIMIT_BURST: "10"
@@ -33,3 +37,6 @@ services:
     image: kennethreitz/httpbin
     ports:
       - "9000:80"
+
+volumes:
+      keycloak_data:
