@@ -8,7 +8,11 @@ ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 
 # Копируем только .csproj всех проектов решения — это даёт кэшируемый слой restore
+COPY ["Directory.Packages.props", "."]
+COPY ["Directory.Build.props", "."]
 COPY ["DiplomaGit/DiplomaGit.csproj", "DiplomaGit/"]
+COPY ["DiplomaGit.Domain/DiplomaGit.Domain.csproj", "DiplomaGit.Domain/"]
+COPY ["DiplomaGit.Application/DiplomaGit.Application.csproj", "DiplomaGit.Application/"]
 COPY ["DiplomaGit.Infrastructure/DiplomaGit.Infrastructure.csproj", "DiplomaGit.Infrastructure/"]
 
 RUN --mount=type=cache,target=/root/.nuget/packages \

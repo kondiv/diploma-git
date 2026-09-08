@@ -5,7 +5,10 @@
     <File Path="Directory.Packages.props" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="DiplomaGit.Application/DiplomaGit.Application.csproj" />
+    <Project Path="DiplomaGit.Domain/DiplomaGit.Domain.csproj" />
     <Project Path="DiplomaGit.Infrastructure\DiplomaGit.Infrastructure.csproj" Type="C#" />
     <Project Path="DiplomaGit/DiplomaGit.csproj" />
+    <Project Path="Migrations/Migrations.csproj" />
   </Folder>
 </Solution>
