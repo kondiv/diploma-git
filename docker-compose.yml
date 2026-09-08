@@ -12,7 +12,7 @@ services:
     ports:
       - "8081:8080"
     volumes:
-      - ./keycloak-export.json:/opt/keycloak/data/import/realm.json:ro
+      - ./myrealm.json:/opt/keycloak/data/import/realm.json:ro
       - keycloak_data:/opt/keycloak/data
 
   gateway:
