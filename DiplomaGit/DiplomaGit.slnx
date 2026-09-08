@@ -1,7 +1,11 @@
 <Solution>
   <Folder Name="/Solution Items/">
     <File Path="../compose.yaml" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
   </Folder>
-  <Project Path="DiplomaGit.Infrastructure\DiplomaGit.Infrastructure.csproj" Type="Classic C#" />
-  <Project Path="DiplomaGit/DiplomaGit.csproj" />
+  <Folder Name="/src/">
+    <Project Path="DiplomaGit.Infrastructure\DiplomaGit.Infrastructure.csproj" Type="C#" />
+    <Project Path="DiplomaGit/DiplomaGit.csproj" />
+  </Folder>
 </Solution>
