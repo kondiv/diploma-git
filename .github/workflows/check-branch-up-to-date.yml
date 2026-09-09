@@ -25,6 +25,6 @@ jobs:
           BEHIND=$(git rev-list --count HEAD..origin/main)
           echo "Ветка отстаёт от main на $BEHIND коммит(ов)"
           if [ "$BEHIND" -gt 0 ]; then
-            echo "::warning::Ветка отстаёт от main на $BEHIND коммит(ов). Обнови её через кнопку 'Update branch' в PR или локально: git merge origin/main"
+            echo "::warning::Ветка отстаёт от main на $BEHIND коммит(ов). Обнови её локально: git merge origin/main"
             exit 1
           fi
