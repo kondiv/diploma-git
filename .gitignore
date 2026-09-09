@@ -480,3 +480,49 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+
+# Go build artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.prof
+/bin/
+/pkg/
+/dist/
+/out/
+/tmp/
+/logs/
+
+# Go workspace
+go.work
+go.work.sum
+
+# Dependency vendoring
+vendor/
+
+# Binary name of your application (adjust if needed)
+/gateway
+/authgateway
+
+# IDE specific (already partly present, but ensure coverage)
+.idea/
+.vscode/
+*.iml
+
+# Environment files (already have .env, but add variants)
+.env
+.env.local
+.env.*.local
+
+# Temporary swap files (already present at end, but keep)
+*.swp
+*.swo
+
+# If you have exported realm JSON files with secrets, you can uncomment:
+# myrealm.json
+# keycloak-export.json
