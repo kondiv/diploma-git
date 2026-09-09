@@ -1,0 +1,30 @@
+name: Check branch is up to date with main
+
+on:
+  push:
+    branches-ignore:
+      - main
+  pull_request:
+    types: [ opened, synchronize, reopened ]
+
+jobs:
+  check-up-to-date:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - name: Compare with main
+        run: |
+          git fetch origin main
+          BEHIND=$(git rev-list --count HEAD..origin/main)
+          echo "Ветка отстаёт от main на $BEHIND коммит(ов)"
+          if [ "$BEHIND" -gt 0 ]; then
+            echo "::warning::Ветка отстаёт от main на $BEHIND коммит(ов). Обнови её через кнопку 'Update branch' в PR или локально: git merge origin/main"
+            exit 1
+          fi
