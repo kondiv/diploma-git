@@ -2,10 +2,10 @@
 
 CREATE TABLE IF NOT EXISTS groups
 (
-    id         uuid                     NOT NULL,
-    name       varchar(200)             NOT NULL,
-    created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
+    id             uuid         NOT NULL,
+    name           varchar(200) NOT NULL,
+    created_at_utc timestamp    NOT NULL,
+    updated_at_utc timestamp    NOT NULL,
     CONSTRAINT pk_groups PRIMARY KEY (id)
     );
 

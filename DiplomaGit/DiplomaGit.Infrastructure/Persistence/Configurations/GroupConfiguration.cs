@@ -20,11 +20,11 @@ public sealed class GroupConfiguration : IEntityTypeConfiguration<Group>
             .HasColumnName("name")
             .HasMaxLength(Constraints.NameMaxLength);
 
-        builder.Property(g => g.CreatedAt)
+        builder.Property(g => g.CreatedAtUtc)
             .HasColumnName("created_at_utc")
             .HasColumnType("timestamp");
 
-        builder.Property(g => g.UpdatedAt)
+        builder.Property(g => g.UpdatedAtUtc)
             .HasColumnName("updated_at_utc")
             .HasColumnType("timestamp");
         

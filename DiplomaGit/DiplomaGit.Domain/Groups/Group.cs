@@ -8,9 +8,9 @@ public sealed class Group : Entity
 
     public string Name { get; private set; } = null!;
     
-    public DateTime CreatedAt { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
 
-    public DateTime UpdatedAt { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
 
     public IReadOnlyCollection<GroupMember> Members => _members.AsReadOnly();
     
@@ -18,11 +18,11 @@ public sealed class Group : Entity
     {
     }
 
-    private Group(Guid id, string name, DateTime createdAt) : base(id)
+    private Group(Guid id, string name, DateTime createdAtUtc) : base(id)
     {
         Name = name;
-        CreatedAt = createdAt;
-        UpdatedAt = createdAt;
+        CreatedAtUtc = createdAtUtc;
+        UpdatedAtUtc = createdAtUtc;
     }
 
     public static Group Create(string name)
@@ -80,7 +80,7 @@ public sealed class Group : Entity
         _members.FirstOrDefault(m => m.UserId == userId)
         ?? throw new InvalidOperationException($"Пользователь '{userId}' не состоит в группе '{Id}'.");
 
-    private void Touch() => UpdatedAt = DateTime.UtcNow;
+    private void Touch() => UpdatedAtUtc = DateTime.UtcNow;
 
     private static string NormalizeAndValidateName(string name)
     {
