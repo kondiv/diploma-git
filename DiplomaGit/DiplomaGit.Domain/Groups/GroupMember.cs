@@ -30,5 +30,11 @@ public sealed class GroupMember : Entity
         return new GroupMember(Guid.CreateVersion7(), groupId, userId, role);
     }
 
-    internal void ChangeRole(GroupRole newRole) => Role = newRole;
+    internal void ChangeRole(GroupRole newRole)
+    {
+        if (!Enum.IsDefined(newRole))
+            throw new ArgumentOutOfRangeException(nameof(newRole), newRole, "Неизвестная роль участника группы.");
+
+        Role = newRole;
+    }
 }
