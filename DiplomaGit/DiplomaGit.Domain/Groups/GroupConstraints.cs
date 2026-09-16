@@ -1,6 +1,6 @@
 ﻿namespace DiplomaGit.Domain.Groups;
 
-public static class Constraints
+public static class GroupConstraints
 {
     public const int NameMaxLength = 200;
 
