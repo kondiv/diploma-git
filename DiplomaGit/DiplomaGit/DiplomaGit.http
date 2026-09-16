@@ -1,6 +1,18 @@
 @DiplomaGit_HostAddress = http://localhost:5097
+@AccessToken = replace-with-keycloak-access-token
 
-GET {{DiplomaGit_HostAddress}}/weatherforecast/
+GET {{DiplomaGit_HostAddress}}/api/v1/users/me
 Accept: application/json
+Authorization: Bearer {{AccessToken}}
+
+###
+
+PATCH {{DiplomaGit_HostAddress}}/api/v1/users/me
+Content-Type: application/json
+Authorization: Bearer {{AccessToken}}
+
+{
+  "displayName": "Demo User"
+}
 
 ###

@@ -1,9 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="..\DiplomaGit.Domain\DiplomaGit.Domain.csproj" />
+    <PackageReference Include="ErrorOr" />
   </ItemGroup>
   <ItemGroup>
-    <Folder Include="Repositories\" />
-    <Folder Include="Services\" />
+    <ProjectReference Include="..\DiplomaGit.Domain\DiplomaGit.Domain.csproj" />
   </ItemGroup>
 </Project>

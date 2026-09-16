@@ -66,6 +66,10 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .HasColumnType("timestamp with time zone")
             .IsRequired();
 
+        builder.Property<uint>("Version")
+            .HasColumnName("xmin")
+            .IsRowVersion();
+
         builder.HasIndex(u => new { u.IdentityIssuer, u.IdentitySubject })
             .IsUnique()
             .HasDatabaseName("ux_users_identity_issuer_identity_subject");

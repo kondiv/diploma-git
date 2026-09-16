@@ -30,3 +30,7 @@ jobs:
       - name: Build
         working-directory: DiplomaGit
         run: dotnet build --no-restore --configuration Release
+
+      - name: Run tests
+        working-directory: DiplomaGit
+        run: dotnet test --no-restore --no-build --configuration Release

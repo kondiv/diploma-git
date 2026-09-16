@@ -58,15 +58,12 @@ public sealed class User : Entity
         string? email,
         bool emailVerified)
     {
-        ValidateRequired(identityIssuer, UserConstraints.IdentityIssuerMaxLength, nameof(identityIssuer));
-        ValidateRequired(identitySubject, UserConstraints.IdentitySubjectMaxLength, nameof(identitySubject));
+        UserRules.EnsureValid(UserRules.ValidateIdentityIssuer(identityIssuer));
+        UserRules.EnsureValid(UserRules.ValidateIdentitySubject(identitySubject));
 
-        var normalizedUsername = NormalizeRequired(username, UserConstraints.UsernameMaxLength, nameof(username));
-        var normalizedDisplayName = NormalizeRequired(
-            displayName,
-            UserConstraints.DisplayNameMaxLength,
-            nameof(displayName));
-        var (normalizedEmailValue, normalizedEmail) = NormalizeEmail(email, emailVerified);
+        var normalizedUsername = UserRules.NormalizeUsername(username);
+        var normalizedDisplayName = UserRules.NormalizeDisplayName(displayName);
+        var (normalizedEmailValue, normalizedEmail) = UserRules.NormalizeEmail(email, emailVerified);
         var now = DateTime.UtcNow;
 
         return new User(
@@ -81,17 +78,17 @@ public sealed class User : Entity
             now);
     }
 
-    public void SynchronizeIdentity(string username, string? email, bool emailVerified)
+    public bool SynchronizeIdentity(string username, string? email, bool emailVerified)
     {
-        var normalizedUsername = NormalizeRequired(username, UserConstraints.UsernameMaxLength, nameof(username));
-        var (normalizedEmailValue, normalizedEmail) = NormalizeEmail(email, emailVerified);
+        var normalizedUsername = UserRules.NormalizeUsername(username);
+        var (normalizedEmailValue, normalizedEmail) = UserRules.NormalizeEmail(email, emailVerified);
 
         if (Username == normalizedUsername
             && Email == normalizedEmailValue
             && NormalizedEmail == normalizedEmail
             && EmailVerified == emailVerified)
         {
-            return;
+            return false;
         }
 
         Username = normalizedUsername;
@@ -99,86 +96,45 @@ public sealed class User : Entity
         NormalizedEmail = normalizedEmail;
         EmailVerified = emailVerified;
         Touch();
+        return true;
     }
 
-    public void ChangeDisplayName(string displayName)
+    public bool ChangeDisplayName(string displayName)
     {
-        var normalizedDisplayName = NormalizeRequired(
-            displayName,
-            UserConstraints.DisplayNameMaxLength,
-            nameof(displayName));
+        var normalizedDisplayName = UserRules.NormalizeDisplayName(displayName);
 
         if (DisplayName == normalizedDisplayName)
-            return;
+            return false;
 
         DisplayName = normalizedDisplayName;
         Touch();
+        return true;
     }
 
-    public void SetAvatar(string avatarKey)
+    public bool SetAvatar(string avatarKey)
     {
-        var normalizedAvatarKey = NormalizeRequired(
-            avatarKey,
-            UserConstraints.AvatarKeyMaxLength,
-            nameof(avatarKey));
+        var normalizedAvatarKey = UserRules.NormalizeAvatarKey(avatarKey);
 
         if (AvatarKey == normalizedAvatarKey)
-            return;
+            return false;
 
         AvatarKey = normalizedAvatarKey;
         Touch();
+        return true;
     }
 
-    public void RemoveAvatar()
+    public bool RemoveAvatar()
     {
         if (AvatarKey is null)
-            return;
+            return false;
 
         AvatarKey = null;
         Touch();
+        return true;
     }
 
-    private void Touch() => UpdatedAtUtc = DateTime.UtcNow;
-
-    private static (string? Email, string? NormalizedEmail) NormalizeEmail(
-        string? email,
-        bool emailVerified)
+    private void Touch()
     {
-        if (string.IsNullOrWhiteSpace(email))
-        {
-            if (emailVerified)
-                throw new ArgumentException("Отсутствующий email не может быть подтверждён.", nameof(emailVerified));
-
-            return (null, null);
-        }
-
-        var normalizedEmailValue = email.Trim();
-        if (normalizedEmailValue.Length > UserConstraints.EmailMaxLength)
-        {
-            throw new ArgumentException(
-                $"Email не может превышать {UserConstraints.EmailMaxLength} символов.",
-                nameof(email));
-        }
-
-        return (normalizedEmailValue, normalizedEmailValue.ToLowerInvariant());
-    }
-
-    private static string NormalizeRequired(string value, int maxLength, string parameterName)
-    {
-        ValidateRequired(value, maxLength, parameterName);
-        return value.Trim();
-    }
-
-    private static void ValidateRequired(string value, int maxLength, string parameterName)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            throw new ArgumentException("Значение не может быть пустым.", parameterName);
-
-        if (value.Length > maxLength)
-        {
-            throw new ArgumentException(
-                $"Значение не может превышать {maxLength} символов.",
-                parameterName);
-        }
+        UpdatedAtUtc = DateTime.UtcNow;
     }
 }
