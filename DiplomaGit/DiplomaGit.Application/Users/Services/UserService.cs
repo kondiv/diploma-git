@@ -1,8 +1,7 @@
-using System.Security.Cryptography;
-using System.Text;
 using DiplomaGit.Application.Common.Interfaces;
 using DiplomaGit.Application.Users.Errors;
 using DiplomaGit.Application.Users.Interfaces;
+using DiplomaGit.Application.Users.Mappings;
 using DiplomaGit.Application.Users.Models;
 using DiplomaGit.Domain.Users;
 using ErrorOr;
@@ -23,7 +22,7 @@ public sealed class UserService(
         var currentUser = await currentUserProvider.GetAsync(cancellationToken);
         return currentUser.IsError
             ? currentUser.Errors
-            : MapCurrent(currentUser.Value);
+            : UserMapper.ToCurrentProfile(currentUser.Value);
     }
 
     public async Task<ErrorOr<PublicUserProfile>> GetByIdAsync(
@@ -35,7 +34,7 @@ public sealed class UserService(
             return authenticationResult.Errors;
 
         if (authenticationResult.Value.Id == userId)
-            return MapPublic(authenticationResult.Value);
+            return UserMapper.ToPublicProfile(authenticationResult.Value);
 
         var user = await userRepository.GetByIdAsync(
             userId,
@@ -44,16 +43,16 @@ public sealed class UserService(
 
         return user is null
             ? UserErrors.NotFound(userId)
-            : MapPublic(user);
+            : UserMapper.ToPublicProfile(user);
     }
 
     public async Task<ErrorOr<UserProfile>> ChangeDisplayNameAsync(
         string displayName,
         CancellationToken cancellationToken = default)
     {
-        var validationResult = UserInputValidator.ValidateDisplayName(displayName);
-        if (validationResult.IsError)
-            return validationResult.Errors;
+        var violation = UserRules.ValidateDisplayName(displayName);
+        if (violation is not null)
+            return UserErrors.FromRuleViolation(violation);
 
         var currentUser = await currentUserProvider.GetAsync(cancellationToken);
         if (currentUser.IsError)
@@ -61,12 +60,12 @@ public sealed class UserService(
 
         var user = currentUser.Value;
         if (!user.ChangeDisplayName(displayName))
-            return MapCurrent(user);
+            return UserMapper.ToCurrentProfile(user);
 
         var saveResult = await unitOfWork.SaveChangesAsync(cancellationToken);
         return saveResult.IsError
             ? saveResult.Errors
-            : MapCurrent(user);
+            : UserMapper.ToCurrentProfile(user);
     }
 
     public async Task<ErrorOr<UserProfile>> UploadAvatarAsync(
@@ -107,7 +106,7 @@ public sealed class UserService(
         if (oldAvatarKey is not null)
             await avatarStorage.DeleteAsync(oldAvatarKey, CancellationToken.None);
 
-        return MapCurrent(user);
+        return UserMapper.ToCurrentProfile(user);
     }
 
     public async Task<ErrorOr<Deleted>> DeleteAvatarAsync(
@@ -196,31 +195,6 @@ public sealed class UserService(
         }
 
         return null;
-    }
-
-    private static UserProfile MapCurrent(User user) => new(
-        user.Id,
-        user.Username,
-        user.DisplayName,
-        user.Email,
-        user.EmailVerified,
-        GetAvatarVersion(user.AvatarKey),
-        user.CreatedAtUtc,
-        user.UpdatedAtUtc);
-
-    private static PublicUserProfile MapPublic(User user) => new(
-        user.Id,
-        user.Username,
-        user.DisplayName,
-        GetAvatarVersion(user.AvatarKey));
-
-    private static string? GetAvatarVersion(string? avatarKey)
-    {
-        if (avatarKey is null)
-            return null;
-
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(avatarKey));
-        return Convert.ToHexString(hash.AsSpan(0, 8));
     }
 
     private sealed record AvatarFormat(string Extension, string ContentType);

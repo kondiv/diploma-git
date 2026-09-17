@@ -1,8 +1,12 @@
 using DiplomaGit;
 using DiplomaGit.Infrastructure;
+using DiplomaGit.Logging;
+using DiplomaGit.OpenApi;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddStructuredLogging();
 
 builder.Services
     .AddApplication()
@@ -11,11 +15,14 @@ builder.Services
 
 var app = builder.Build();
 
+app.UseStructuredRequestLogging();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 
-    app.MapScalarApiReference();
+    app.MapScalarApiReference(options =>
+        options.AddPreferredSecuritySchemes(OpenApiSecuritySchemes.Bearer));
 }
 
 app.UseExceptionHandler();

@@ -1,6 +1,7 @@
 using DiplomaGit.Application.Contracts.Users.Requests;
 using DiplomaGit.Application.Contracts.Users.Responses;
 using DiplomaGit.Application.Users.Interfaces;
+using DiplomaGit.Application.Users.Mappings;
 using DiplomaGit.Application.Users.Models;
 using DiplomaGit.Application.Users.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -24,7 +25,7 @@ public sealed class UsersController(IUserService userService) : ControllerBase
         var result = await userService.GetCurrentAsync(cancellationToken);
         return result.IsError
             ? this.Problem(result.Errors)
-            : Ok(MapCurrent(result.Value));
+            : Ok(ToResponse(result.Value));
     }
 
     /// <summary>Изменяет отображаемое имя текущего пользователя.</summary>
@@ -43,7 +44,7 @@ public sealed class UsersController(IUserService userService) : ControllerBase
 
         return result.IsError
             ? this.Problem(result.Errors)
-            : Ok(MapCurrent(result.Value));
+            : Ok(ToResponse(result.Value));
     }
 
     /// <summary>Загружает или заменяет аватар текущего пользователя.</summary>
@@ -69,7 +70,7 @@ public sealed class UsersController(IUserService userService) : ControllerBase
 
         return result.IsError
             ? this.Problem(result.Errors)
-            : Ok(MapCurrent(result.Value));
+            : Ok(ToResponse(result.Value));
     }
 
     /// <summary>Удаляет аватар текущего пользователя.</summary>
@@ -95,7 +96,7 @@ public sealed class UsersController(IUserService userService) : ControllerBase
         var result = await userService.GetByIdAsync(userId, cancellationToken);
         return result.IsError
             ? this.Problem(result.Errors)
-            : Ok(MapPublic(result.Value));
+            : Ok(ToResponse(result.Value));
     }
 
     /// <summary>Возвращает содержимое аватара пользователя.</summary>
@@ -126,21 +127,15 @@ public sealed class UsersController(IUserService userService) : ControllerBase
     public ActionResult<IReadOnlyCollection<UserGroupMembershipResponse>> GetUserGroups(Guid userId) =>
         throw new NotImplementedException();
 
-    private CurrentUserResponse MapCurrent(UserProfile profile) => new(
-        profile.Id,
-        profile.Username,
-        profile.DisplayName,
-        profile.Email,
-        profile.EmailVerified,
-        GetAvatarUrl(profile.Id, profile.AvatarVersion),
-        profile.CreatedAtUtc,
-        profile.UpdatedAtUtc);
+    private CurrentUserResponse ToResponse(UserProfile profile) =>
+        UserMapper.ToCurrentResponse(
+            profile,
+            GetAvatarUrl(profile.Id, profile.AvatarVersion));
 
-    private PublicUserResponse MapPublic(PublicUserProfile profile) => new(
-        profile.Id,
-        profile.Username,
-        profile.DisplayName,
-        GetAvatarUrl(profile.Id, profile.AvatarVersion));
+    private PublicUserResponse ToResponse(PublicUserProfile profile) =>
+        UserMapper.ToPublicResponse(
+            profile,
+            GetAvatarUrl(profile.Id, profile.AvatarVersion));
 
     private string? GetAvatarUrl(Guid userId, string? avatarVersion) =>
         avatarVersion is null

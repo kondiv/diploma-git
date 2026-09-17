@@ -3,8 +3,10 @@ using DiplomaGit.Application.Common.Interfaces;
 using DiplomaGit.Application.Users.Interfaces;
 using DiplomaGit.Application.Users.Models;
 using DiplomaGit.Application.Users.Services;
+using DiplomaGit.Application.Users.Validation;
 using DiplomaGit.Domain.Users;
 using ErrorOr;
+using Moq;
 using Xunit;
 
 namespace DiplomaGit.UnitTests.Application.Users;
@@ -14,38 +16,66 @@ public sealed class CurrentUserProviderTests
     [Fact]
     public async Task GetAsyncCreatesLocalUserWhenIdentityIsNew()
     {
-        var repository = new FakeUserRepository();
-        var unitOfWork = new FakeUnitOfWork();
-        var sut = new CurrentUserProvider(
-            new FakeIdentityProvider(CreateIdentity()),
-            repository,
-            unitOfWork);
+        var identity = CreateIdentity();
+        var identityProvider = CreateIdentityProvider(identity);
+        var repository = new Mock<IUserRepository>(MockBehavior.Strict);
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+        User? addedUser = null;
+
+        repository
+            .Setup(repository => repository.GetByIdentityAsync(
+                identity.Issuer,
+                identity.Subject,
+                true,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((User?)null);
+        repository
+            .Setup(repository => repository.Add(It.IsAny<User>()))
+            .Callback<User>(user => addedUser = user);
+        unitOfWork
+            .Setup(unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ErrorOr<Success>)Result.Success);
+
+        var sut = CreateSut(identityProvider, repository, unitOfWork);
 
         var result = await sut.GetAsync();
 
         Assert.False(result.IsError);
-        Assert.Same(repository.AddedUser, result.Value);
+        Assert.Same(addedUser, result.Value);
         Assert.Equal("subject-1", result.Value.IdentitySubject);
         Assert.Equal("username", result.Value.DisplayName);
-        Assert.Equal(1, unitOfWork.SaveCalls);
+        unitOfWork.Verify(
+            unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
     public async Task GetAsyncSynchronizesIdentityProjectionWhenUserExists()
     {
+        var identity = CreateIdentity();
         var existingUser = User.Create(
-            "https://issuer.example/realm",
-            "subject-1",
+            identity.Issuer,
+            identity.Subject,
             "old-name",
             "Custom Display Name",
             "old@example.com",
             emailVerified: false);
-        var repository = new FakeUserRepository { ExistingUser = existingUser };
-        var unitOfWork = new FakeUnitOfWork();
-        var sut = new CurrentUserProvider(
-            new FakeIdentityProvider(CreateIdentity()),
-            repository,
-            unitOfWork);
+        var identityProvider = CreateIdentityProvider(identity);
+        var repository = new Mock<IUserRepository>(MockBehavior.Strict);
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+
+        repository
+            .Setup(repository => repository.GetByIdentityAsync(
+                identity.Issuer,
+                identity.Subject,
+                true,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingUser);
+        unitOfWork
+            .Setup(unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ErrorOr<Success>)Result.Success);
+
+        var sut = CreateSut(identityProvider, repository, unitOfWork);
 
         var result = await sut.GetAsync();
 
@@ -54,31 +84,101 @@ public sealed class CurrentUserProviderTests
         Assert.Equal("Custom Display Name", existingUser.DisplayName);
         Assert.Equal("user@example.com", existingUser.Email);
         Assert.True(existingUser.EmailVerified);
-        Assert.Equal(1, unitOfWork.SaveCalls);
+        unitOfWork.Verify(
+            unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task GetAsyncDoesNotSaveWhenIdentityProjectionIsUnchanged()
+    {
+        var identity = CreateIdentity();
+        var existingUser = User.Create(
+            identity.Issuer,
+            identity.Subject,
+            identity.Username,
+            "Custom Display Name",
+            identity.Email,
+            identity.EmailVerified);
+        var identityProvider = CreateIdentityProvider(identity);
+        var repository = new Mock<IUserRepository>(MockBehavior.Strict);
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+
+        repository
+            .Setup(repository => repository.GetByIdentityAsync(
+                identity.Issuer,
+                identity.Subject,
+                true,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingUser);
+
+        var sut = CreateSut(identityProvider, repository, unitOfWork);
+
+        var result = await sut.GetAsync();
+
+        Assert.False(result.IsError);
+        Assert.Same(existingUser, result.Value);
+        unitOfWork.Verify(
+            unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
     public async Task GetAsyncLoadsCreatedUserWhenConcurrentInsertWins()
     {
+        var identity = CreateIdentity();
         var winner = User.Create(
-            "https://issuer.example/realm",
-            "subject-1",
-            "username",
-            "username",
-            "user@example.com",
-            emailVerified: true);
-        var repository = new FakeUserRepository { UserAfterClear = winner };
-        var unitOfWork = new FakeUnitOfWork(PersistenceErrors.UserProfileAlreadyExists);
-        var sut = new CurrentUserProvider(
-            new FakeIdentityProvider(CreateIdentity()),
-            repository,
-            unitOfWork);
+            identity.Issuer,
+            identity.Subject,
+            identity.Username,
+            identity.Username,
+            identity.Email,
+            identity.EmailVerified);
+        var identityProvider = CreateIdentityProvider(identity);
+        var repository = new Mock<IUserRepository>(MockBehavior.Strict);
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+
+        repository
+            .SetupSequence(repository => repository.GetByIdentityAsync(
+                identity.Issuer,
+                identity.Subject,
+                true,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((User?)null)
+            .ReturnsAsync(winner);
+        repository
+            .Setup(repository => repository.Add(It.IsAny<User>()));
+        unitOfWork
+            .Setup(unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ErrorOr<Success>)PersistenceErrors.UserProfileAlreadyExists);
+        unitOfWork
+            .Setup(unitOfWork => unitOfWork.ClearTrackedChanges());
+
+        var sut = CreateSut(identityProvider, repository, unitOfWork);
 
         var result = await sut.GetAsync();
 
         Assert.False(result.IsError);
         Assert.Same(winner, result.Value);
-        Assert.Equal(1, unitOfWork.ClearCalls);
+        unitOfWork.Verify(unitOfWork => unitOfWork.ClearTrackedChanges(), Times.Once);
+    }
+
+    private static CurrentUserProvider CreateSut(
+        Mock<ICurrentIdentityProvider> identityProvider,
+        Mock<IUserRepository> repository,
+        Mock<IUnitOfWork> unitOfWork) => new(
+        identityProvider.Object,
+        repository.Object,
+        unitOfWork.Object,
+        new ExternalIdentityValidator());
+
+    private static Mock<ICurrentIdentityProvider> CreateIdentityProvider(ExternalIdentity identity)
+    {
+        var identityProvider = new Mock<ICurrentIdentityProvider>(MockBehavior.Strict);
+        identityProvider
+            .Setup(provider => provider.GetCurrent())
+            .Returns(identity);
+        return identityProvider;
     }
 
     private static ExternalIdentity CreateIdentity() => new(
@@ -87,53 +187,4 @@ public sealed class CurrentUserProviderTests
         "username",
         "user@example.com",
         EmailVerified: true);
-
-    private sealed class FakeIdentityProvider(ExternalIdentity identity) : ICurrentIdentityProvider
-    {
-        public ErrorOr<ExternalIdentity> GetCurrent() => identity;
-    }
-
-    private sealed class FakeUserRepository : IUserRepository
-    {
-        private int _identityQueries;
-
-        public User? ExistingUser { get; init; }
-
-        public User? UserAfterClear { get; init; }
-
-        public User? AddedUser { get; private set; }
-
-        public Task<User?> GetByIdentityAsync(
-            string identityIssuer,
-            string identitySubject,
-            bool trackChanges,
-            CancellationToken cancellationToken = default)
-        {
-            _identityQueries++;
-            return Task.FromResult(_identityQueries == 1 ? ExistingUser : UserAfterClear);
-        }
-
-        public Task<User?> GetByIdAsync(
-            Guid userId,
-            bool trackChanges,
-            CancellationToken cancellationToken = default) => Task.FromResult<User?>(null);
-
-        public void Add(User user) => AddedUser = user;
-    }
-
-    private sealed class FakeUnitOfWork(params Error[] errors) : IUnitOfWork
-    {
-        public int SaveCalls { get; private set; }
-
-        public int ClearCalls { get; private set; }
-
-        public Task<ErrorOr<Success>> SaveChangesAsync(CancellationToken cancellationToken = default)
-        {
-            SaveCalls++;
-            ErrorOr<Success> result = errors.Length == 0 ? Result.Success : errors.ToList();
-            return Task.FromResult(result);
-        }
-
-        public void ClearTrackedChanges() => ClearCalls++;
-    }
 }
