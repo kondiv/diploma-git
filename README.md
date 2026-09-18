@@ -7,7 +7,7 @@
 - `DiplomaGit/` — ASP.NET Core API, доменная модель, EF Core и DbUp-миграции.
 - `authgateway/` — Go API Gateway с проверкой JWT от Keycloak.
 - `front/react/` — React-фронтенд (Vite + TypeScript); сейчас содержит лендинг. `front/landing/` — исходный HTML-макет лендинга.
-- `compose.yaml` — локальный стенд: backend, gateway, Keycloak, PostgreSQL, MinIO и migrations runner.
+- `compose.yaml` — локальный стенд: frontend, backend, gateway, Keycloak, PostgreSQL, MinIO и migrations runner; `compose.dev.yaml` — override с Vite dev-сервером для фронтенда.
 - `docs/` — продуктовый и технический контекст команды.
 - `AGENTS.md` — постоянные правила работы coding-агентов с репозиторием.
 

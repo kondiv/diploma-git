@@ -37,7 +37,7 @@ services:
       retries: 10
 
   minio:
-    image: minio/minio:latest
+    image: quay.io/minio/minio:latest
     container_name: diplomagit-minio
     restart: unless-stopped
     environment:
@@ -105,6 +105,20 @@ services:
       keycloak:
         condition: service_healthy
       diplomagit:
+        condition: service_started
+
+  frontend:
+    image: diplomagit-frontend
+    container_name: diplomagit-frontend
+    restart: unless-stopped
+    build:
+      context: front/react
+      dockerfile: Dockerfile
+      target: final
+    ports:
+      - "4000:80"
+    depends_on:
+      gateway:
         condition: service_started
 
 volumes:

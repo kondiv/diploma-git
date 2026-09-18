@@ -27,6 +27,24 @@ npm run build
 
 `npm run build` выполняет `tsc -b` и сборку Vite в `dist/`.
 
+## Docker
+
+Из корня репозитория:
+
+```powershell
+docker compose up --build frontend
+```
+
+Production-образ (`Dockerfile`, stage `final`): `npm ci` + `npm run build` в `node:24-alpine`, затем статика раздаётся `nginx:alpine` с SPA-fallback на `index.html`, gzip и долгим кэшем для `assets/*` (`nginx.conf`). Снаружи — `http://localhost:3000`, health check `/healthz`.
+
+Режим разработки с hot reload (stage `dev`):
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml up --build frontend
+```
+
+Исходники монтируются в контейнер, `node_modules` живут в томе `frontend_node_modules`. Переменная `VITE_USE_POLLING=true` включает polling в `vite.config.ts`, иначе Vite не видит изменения через bind mount на Windows/macOS.
+
 ## Структура
 
 ```text
