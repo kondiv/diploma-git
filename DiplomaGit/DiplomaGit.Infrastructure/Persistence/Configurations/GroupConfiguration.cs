@@ -1,4 +1,5 @@
 using DiplomaGit.Domain.Groups;
+using DiplomaGit.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -29,7 +30,7 @@ public sealed class GroupConfiguration : IEntityTypeConfiguration<Group>
 
         builder.Property(g => g.Name)
             .HasColumnName("name")
-            .HasMaxLength(Constraints.NameMaxLength)
+            .HasMaxLength(GroupConstraints.NameMaxLength)
             .IsRequired();
 
         builder.Property(g => g.CreatedByUserId)
@@ -80,5 +81,11 @@ public sealed class GroupConfiguration : IEntityTypeConfiguration<Group>
             .HasForeignKey(m => m.GroupId)
             .HasConstraintName("fk_group_members_groups_group_id")
             .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(g => g.CreatedByUserId)
+            .HasConstraintName("fk_groups_users_created_by_user_id")
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

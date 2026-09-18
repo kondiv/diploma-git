@@ -84,8 +84,8 @@ public sealed class Group : Entity
         if (_members.Any(m => m.UserId == userId))
             throw new InvalidOperationException($"Пользователь '{userId}' уже состоит в группе '{Id}'.");
 
-        if (_members.Count >= Constraints.MaxMembersCount)
-            throw new InvalidOperationException($"Группа не может содержать более {Constraints.MaxMembersCount} участников.");
+        if (_members.Count >= GroupConstraints.MaxMembersCount)
+            throw new InvalidOperationException($"Группа не может содержать более {GroupConstraints.MaxMembersCount} участников.");
 
         var member = GroupMember.Create(Id, userId, GroupRole.Member);
         _members.Add(member);
@@ -302,9 +302,9 @@ public sealed class Group : Entity
 
         var trimmed = name.Trim();
 
-        if (trimmed.Length > Constraints.NameMaxLength)
+        if (trimmed.Length > GroupConstraints.NameMaxLength)
             throw new ArgumentException(
-                $"Название группы не может превышать {Constraints.NameMaxLength} символов.",
+                $"Название группы не может превышать {GroupConstraints.NameMaxLength} символов.",
                 nameof(name));
 
         return trimmed;

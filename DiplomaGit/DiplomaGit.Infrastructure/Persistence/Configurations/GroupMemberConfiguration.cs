@@ -1,4 +1,5 @@
 using DiplomaGit.Domain.Groups;
+using DiplomaGit.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -46,5 +47,11 @@ public sealed class GroupMemberConfiguration : IEntityTypeConfiguration<GroupMem
 
         builder.HasIndex(m => m.UserId)
             .HasDatabaseName("ix_group_members_user_id");
+
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(m => m.UserId)
+            .HasConstraintName("fk_group_members_users_user_id")
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

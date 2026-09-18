@@ -17,8 +17,8 @@ Backend – основной бизнес-сервис (микросервис �
 [Frontend] 
     ↓ (3) запрос к Gateway с Bearer токеном
 [Gateway]
-    ↓ (4) проверяет JWT, валидирует подпись, срок, аудиторию
-    ↓ (5) извлекает sub (user_id) и кладёт в контекст
+    ↓ (4) проверяет JWT, валидирует подпись, срок, issuer и аудиторию
+    ↓ (5) извлекает sub и профильные claims
     ↓ (6) проксирует запрос к Backend, добавляя заголовки X-User-Id, X-User-Email, X-User-Roles
 [Backend]
     ↓ (7) обрабатывает запрос, используя user_id для своей логики
@@ -52,7 +52,11 @@ Keycloak – хранит:
 
 - Специфичные для приложения права (роли администраторов групп и т.д.).
 
-- Связь с sub (Keycloak ID) через поле keycloak_id (UNIQUE).
+- Локальный UUID пользователя, используемый во всех бизнес-связях.
+
+- Связь с OIDC-идентичностью через уникальную пару `identity_issuer + identity_subject`, соответствующую проверенным claims `iss + sub`.
+
+- `DisplayName` и `AvatarKey`. Аватар хранится в файловом хранилище приложения, а не в Keycloak.
 
 (Совет от ИИ) 
 Почему не стоит хранить всех пользователей только в Keycloak:
@@ -67,12 +71,12 @@ Keycloak – хранит:
 Основные поля, которые использует Gateway и бэкенд:
 
 Поле	            Описание	                                    Где используется
-sub	                Уникальный ID пользователя в Keycloak (UUID)	Идентификация пользователя, передаётся в X-User-Id
+sub	                Стабильный subject пользователя у issuer	        Передаётся в X-User-Id; сам по себе не является локальным UserId
 email	            Email пользователя	                            Передаётся в X-User-Email
 preferred_username	Username	                                    Передаётся в X-User-Username
 realm_access.roles	Список глобальных ролей	                        Передаётся в X-User-Roles (для бэкенда)
 aud	                Аудитория (массив)	                            Gateway проверяет, что содержит my-gateway-client
-iss	                Издатель (Issuer)	                            Gateway проверяет, что совпадает KEYCLOAK_ISSUER_URL
+iss	                Издатель (Issuer)	                            Gateway проверяет, что совпадает KEYCLOAK_ISSUER_URL; сейчас не передаёт backend
 exp	                Время истечения	                                Проверяется Gateway
 iat	                Время выдачи	                                Для информации
 
@@ -83,7 +87,7 @@ iat	                Время выдачи	                                Дл
 
 - Проверяет iss, aud, exp.
 
-- Извлекает sub, email, roles и добавляет их в заголовки прокси-запроса к бэкенду.
+- Извлекает sub, email, username, roles и добавляет их в заголовки прокси-запроса к бэкенду. Проверенные issuer и `email_verified` пока не передаются отдельными заголовками.
 
 
 6. Взаимодействие между компонентами
@@ -110,22 +114,12 @@ Gateway удаляет префикс /api из пути перед отправ
 
 
 Как это будет работать в вашей системе
-Пользователь регистрируется через Keycloak — заполняет username, email, firstName, lastName и, возможно, avatar_url (если вы добавите это поле в форму регистрации).
+Пользователь регистрируется через Keycloak и заполняет данные, необходимые для аутентификации. Публичное отображаемое имя и аватар управляются DiplomaGit.
 
 При первом запросе к вашему бэкенду через Gateway:
 
-Бэкенд получает X-User-Id (sub), X-User-Email, X-User-Username и X-User-Roles.
+Бэкенд получает X-User-Id (sub), X-User-Email, X-User-Username и X-User-Roles. Issuer берётся только из доверенного источника: из конфигурации единственного issuer либо из отдельного очищаемого Gateway-заголовка после его реализации. До связывания приглашений Gateway также должен начать передавать проверенный `email_verified`; одному значению X-User-Email доверять для этого нельзя.
 
-Если avatar_url сохранён в Keycloak, вы можете получить его через UserInfo endpoint (/realms/myrealm/protocol/openid-connect/userinfo) или если Gateway добавляет его в заголовки.
+Бэкенд находит или создаёт локальную запись `users` по паре `identity_issuer + identity_subject`. Группы и остальные доменные сущности ссылаются на локальный `users.id`, а не на `sub`.
 
-Бэкенд создаёт запись в своей таблице users с полями:
-
-keycloak_id = X-User-Id
-
-email = X-User-Email
-
-login = X-User-Username
-
-avatar_url = (если передаётся через заголовок или отдельным запросом)
-
-name = можно позже запросить из Keycloak (firstName + lastName)
+Проекция Keycloak включает `username`, `email` и признак подтверждения email. `display_name` и `avatar_key` изменяются через DiplomaGit; по `avatar_key` backend формирует публичный или подписанный URL файлового хранилища.

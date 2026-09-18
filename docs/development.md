@@ -25,7 +25,25 @@ dotnet restore
 dotnet build --configuration Release
 ```
 
-CI выполняет те же restore/build для изменений внутри `DiplomaGit/**`.
+CI выполняет те же restore/build/test для изменений внутри `DiplomaGit/**`.
+
+### Конфигурация пользовательского модуля
+
+Backend принимает внешнюю идентичность только из самостоятельно проверенного JWT. Секция `Jwt` содержит `Authority` для discovery/JWKS, ожидаемые `Issuer` и `Audience`, а также `RequireHttpsMetadata`. Для локального HTTP Keycloak последний параметр может быть `false`; в production он должен оставаться `true`. В контейнерной конфигурации `Authority` может указывать на внутренний адрес Keycloak, тогда как `Issuer` обязан точно совпадать со значением `iss` в токене. Gateway должен передавать исходный заголовок `Authorization` дальше. В Development интерфейс Scalar позволяет вручную указать Keycloak access token без префикса `Bearer`; запросы к endpoint'ам с `[Authorize]` получают заголовок `Authorization: Bearer <token>`.
+
+Аватары используют секцию `S3`: `ServiceUrl`, `Region`, `AccessKey`, `SecretKey`, `AvatarBucket`, `ForcePathStyle` и `CreateBucketIfMissing`. Локальные тестовые значения в `appsettings.Development.json` соответствуют опубликованному порту MinIO из Compose. В контейнере endpoint должен быть переопределён на `S3__ServiceUrl=http://minio:9000`; production credentials передаются только через секреты окружения. Для AWS S3 `ServiceUrl`, `AccessKey` и `SecretKey` можно не задавать: клиент использует регион и стандартную AWS credential chain; обычно также отключаются path-style и создание заранее подготовленного bucket.
+
+Структурированные логи проходят через Serilog и выводятся в console sink. Для каждого HTTP-запроса формируется одно событие завершения с методом, путём, статусом, временем выполнения, host, scheme, protocol и trace identifier. Заголовок `Authorization`, токены и полное query string в request log не добавляются. Уровни и sinks настраиваются секцией `Serilog`; в Development для логгеров `DiplomaGit.*` включён уровень `Debug`.
+
+Для compile-time маппинга используется Mapperly под Apache-2.0: сгенерированный код проверяется компилятором и не использует runtime reflection. AutoMapper 15+ намеренно не используется, потому что его бесплатная Community-лицензия зависит от выручки, внешнего финансирования и типа организации. FluentValidation под Apache-2.0 применяется в Application для проверки составной внешней идентичности, но не заменяет `UserRules`: простые входные значения проверяются правилами напрямую, а Domain остаётся самодостаточным и повторно защищает инварианты исключениями. Unit-тесты используют Moq вместо локальных fake-реализаций.
+
+Пользовательский API:
+
+- `GET /api/v1/users/me` — текущий профиль и JIT-создание локального пользователя;
+- `PATCH /api/v1/users/me` — изменение `DisplayName`;
+- `PUT /api/v1/users/me/avatar` и `DELETE /api/v1/users/me/avatar` — управление аватаром;
+- `GET /api/v1/users/{userId}` — публичный профиль;
+- `GET /api/v1/users/{userId}/avatar` — содержимое аватара со стабильным URL.
 
 ## Проверка Gateway
 
@@ -62,7 +80,7 @@ docker compose up
 
 - Основная ветка — `main`.
 - Feature-ветка должна быть актуальна относительно `origin/main`; CI проверяет отставание.
-- CI также собирает .NET-решение и Docker Compose.
+- CI собирает .NET-решение, запускает все добавленные в solution тестовые проекты и проверяет сборку Docker Compose.
 - Существующие имена рабочих веток используют формат вида `dg/30`; следуй задаче команды, а не создавай ветку без запроса.
 
 ## Соглашения для новых функций
@@ -70,7 +88,7 @@ docker compose up
 1. Сначала зафиксируй бизнес-инварианты и права доступа.
 2. Спроектируй доменную модель независимо от HTTP и EF Core.
 3. Определи контракты API и коды ошибок.
-4. Добавь EF-конфигурации и новый нумерованный DbUp-скрипт.
+4. Добавь EF-конфигурации и новый DbUp-скрипт с именем по шаблону `yyyyMMdd_HHmmss_description.sql`, используя текущие дату и время без отдельного порядкового номера.
 5. Добавь тесты на доменные правила и критичные сценарии доступа.
 6. Собери решение и, для схемы данных, проверь миграцию на чистой БД.
 7. Обнови статус требований в `docs/`.
