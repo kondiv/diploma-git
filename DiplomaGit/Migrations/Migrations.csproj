@@ -19,12 +19,12 @@
       <Content Include="..\.dockerignore">
         <Link>.dockerignore</Link>
       </Content>
+      <None Update="appsettings.json">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+      <EmbeddedResource Include="MigrationScripts/**/*.sql" />
     </ItemGroup>
-
-    <ItemGroup>
-        <Folder Include="MigrationScripts\" />
-    </ItemGroup>
-
     
-
+    
+    
 </Project>
