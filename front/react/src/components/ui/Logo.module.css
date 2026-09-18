@@ -1,0 +1,26 @@
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.logo img {
+  width: auto;
+  display: block;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.logo:hover img {
+  transform: rotate(-8deg) scale(1.08);
+}
+
+.wordmark,
+.wordmarkDark {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.wordmarkDark {
+  color: var(--text-on-dark);
+}
