@@ -217,6 +217,9 @@ export const footer = {
     links: [{ href: '#faq', label: 'Вопросы' }],
     contact: '[email для связи]',
   },
+  legal: {
+    title: 'Документы',
+  },
   copyright: '© [2026] BranchEd.',
   disclaimer: 'Сервис находится на раннем этапе — некоторые функции могут дорабатываться.',
 } as const;

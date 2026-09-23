@@ -9,7 +9,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr;
+  grid-template-columns: 1.6fr 1fr 1fr 1.2fr;
   gap: 40px;
   padding-bottom: 48px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -37,7 +37,8 @@
   text-transform: uppercase;
 }
 
-.link {
+.link,
+.linkButton {
   color: var(--text-on-dark-dim);
   font-size: 14.5px;
   transition:
@@ -45,7 +46,18 @@
     transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-a.link:hover {
+/* Документы открываются в модальном окне, поэтому это кнопка, а не ссылка */
+.linkButton {
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+a.link:hover,
+.linkButton:hover {
   color: var(--text-on-dark);
   transform: translateX(4px);
 }
@@ -61,7 +73,13 @@ a.link:hover {
   color: var(--text-faded);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1024px) {
+  .grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 620px) {
   .grid {
     grid-template-columns: 1fr;
   }

@@ -1,9 +1,13 @@
 import { Container } from '../../../components/ui/Container';
 import { Logo } from '../../../components/ui/Logo';
+import { legalDocuments } from '../../../content/legal/documents';
+import { useLegalDialog } from '../../../features/legal-consent/legalDialogContext';
 import { footer } from '../content';
 import styles from './Footer.module.css';
 
 export function Footer() {
+  const { openDocument } = useLegalDialog();
+
   return (
     <footer className={styles.footer}>
       <Container className={styles.inner}>
@@ -28,6 +32,19 @@ export function Footer() {
               </a>
             ))}
             <span className={styles.link}>{footer.company.contact}</span>
+          </nav>
+          <nav className={styles.column} aria-label={footer.legal.title}>
+            <span className={styles.columnTitle}>{footer.legal.title}</span>
+            {legalDocuments.map((doc) => (
+              <button
+                key={doc.id}
+                type="button"
+                className={styles.linkButton}
+                onClick={() => openDocument(doc.id)}
+              >
+                {doc.shortTitle}
+              </button>
+            ))}
           </nav>
         </div>
         <div className={styles.bottom}>

@@ -56,7 +56,11 @@ src/
     global.css             reset, базовая типографика, утилиты .grad-bg/.grad-text/.dot-*
   components/
     icons/                 SVG-иконки и SvgDefs (градиент #bGrad и фильтр #softGlow)
-    ui/                    переиспользуемые примитивы: Button, Container, Pill, SectionHeading, CheckList, Logo, Reveal…
+    ui/                    переиспользуемые примитивы: Button, Container, Pill, SectionHeading, CheckList, Logo, Reveal, Modal…
+  content/
+    legal/documents.ts     сгенерированные тексты юридических документов
+  features/
+    legal-consent/         окно согласия с документами и просмотр их текстов
   pages/
     landing/
       LandingPage.tsx      сборка секций
@@ -74,6 +78,21 @@ src/
 - hover-эффекты кнопок, ссылок, карточек и тегов лежат рядом с их стилями;
 - общие keyframes (`float`, `glow-drift`, `pulse-ring`, `shimmer`) — в `styles/global.css`;
 - при `prefers-reduced-motion: reduce` анимации и переходы отключаются глобально.
+
+## Согласие с документами
+
+При первом открытии сайта показывается блокирующее окно (`features/legal-consent`) с тремя документами: согласие на обработку персональных данных, политика конфиденциальности и соглашение о cookie-файлах. Каждый документ можно прочитать прямо в окне; кнопка «Принять и продолжить» активна только когда отмечены все три чекбокса. После согласия документы остаются доступны по ссылкам в футере.
+
+Факт согласия хранится в `localStorage` под ключом `branched:legal-consent` вместе с версией комплекта документов. **Серверной фиксации согласия пока нет** — появится вместе с соответствующим API бэкенда.
+
+Тексты документов лежат в `src/content/legal/documents.ts` и **генерируются** из .docx в `docs/contracts`:
+
+```powershell
+cd front/react
+python scripts/generate-legal-content.py
+```
+
+Источник истины — .docx. После изменения документов перегенерируйте файл и увеличьте `LEGAL_DOCUMENTS_VERSION`, чтобы пользователи подтвердили согласие заново.
 
 ## Отличия от HTML-макета
 
