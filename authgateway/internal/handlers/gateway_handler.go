@@ -14,8 +14,6 @@ import (
 type GatewayConfig struct {
 	BackendURL string
 
-	ForwardOriginalToken bool
-
 	ProxyTimeout time.Duration
 }
 
@@ -27,43 +25,23 @@ func NewGatewayProxy(cfg GatewayConfig) (http.Handler, error) {
 
 	proxy := httputil.NewSingleHostReverseProxy(target)
 
-	originalDirector := proxy.Director
-	proxy.Director = func(r *http.Request) {
-
-		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/api")
-		if r.URL.Path == "" {
-			r.URL.Path = "/"
+	proxy.Director = nil
+	proxy.Rewrite = func(pr *httputil.ProxyRequest) {
+		pr.SetURL(target) // Backend uses the same /api/v1/... routes.
+		for name := range pr.Out.Header {
+			if strings.HasPrefix(strings.ToLower(name), "x-user-") {
+				delete(pr.Out.Header, name)
+			}
 		}
-
-		originalDirector(r)
-
-		claims, ok := middleware.KeycloakClaimsFromContext(r.Context())
-		if !ok {
-
-			r.URL.Host = ""
-			return
-		}
-
-		r.Header.Del("X-User-Id")
-		r.Header.Del("X-User-Email")
-		r.Header.Del("X-User-Username")
-		r.Header.Del("X-User-Roles")
-
-		r.Header.Set("X-User-Id", claims.Subject)
-		r.Header.Set("X-User-Email", claims.Email)
-		r.Header.Set("X-User-Username", claims.PreferredUsername)
-		r.Header.Set("X-User-Roles", strings.Join(claims.RealmAccess.Roles, ","))
-
-		if !cfg.ForwardOriginalToken {
-			r.Header.Del("Authorization")
-		}
-
-		r.Header.Set("X-Forwarded-Host", r.Host)
-		r.Header.Set("X-Forwarded-Proto", "https")
+		// Restore the validated header after hop-by-hop headers are removed,
+		// including when the client sends Connection: Authorization.
+		pr.Out.Header.Set("Authorization", pr.In.Header.Get("Authorization"))
+		pr.SetXForwarded()
 	}
 
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
-		slog.Error("gateway proxy error", "error", err, "path", r.URL.Path)
+		// Transport errors can contain request data. Never log them verbatim.
+		slog.Error("gateway proxy error")
 		writeError(w, http.StatusBadGateway, "upstream service unavailable")
 	}
 
@@ -77,5 +55,12 @@ func NewGatewayProxy(cfg GatewayConfig) (http.Handler, error) {
 		cfg.ProxyTimeout = 15 * time.Second
 	}
 
-	return http.TimeoutHandler(proxy, cfg.ProxyTimeout, `{"error":"upstream timeout"}`), nil
+	protected := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := middleware.KeycloakClaimsFromContext(r.Context()); !ok {
+			writeError(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	})
+	return http.TimeoutHandler(protected, cfg.ProxyTimeout, `{"error":"upstream timeout"}`), nil
 }
