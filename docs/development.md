@@ -107,3 +107,32 @@ Git: <нужны ли ветка, commit, push или PR>
 ```
 
 Если задача говорит только «спроектировать», агент сначала выдаёт модель, инварианты, связи и открытые решения и не создаёт production-код без отдельного указания.
+
+## API групп
+
+Все операции требуют валидированный JWT и используют `/api/v1/groups`. Идентификаторы — UUID; роли — строки `Member`, `Reviewer`, `Manager`. Администратор хранится отдельно от роли.
+
+| Метод и путь относительно `/api/v1/groups` | Назначение |
+| --- | --- |
+| POST | Создание, `{ "name": "Название" }`, ответ 201 |
+| GET | Только свои группы; `search`, `page` (от 1), `pageSize` (1–100), ответ 200 |
+| GET /{groupId} | Группа и участники |
+| PATCH /{groupId} | Переименование, `{ "name": "Новое название" }` |
+| DELETE /{groupId} | `{ "confirmationName": "Точное название" }`, ответ 202 |
+| PATCH /{groupId}/settings/member-document-visibility | `{ "membersCanViewDocuments": true }` |
+| POST /{groupId}/administration-transfer | `{ "targetUserId": "UUID" }` |
+| POST /{groupId}/administration-transfer/accept | Принять передачу |
+| POST /{groupId}/administration-transfer/reject | Отклонить передачу |
+| DELETE /{groupId}/administration-transfer | Отменить передачу |
+| GET /{groupId}/members | Участники с именами и ролями |
+| POST /{groupId}/members | `{ "userId": "UUID" }`, ответ 201 |
+| GET /{groupId}/members/{userId} | Членство конкретного пользователя |
+| PATCH /{groupId}/members/{userId} | `{ "role": "Reviewer" }` |
+| PUT /{groupId}/members/{userId}/role | Альтернативный маршрут изменения роли |
+| DELETE /{groupId}/members/{userId} | Исключение или выход, ответ 204 |
+
+Ошибки: 400 — неверные значения, 401 — нет аутентификации, 403 — нет полномочий, 404 — ресурс отсутствует или группа недоступна пользователю, 409 — конфликт доменных правил. Публичный профиль остаётся на `GET /api/v1/users/{userId}`; список групп пользователя доступен только самому пользователю.
+
+`GroupDeletionWorker` проверяет сохранённые запросы каждые пять секунд. После успешного удаления GET возвращает 404; при `DeletionFailed` администратор повторяет DELETE. До реализации документов обработчик удаляет только существующие данные группы и стили через каскад БД; перенос документов должен быть подключён до появления групповых документов.
+
+Проверка: `dotnet restore`, `dotnet build --configuration Release`, `dotnet test --configuration Release --no-build`. Тесты групп проверяют авторизацию, валидацию, лимит участников, роли, передачу администрирования, удаление, приватность списков и HTTP-результаты. Проверка реальных блокировок и каскадов требует работающего PostgreSQL; unit-тесты её не заменяют.

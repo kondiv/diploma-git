@@ -1,3 +1,4 @@
+using DiplomaGit.Application.Groups;
 using DiplomaGit.Application.Contracts.Users.Requests;
 using DiplomaGit.Application.Contracts.Users.Responses;
 using DiplomaGit.Application.Users.Interfaces;
@@ -13,7 +14,7 @@ namespace DiplomaGit.Controllers;
 [Authorize]
 [Route("api/v1/users")]
 [Produces("application/json")]
-public sealed class UsersController(IUserService userService) : ControllerBase
+public sealed class UsersController(IUserService userService, GroupService groups) : ControllerBase
 {
     /// <summary>Возвращает профиль текущего пользователя, создавая локальный профиль при первом запросе.</summary>
     [HttpGet("me")]
@@ -121,11 +122,15 @@ public sealed class UsersController(IUserService userService) : ControllerBase
         return File(result.Value.Content, result.Value.ContentType);
     }
 
-    /// <summary>Возвращает все группы, в которых состоит пользователь, вместе с его ролью в каждой.</summary>
+    /// <summary>Возвращает группы текущего пользователя. Чужой userId возвращает 403.</summary>
     [HttpGet("{userId:guid}/groups")]
     [ProducesResponseType(typeof(IReadOnlyCollection<UserGroupMembershipResponse>), StatusCodes.Status200OK)]
-    public ActionResult<IReadOnlyCollection<UserGroupMembershipResponse>> GetUserGroups(Guid userId) =>
-        throw new NotImplementedException();
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetUserGroups(Guid userId, CancellationToken cancellationToken)
+    {
+        var result = await groups.ListUserGroupsAsync(userId, cancellationToken);
+        return result.IsError ? this.Problem(result.Errors) : Ok(result.Value);
+    }
 
     private CurrentUserResponse ToResponse(UserProfile profile) =>
         UserMapper.ToCurrentResponse(
