@@ -43,20 +43,20 @@ public interface IGroupService
         DeleteGroupRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<ErrorOr<GroupResponse>> RequestTransferAsync(
+    Task<ErrorOr<GroupResponse>> RequestAdministrationTransferAsync(
         Guid groupId,
         TransferGroupAdministrationRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<ErrorOr<GroupResponse>> AcceptTransferAsync(
+    Task<ErrorOr<GroupResponse>> AcceptAdministrationTransferAsync(
         Guid groupId,
         CancellationToken cancellationToken = default);
 
-    Task<ErrorOr<GroupResponse>> RejectTransferAsync(
+    Task<ErrorOr<GroupResponse>> RejectAdministrationTransferAsync(
         Guid groupId,
         CancellationToken cancellationToken = default);
 
-    Task<ErrorOr<GroupResponse>> CancelTransferAsync(
+    Task<ErrorOr<GroupResponse>> CancelAdministrationTransferAsync(
         Guid groupId,
         CancellationToken cancellationToken = default);
 

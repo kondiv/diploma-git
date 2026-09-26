@@ -2,11 +2,9 @@ using DiplomaGit.Application.Common.Interfaces;
 using DiplomaGit.Application.Contracts.Groups.Requests;
 using DiplomaGit.Application.Contracts.Groups.Responses;
 using DiplomaGit.Application.Contracts.Users.Responses;
-using DiplomaGit.Application.Groups.Validation;
 using DiplomaGit.Application.Users.Interfaces;
 using DiplomaGit.Domain.Groups;
 using ErrorOr;
-using FluentValidation;
 
 namespace DiplomaGit.Application.Groups;
 
@@ -14,27 +12,12 @@ public sealed class GroupService(
     ICurrentUserProvider currentUserProvider,
     IGroupRepository groupRepository,
     IUserRepository userRepository,
-    IUnitOfWork unitOfWork,
-    IValidator<CreateGroupRequest> createGroupValidator,
-    IValidator<RenameGroupRequest> renameGroupValidator,
-    IValidator<GetGroupsRequest> getGroupsValidator,
-    IValidator<DeleteGroupRequest> deleteGroupValidator,
-    IValidator<AddGroupMemberRequest> addMemberValidator,
-    IValidator<TransferGroupAdministrationRequest> transferAdministrationValidator,
-    IValidator<ChangeGroupMemberRoleRequest> changeRoleValidator) : IGroupService
+    IUnitOfWork unitOfWork) : IGroupService
 {
     public async Task<ErrorOr<GroupResponse>> CreateAsync(
         CreateGroupRequest request,
         CancellationToken cancellationToken = default)
     {
-        var validationErrors = await ValidateAsync(
-            createGroupValidator,
-            request,
-            cancellationToken);
-
-        if (validationErrors.Count > 0)
-            return validationErrors;
-
         var currentUser = await currentUserProvider.GetAsync(cancellationToken);
         if (currentUser.IsError)
             return currentUser.Errors;
@@ -51,14 +34,6 @@ public sealed class GroupService(
         GetGroupsRequest request,
         CancellationToken cancellationToken = default)
     {
-        var validationErrors = await ValidateAsync(
-            getGroupsValidator,
-            request,
-            cancellationToken);
-
-        if (validationErrors.Count > 0)
-            return validationErrors;
-
         var currentUser = await currentUserProvider.GetAsync(cancellationToken);
         if (currentUser.IsError)
             return currentUser.Errors;
@@ -101,15 +76,11 @@ public sealed class GroupService(
         if (context.IsError)
             return context.Errors;
 
-        var membershipError = EnsureMember(
-            context.Value.Group,
-            context.Value.UserId);
+        if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
+            return GroupErrors.NotFound;
 
-        if (membershipError is not null)
-            return membershipError.Value;
-
-        var names = await GetMemberNamesAsync(
-            context.Value.Group,
+        var names = await groupRepository.GetMemberNamesAsync(
+            context.Value.Group.Members.Select(member => member.UserId).ToArray(),
             cancellationToken);
 
         return GroupMapper.ToDetails(context.Value.Group, names);
@@ -128,12 +99,8 @@ public sealed class GroupService(
         if (context.IsError)
             return context.Errors;
 
-        var membershipError = EnsureMember(
-            context.Value.Group,
-            context.Value.UserId);
-
-        if (membershipError is not null)
-            return membershipError.Value;
+        if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
+            return GroupErrors.NotFound;
 
         var member = context.Value.Group.Members
             .FirstOrDefault(groupMember => groupMember.UserId == userId);
@@ -141,8 +108,8 @@ public sealed class GroupService(
         if (member is null)
             return GroupErrors.MemberNotFound;
 
-        var names = await GetMemberNamesAsync(
-            context.Value.Group,
+        var names = await groupRepository.GetMemberNamesAsync(
+            context.Value.Group.Members.Select(member => member.UserId).ToArray(),
             cancellationToken);
 
         return GroupMapper.ToMembership(
@@ -156,14 +123,6 @@ public sealed class GroupService(
         RenameGroupRequest request,
         CancellationToken cancellationToken = default)
     {
-        var validationErrors = await ValidateAsync(
-            renameGroupValidator,
-            request,
-            cancellationToken);
-
-        if (validationErrors.Count > 0)
-            return validationErrors;
-
         var context = await GetGroupContextAsync(
             groupId,
             trackChanges: true,
@@ -172,17 +131,16 @@ public sealed class GroupService(
         if (context.IsError)
             return context.Errors;
 
-        var permissionError = EnsureCanManage(
-            context.Value.Group,
-            context.Value.UserId);
+        if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
+            return GroupErrors.NotFound;
 
-        if (permissionError is not null)
-            return permissionError.Value;
+        if (!context.Value.Group.EnsureCanManage(context.Value.CurrentUserId))
+            return GroupErrors.Forbidden;
 
         try
         {
             context.Value.Group.Rename(
-                context.Value.UserId,
+                context.Value.CurrentUserId,
                 request.Name);
         }
         catch (InvalidOperationException exception)
@@ -208,17 +166,16 @@ public sealed class GroupService(
         if (context.IsError)
             return context.Errors;
 
-        var permissionError = EnsureCanManage(
-            context.Value.Group,
-            context.Value.UserId);
+        if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
+            return GroupErrors.NotFound;
 
-        if (permissionError is not null)
-            return permissionError.Value;
+        if (!context.Value.Group.EnsureCanManage(context.Value.CurrentUserId))
+            return GroupErrors.Forbidden;
 
         try
         {
             context.Value.Group.SetMemberDocumentVisibility(
-                context.Value.UserId,
+                context.Value.CurrentUserId,
                 request.MembersCanViewDocuments);
         }
         catch (InvalidOperationException exception)
@@ -236,14 +193,6 @@ public sealed class GroupService(
         DeleteGroupRequest request,
         CancellationToken cancellationToken = default)
     {
-        var validationErrors = await ValidateAsync(
-            deleteGroupValidator,
-            request,
-            cancellationToken);
-
-        if (validationErrors.Count > 0)
-            return validationErrors;
-
         var context = await GetGroupContextAsync(
             groupId,
             trackChanges: true,
@@ -252,7 +201,10 @@ public sealed class GroupService(
         if (context.IsError)
             return context.Errors;
 
-        if (context.Value.Group.AdminUserId != context.Value.UserId)
+        if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
+            return GroupErrors.NotFound;
+
+        if (context.Value.Group.AdminUserId != context.Value.CurrentUserId)
             return GroupErrors.Forbidden;
 
         if (!string.Equals(
@@ -268,7 +220,7 @@ public sealed class GroupService(
         try
         {
             context.Value.Group.BeginDeletion(
-                context.Value.UserId,
+                context.Value.CurrentUserId,
                 request.ConfirmationName);
         }
         catch (InvalidOperationException exception)
@@ -282,19 +234,11 @@ public sealed class GroupService(
         return await SaveAsync(response, cancellationToken);
     }
 
-    public async Task<ErrorOr<GroupResponse>> RequestTransferAsync(
+    public async Task<ErrorOr<GroupResponse>> RequestAdministrationTransferAsync(
         Guid groupId,
         TransferGroupAdministrationRequest request,
         CancellationToken cancellationToken = default)
     {
-        var validationErrors = await ValidateAsync(
-            transferAdministrationValidator,
-            request,
-            cancellationToken);
-
-        if (validationErrors.Count > 0)
-            return validationErrors;
-
         var context = await GetGroupContextAsync(
             groupId,
             trackChanges: true,
@@ -303,7 +247,10 @@ public sealed class GroupService(
         if (context.IsError)
             return context.Errors;
 
-        if (context.Value.Group.AdminUserId != context.Value.UserId)
+        if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
+            return GroupErrors.NotFound;
+
+        if (context.Value.Group.AdminUserId != context.Value.CurrentUserId)
             return GroupErrors.Forbidden;
 
         if (!context.Value.Group.Members.Any(
@@ -315,7 +262,7 @@ public sealed class GroupService(
         try
         {
             context.Value.Group.RequestAdminTransfer(
-                context.Value.UserId,
+                context.Value.CurrentUserId,
                 request.TargetUserId);
         }
         catch (InvalidOperationException exception)
@@ -328,7 +275,7 @@ public sealed class GroupService(
             cancellationToken);
     }
 
-    public async Task<ErrorOr<GroupResponse>> AcceptTransferAsync(
+    public async Task<ErrorOr<GroupResponse>> AcceptAdministrationTransferAsync(
         Guid groupId,
         CancellationToken cancellationToken = default)
     {
@@ -340,15 +287,18 @@ public sealed class GroupService(
         if (context.IsError)
             return context.Errors;
 
+        if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
+            return GroupErrors.NotFound;
+
         if (context.Value.Group.PendingAdminUserId is not null
-            && context.Value.Group.PendingAdminUserId != context.Value.UserId)
+            && context.Value.Group.PendingAdminUserId != context.Value.CurrentUserId)
         {
             return GroupErrors.Forbidden;
         }
 
         try
         {
-            context.Value.Group.AcceptAdminTransfer(context.Value.UserId);
+            context.Value.Group.AcceptAdminTransfer(context.Value.CurrentUserId);
         }
         catch (InvalidOperationException exception)
         {
@@ -360,7 +310,7 @@ public sealed class GroupService(
             cancellationToken);
     }
 
-    public async Task<ErrorOr<GroupResponse>> RejectTransferAsync(
+    public async Task<ErrorOr<GroupResponse>> RejectAdministrationTransferAsync(
         Guid groupId,
         CancellationToken cancellationToken = default)
     {
@@ -372,15 +322,18 @@ public sealed class GroupService(
         if (context.IsError)
             return context.Errors;
 
+        if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
+            return GroupErrors.NotFound;
+
         if (context.Value.Group.PendingAdminUserId is not null
-            && context.Value.Group.PendingAdminUserId != context.Value.UserId)
+            && context.Value.Group.PendingAdminUserId != context.Value.CurrentUserId)
         {
             return GroupErrors.Forbidden;
         }
 
         try
         {
-            context.Value.Group.RejectAdminTransfer(context.Value.UserId);
+            context.Value.Group.RejectAdminTransfer(context.Value.CurrentUserId);
         }
         catch (InvalidOperationException exception)
         {
@@ -392,7 +345,7 @@ public sealed class GroupService(
             cancellationToken);
     }
 
-    public async Task<ErrorOr<GroupResponse>> CancelTransferAsync(
+    public async Task<ErrorOr<GroupResponse>> CancelAdministrationTransferAsync(
         Guid groupId,
         CancellationToken cancellationToken = default)
     {
@@ -404,12 +357,15 @@ public sealed class GroupService(
         if (context.IsError)
             return context.Errors;
 
-        if (context.Value.Group.AdminUserId != context.Value.UserId)
+        if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
+            return GroupErrors.NotFound;
+
+        if (context.Value.Group.AdminUserId != context.Value.CurrentUserId)
             return GroupErrors.Forbidden;
 
         try
         {
-            context.Value.Group.CancelAdminTransfer(context.Value.UserId);
+            context.Value.Group.CancelAdminTransfer(context.Value.CurrentUserId);
         }
         catch (InvalidOperationException exception)
         {
@@ -426,14 +382,6 @@ public sealed class GroupService(
         AddGroupMemberRequest request,
         CancellationToken cancellationToken = default)
     {
-        var validationErrors = await ValidateAsync(
-            addMemberValidator,
-            request,
-            cancellationToken);
-
-        if (validationErrors.Count > 0)
-            return validationErrors;
-
         var context = await GetGroupContextAsync(
             groupId,
             trackChanges: true,
@@ -442,12 +390,11 @@ public sealed class GroupService(
         if (context.IsError)
             return context.Errors;
 
-        var permissionError = EnsureCanManage(
-            context.Value.Group,
-            context.Value.UserId);
+        if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
+            return GroupErrors.NotFound;
 
-        if (permissionError is not null)
-            return permissionError.Value;
+        if (!context.Value.Group.EnsureCanManage(context.Value.CurrentUserId))
+            return GroupErrors.Forbidden;
 
         var user = await userRepository.GetByIdAsync(
             request.UserId,
@@ -462,7 +409,7 @@ public sealed class GroupService(
         try
         {
             member = context.Value.Group.AddMember(
-                context.Value.UserId,
+                context.Value.CurrentUserId,
                 request.UserId);
         }
         catch (InvalidOperationException exception)
@@ -484,14 +431,6 @@ public sealed class GroupService(
         ChangeGroupMemberRoleRequest request,
         CancellationToken cancellationToken = default)
     {
-        var validationErrors = await ValidateAsync(
-            changeRoleValidator,
-            request,
-            cancellationToken);
-
-        if (validationErrors.Count > 0)
-            return validationErrors;
-
         var context = await GetGroupContextAsync(
             groupId,
             trackChanges: true,
@@ -500,12 +439,11 @@ public sealed class GroupService(
         if (context.IsError)
             return context.Errors;
 
-        var permissionError = EnsureCanManage(
-            context.Value.Group,
-            context.Value.UserId);
+        if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
+            return GroupErrors.NotFound;
 
-        if (permissionError is not null)
-            return permissionError.Value;
+        if (!context.Value.Group.EnsureCanManage(context.Value.CurrentUserId))
+            return GroupErrors.Forbidden;
 
         var member = context.Value.Group.Members
             .FirstOrDefault(groupMember => groupMember.UserId == userId);
@@ -516,7 +454,7 @@ public sealed class GroupService(
         try
         {
             context.Value.Group.ChangeMemberRole(
-                context.Value.UserId,
+                context.Value.CurrentUserId,
                 userId,
                 request.Role);
         }
@@ -525,8 +463,8 @@ public sealed class GroupService(
             return GroupErrors.Conflict(exception.Message);
         }
 
-        var names = await GetMemberNamesAsync(
-            context.Value.Group,
+        var names = await groupRepository.GetMemberNamesAsync(
+            context.Value.Group.Members.Select(member => member.UserId).ToArray(),
             cancellationToken);
 
         var response = GroupMapper.ToMembership(
@@ -550,8 +488,11 @@ public sealed class GroupService(
         if (context.IsError)
             return context.Errors;
 
-        if (context.Value.UserId != userId
-            && !CanManage(context.Value.Group, context.Value.UserId))
+        if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
+            return GroupErrors.NotFound;
+
+        if (context.Value.CurrentUserId != userId
+            && !context.Value.Group.CanManage(context.Value.CurrentUserId))
         {
             return GroupErrors.Forbidden;
         }
@@ -562,7 +503,7 @@ public sealed class GroupService(
         try
         {
             context.Value.Group.RemoveMember(
-                context.Value.UserId,
+                context.Value.CurrentUserId,
                 userId);
         }
         catch (InvalidOperationException exception)
@@ -582,22 +523,16 @@ public sealed class GroupService(
         if (currentUser.IsError)
             return currentUser.Errors;
 
-        var group = await groupRepository.GetAsync(
+        var context = await groupRepository.GetAsync(
             groupId,
+            currentUser.Value.Id,
             trackChanges,
             cancellationToken);
 
-        return group is null
+        return context is null
             ? GroupErrors.NotFound
-            : new GroupContext(currentUser.Value.Id, group);
+            : context;
     }
-
-    private async Task<IReadOnlyDictionary<Guid, string>> GetMemberNamesAsync(
-        Group group,
-        CancellationToken cancellationToken) =>
-        await groupRepository.GetMemberNamesAsync(
-            group.Members.Select(member => member.UserId).ToArray(),
-            cancellationToken);
 
     private async Task<ErrorOr<T>> SaveAsync<T>(
         T response,
@@ -610,37 +545,4 @@ public sealed class GroupService(
         unitOfWork.ClearTrackedChanges();
         return saveResult.Errors;
     }
-
-    private static async Task<List<Error>> ValidateAsync<TRequest>(
-        IValidator<TRequest> validator,
-        TRequest request,
-        CancellationToken cancellationToken)
-    {
-        var result = await validator.ValidateAsync(request, cancellationToken);
-        return result.IsValid ? [] : result.ToErrors();
-    }
-
-    private static Error? EnsureMember(Group group, Guid userId) =>
-        group.Members.Any(member => member.UserId == userId)
-            ? null
-            : GroupErrors.NotFound;
-
-    private static Error? EnsureCanManage(Group group, Guid userId)
-    {
-        var membershipError = EnsureMember(group, userId);
-        if (membershipError is not null)
-            return membershipError;
-
-        return CanManage(group, userId)
-            ? null
-            : GroupErrors.Forbidden;
-    }
-
-    private static bool CanManage(Group group, Guid userId) =>
-        group.AdminUserId == userId
-        || group.Members.Any(member =>
-            member.UserId == userId
-            && member.Role == GroupRole.Manager);
-
-    private sealed record GroupContext(Guid UserId, Group Group);
 }

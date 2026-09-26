@@ -123,7 +123,10 @@ public sealed class GroupsController(IGroupService groupService) : ControllerBas
         [FromBody] TransferGroupAdministrationRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await groupService.RequestTransferAsync(groupId, request, cancellationToken);
+        var result = await groupService.RequestAdministrationTransferAsync(
+            groupId,
+            request,
+            cancellationToken);
         return result.IsError
             ? this.Problem(result.Errors)
             : Ok(result.Value);
@@ -139,7 +142,9 @@ public sealed class GroupsController(IGroupService groupService) : ControllerBas
         Guid groupId,
         CancellationToken cancellationToken)
     {
-        var result = await groupService.AcceptTransferAsync(groupId, cancellationToken);
+        var result = await groupService.AcceptAdministrationTransferAsync(
+            groupId,
+            cancellationToken);
         return result.IsError
             ? this.Problem(result.Errors)
             : Ok(result.Value);
@@ -155,7 +160,9 @@ public sealed class GroupsController(IGroupService groupService) : ControllerBas
         Guid groupId,
         CancellationToken cancellationToken)
     {
-        var result = await groupService.RejectTransferAsync(groupId, cancellationToken);
+        var result = await groupService.RejectAdministrationTransferAsync(
+            groupId,
+            cancellationToken);
         return result.IsError
             ? this.Problem(result.Errors)
             : Ok(result.Value);
@@ -171,7 +178,9 @@ public sealed class GroupsController(IGroupService groupService) : ControllerBas
         Guid groupId,
         CancellationToken cancellationToken)
     {
-        var result = await groupService.CancelTransferAsync(groupId, cancellationToken);
+        var result = await groupService.CancelAdministrationTransferAsync(
+            groupId,
+            cancellationToken);
         return result.IsError
             ? this.Problem(result.Errors)
             : Ok(result.Value);

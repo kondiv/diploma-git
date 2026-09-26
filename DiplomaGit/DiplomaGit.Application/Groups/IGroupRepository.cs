@@ -6,8 +6,9 @@ namespace DiplomaGit.Application.Groups;
 
 public interface IGroupRepository
 {
-    Task<Group?> GetAsync(
+    Task<GroupContext?> GetAsync(
         Guid groupId,
+        Guid currentUserId,
         bool trackChanges,
         CancellationToken cancellationToken = default);
 

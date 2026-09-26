@@ -4,6 +4,7 @@ using DiplomaGit.Application.Users.Services;
 using DiplomaGit.Application.Users.Validation;
 using DiplomaGit.Authentication;
 using DiplomaGit.Exceptions;
+using DiplomaGit.Filters;
 using DiplomaGit.OpenApi;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -68,7 +69,9 @@ public static class DependencyInjection
             services.AddAuthorization();
             services.AddHttpContextAccessor();
             services.AddScoped<ICurrentIdentityProvider, ClaimsCurrentIdentityProvider>();
-            services.AddControllers();
+            services.AddScoped<RequestValidationFilter>();
+            services.AddControllers(options =>
+                options.Filters.AddService<RequestValidationFilter>());
             services.AddOpenApi(options =>
             {
                 options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();

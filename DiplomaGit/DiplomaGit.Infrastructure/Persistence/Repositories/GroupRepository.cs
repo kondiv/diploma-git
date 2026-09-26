@@ -8,8 +8,9 @@ namespace DiplomaGit.Infrastructure.Persistence.Repositories;
 
 public sealed class GroupRepository(AppDbContext dbContext) : IGroupRepository
 {
-    public Task<Group?> GetAsync(
+    public async Task<GroupContext?> GetAsync(
         Guid groupId,
+        Guid currentUserId,
         bool trackChanges,
         CancellationToken cancellationToken = default)
     {
@@ -20,9 +21,13 @@ public sealed class GroupRepository(AppDbContext dbContext) : IGroupRepository
         if (!trackChanges)
             query = query.AsNoTracking();
 
-        return query.SingleOrDefaultAsync(
+        var group = await query.SingleOrDefaultAsync(
             group => group.Id == groupId,
             cancellationToken);
+
+        return group is null
+            ? null
+            : new GroupContext(currentUserId, group);
     }
 
     public async Task<GroupListResponse> ListAsync(
@@ -70,8 +75,9 @@ public sealed class GroupRepository(AppDbContext dbContext) : IGroupRepository
 
     public async Task<IReadOnlyCollection<UserGroupMembershipResponse>> ListMembershipsAsync(
         Guid userId,
-        CancellationToken cancellationToken = default) =>
-        await dbContext.GroupMembers
+        CancellationToken cancellationToken = default)
+    {
+        return await dbContext.GroupMembers
             .AsNoTracking()
             .Where(member => member.UserId == userId)
             .Join(
@@ -89,17 +95,20 @@ public sealed class GroupRepository(AppDbContext dbContext) : IGroupRepository
                 Role = item.Member.Role
             })
             .ToArrayAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyDictionary<Guid, string>> GetMemberNamesAsync(
         IReadOnlyCollection<Guid> userIds,
-        CancellationToken cancellationToken = default) =>
-        await dbContext.Users
+        CancellationToken cancellationToken = default)
+    {
+        return await dbContext.Users
             .AsNoTracking()
             .Where(user => userIds.Contains(user.Id))
             .ToDictionaryAsync(
                 user => user.Id,
                 user => user.DisplayName,
                 cancellationToken);
+    }
 
     public void Add(Group group) => dbContext.Groups.Add(group);
 
