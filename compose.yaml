@@ -9,6 +9,7 @@ services:
       dockerfile: DiplomaGit/Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "5000"
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=diplomagit;Username=diplomagit;Password=diplomagit"
     ports:
       - "5000:5000"

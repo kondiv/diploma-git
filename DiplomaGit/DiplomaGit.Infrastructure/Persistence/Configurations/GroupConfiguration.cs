@@ -64,6 +64,10 @@ public sealed class GroupConfiguration : IEntityTypeConfiguration<Group>
             .HasColumnType("timestamp with time zone")
             .IsRequired();
 
+        builder.Property<uint>("xmin")
+            .HasColumnName("xmin")
+            .IsRowVersion();
+
         builder.HasIndex(g => g.Name)
             .HasDatabaseName("ix_groups_name");
 

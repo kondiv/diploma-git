@@ -65,6 +65,15 @@ public class AppDbContext : DbContext, IUnitOfWork
             return PersistenceErrors.UserProfileAlreadyExists;
         }
         catch (DbUpdateException exception)
+            when (exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "ux_group_members_group_id_manager"
+            })
+        {
+            return PersistenceErrors.GroupManagerConflict;
+        }
+        catch (DbUpdateException exception)
         {
             LogSaveFailure(_logger, exception);
             return PersistenceErrors.SaveFailed;

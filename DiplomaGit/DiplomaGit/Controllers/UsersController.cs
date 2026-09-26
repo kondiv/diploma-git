@@ -1,3 +1,4 @@
+using DiplomaGit.Application.Groups;
 using DiplomaGit.Application.Contracts.Users.Requests;
 using DiplomaGit.Application.Contracts.Users.Responses;
 using DiplomaGit.Application.Users.Interfaces;
@@ -13,13 +14,15 @@ namespace DiplomaGit.Controllers;
 [Authorize]
 [Route("api/v1/users")]
 [Produces("application/json")]
-public sealed class UsersController(IUserService userService) : ControllerBase
+public sealed class UsersController(
+    IUserService userService,
+    IGroupService groupService) : ControllerBase
 {
     /// <summary>Возвращает профиль текущего пользователя, создавая локальный профиль при первом запросе.</summary>
     [HttpGet("me")]
     [ProducesResponseType(typeof(CurrentUserResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> GetCurrentUser(
+    public async Task<ActionResult<CurrentUserResponse>> GetCurrentUser(
         CancellationToken cancellationToken)
     {
         var result = await userService.GetCurrentAsync(cancellationToken);
@@ -34,7 +37,7 @@ public sealed class UsersController(IUserService userService) : ControllerBase
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> UpdateCurrentUser(
+    public async Task<ActionResult<CurrentUserResponse>> UpdateCurrentUser(
         [FromBody] UpdateCurrentUserRequest request,
         CancellationToken cancellationToken)
     {
@@ -56,7 +59,7 @@ public sealed class UsersController(IUserService userService) : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> UploadAvatar(
+    public async Task<ActionResult<CurrentUserResponse>> UploadAvatar(
         IFormFile file,
         CancellationToken cancellationToken)
     {
@@ -78,7 +81,7 @@ public sealed class UsersController(IUserService userService) : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> DeleteAvatar(CancellationToken cancellationToken)
+    public async Task<ActionResult> DeleteAvatar(CancellationToken cancellationToken)
     {
         var result = await userService.DeleteAvatarAsync(cancellationToken);
         return result.IsError ? this.Problem(result.Errors) : NoContent();
@@ -89,7 +92,7 @@ public sealed class UsersController(IUserService userService) : ControllerBase
     [ProducesResponseType(typeof(PublicUserResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetUser(
+    public async Task<ActionResult<PublicUserResponse>> GetUser(
         Guid userId,
         CancellationToken cancellationToken)
     {
@@ -104,7 +107,7 @@ public sealed class UsersController(IUserService userService) : ControllerBase
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetAvatar(
+    public async Task<ActionResult> GetAvatar(
         Guid userId,
         CancellationToken cancellationToken)
     {
@@ -121,11 +124,19 @@ public sealed class UsersController(IUserService userService) : ControllerBase
         return File(result.Value.Content, result.Value.ContentType);
     }
 
-    /// <summary>Возвращает все группы, в которых состоит пользователь, вместе с его ролью в каждой.</summary>
+    /// <summary>Возвращает группы текущего пользователя. Чужой userId возвращает 403.</summary>
     [HttpGet("{userId:guid}/groups")]
     [ProducesResponseType(typeof(IReadOnlyCollection<UserGroupMembershipResponse>), StatusCodes.Status200OK)]
-    public ActionResult<IReadOnlyCollection<UserGroupMembershipResponse>> GetUserGroups(Guid userId) =>
-        throw new NotImplementedException();
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyCollection<UserGroupMembershipResponse>>> GetUserGroups(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var result = await groupService.ListUserGroupsAsync(userId, cancellationToken);
+        return result.IsError
+            ? this.Problem(result.Errors)
+            : Ok(result.Value);
+    }
 
     private CurrentUserResponse ToResponse(UserProfile profile) =>
         UserMapper.ToCurrentResponse(
