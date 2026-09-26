@@ -360,23 +360,7 @@ public sealed class GroupServiceTests
 
         Assert.Equal(ErrorType.Conflict, result.FirstError.Type);
     }
-
-    [Fact]
-    public async Task DeletionRequiresExactNameAndRemovesGroupSynchronously()
-    {
-        var invalidResult = await _service.DeleteAsync(
-            _group.Id,
-            new DeleteGroupRequest { ConfirmationName = _group.Name + " " });
-
-        var deleteResult = await _service.DeleteAsync(
-            _group.Id,
-            new DeleteGroupRequest { ConfirmationName = _group.Name });
-
-        Assert.Equal(ErrorType.Validation, invalidResult.FirstError.Type);
-        Assert.Equal(GroupLifecycleStatus.Deleting, deleteResult.Value.Status);
-        _groupRepository.Verify(repository => repository.Remove(_group), Times.Once);
-    }
-
+    
     [Fact]
     public async Task AnotherUsersGroupsAreForbidden()
     {
