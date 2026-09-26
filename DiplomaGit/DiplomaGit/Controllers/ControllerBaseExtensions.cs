@@ -5,7 +5,7 @@ namespace DiplomaGit.Controllers;
 
 public static class ControllerBaseExtensions
 {
-    public static IActionResult Problem(this ControllerBase controller, List<Error> errors)
+    public static ActionResult Problem(this ControllerBase controller, List<Error> errors)
     {
         if (errors.Count == 0)
             return controller.Problem(statusCode: StatusCodes.Status500InternalServerError);

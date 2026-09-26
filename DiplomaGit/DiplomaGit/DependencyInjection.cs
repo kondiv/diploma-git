@@ -1,5 +1,4 @@
 using DiplomaGit.Application.Groups;
-using DiplomaGit.BackgroundServices;
 using DiplomaGit.Application.Users.Interfaces;
 using DiplomaGit.Application.Users.Services;
 using DiplomaGit.Application.Users.Validation;
@@ -21,8 +20,7 @@ public static class DependencyInjection
             services.AddValidatorsFromAssemblyContaining<ExternalIdentityValidator>();
             services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
             services.AddScoped<IUserService, UserService>();
-            services.AddScoped<GroupService>();
-            services.AddHostedService<GroupDeletionWorker>();
+            services.AddScoped<IGroupService, GroupService>();
 
             return services;
         }
