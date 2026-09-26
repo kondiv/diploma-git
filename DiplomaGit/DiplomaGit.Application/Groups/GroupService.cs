@@ -207,16 +207,6 @@ public sealed class GroupService(
         if (context.Value.Group.AdminUserId != context.Value.CurrentUserId)
             return GroupErrors.Forbidden;
 
-        if (!string.Equals(
-                context.Value.Group.Name,
-                request.ConfirmationName,
-                StringComparison.Ordinal))
-        {
-            return Error.Validation(
-                "Groups.ConfirmationName",
-                "Введите точное текущее название группы.");
-        }
-
         try
         {
             context.Value.Group.BeginDeletion(
