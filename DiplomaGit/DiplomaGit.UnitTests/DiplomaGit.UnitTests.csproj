@@ -18,4 +18,9 @@
     <ProjectReference Include="..\DiplomaGit.Domain\DiplomaGit.Domain.csproj" />
     <ProjectReference Include="..\DiplomaGit.Infrastructure\DiplomaGit.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="..\Migrations\MigrationScripts\20260926_141806_create_documents_templates_styles.sql"
+          Link="MigrationScripts\20260926_141806_create_documents_templates_styles.sql"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
