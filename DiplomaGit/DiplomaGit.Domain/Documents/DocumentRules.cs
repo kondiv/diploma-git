@@ -24,7 +24,7 @@ internal static class DocumentRules
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         if (Encoding.UTF8.GetByteCount(value) > DocumentConstraints.StorageKeyMaxBytes)
-            throw new ArgumentException("Ключ S3 не может превышать 1024 байта в UTF-8.", nameof(value));
+            throw new ArgumentException($"Ключ S3 не может превышать {DocumentConstraints.StorageKeyMaxBytes} байта в UTF-8.", nameof(value));
         return value;
     }
 
