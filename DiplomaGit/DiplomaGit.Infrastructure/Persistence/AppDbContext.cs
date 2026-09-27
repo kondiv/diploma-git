@@ -1,5 +1,6 @@
 using DiplomaGit.Application.Common.Errors;
 using DiplomaGit.Application.Common.Interfaces;
+using DiplomaGit.Domain.Documents;
 using DiplomaGit.Domain.Groups;
 using DiplomaGit.Domain.Users;
 using ErrorOr;
@@ -19,6 +20,12 @@ public class AppDbContext : DbContext, IUnitOfWork
     private readonly ILogger<AppDbContext> _logger;
 
     public DbSet<Group> Groups => Set<Group>();
+
+    public DbSet<Document> Documents => Set<Document>();
+
+    public DbSet<DocumentTemplate> DocumentTemplates => Set<DocumentTemplate>();
+
+    public DbSet<DocumentStyle> DocumentStyles => Set<DocumentStyle>();
     
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
 
