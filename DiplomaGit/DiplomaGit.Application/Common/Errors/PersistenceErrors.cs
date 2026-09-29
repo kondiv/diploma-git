@@ -19,4 +19,5 @@ public static class PersistenceErrors
     public static Error GroupManagerConflict => Error.Conflict(
         "Groups.ManagerConflict",
         "Руководитель группы был изменён другим запросом. Обновите данные и повторите операцию.");
+
 }

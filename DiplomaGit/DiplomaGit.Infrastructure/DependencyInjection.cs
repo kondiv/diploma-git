@@ -1,4 +1,5 @@
 using DiplomaGit.Application.Groups;
+using DiplomaGit.Application.Documents;
 using Amazon;
 using Amazon.Runtime;
 using Amazon.S3;
@@ -44,6 +45,7 @@ public static class DependencyInjection
             serviceProvider.GetRequiredService<AppDbContext>());
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IGroupRepository, GroupRepository>();
+        services.AddScoped<IDocumentRepository, DocumentRepository>();
         services.AddScoped<IAvatarStorage, S3AvatarStorage>();
 
         return services;

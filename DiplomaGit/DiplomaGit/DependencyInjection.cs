@@ -1,4 +1,5 @@
 using DiplomaGit.Application.Groups;
+using DiplomaGit.Application.Documents;
 using DiplomaGit.Application.Users.Interfaces;
 using DiplomaGit.Application.Users.Services;
 using DiplomaGit.Application.Users.Validation;
@@ -9,6 +10,7 @@ using DiplomaGit.OpenApi;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using System.Text.Json.Serialization;
 
 namespace DiplomaGit;
 
@@ -22,6 +24,7 @@ public static class DependencyInjection
             services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IGroupService, GroupService>();
+            services.AddScoped<IDocumentService, DocumentService>();
 
             return services;
         }
@@ -71,7 +74,10 @@ public static class DependencyInjection
             services.AddScoped<ICurrentIdentityProvider, ClaimsCurrentIdentityProvider>();
             services.AddScoped<RequestValidationFilter>();
             services.AddControllers(options =>
-                options.Filters.AddService<RequestValidationFilter>());
+                options.Filters.AddService<RequestValidationFilter>())
+                .AddJsonOptions(options =>
+                    options.JsonSerializerOptions.Converters.Add(
+                        new JsonStringEnumConverter(allowIntegerValues: false)));
             services.AddOpenApi(options =>
             {
                 options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();

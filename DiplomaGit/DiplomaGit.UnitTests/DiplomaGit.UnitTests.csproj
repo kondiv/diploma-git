@@ -22,5 +22,17 @@
     <None Include="..\Migrations\MigrationScripts\20260926_141806_create_documents_templates_styles.sql"
           Link="MigrationScripts\20260926_141806_create_documents_templates_styles.sql"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Migrations\MigrationScripts\20260928_143531_add_document_api_and_access_requests.sql"
+          Link="MigrationScripts\20260928_143531_add_document_api_and_access_requests.sql"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Migrations\MigrationScripts\20260928_155145_create_user_access.sql"
+          Link="MigrationScripts\20260928_155145_create_user_access.sql"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Migrations\MigrationScripts\20260929_130108_add_document_share_links.sql"
+          Link="MigrationScripts\20260929_130108_add_document_share_links.sql"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Migrations\MigrationScripts\20260929_133330_repair_document_sharing_schema.sql"
+          Link="MigrationScripts\20260929_133330_repair_document_sharing_schema.sql"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

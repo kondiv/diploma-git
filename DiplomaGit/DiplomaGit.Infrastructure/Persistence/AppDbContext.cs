@@ -23,6 +23,10 @@ public class AppDbContext : DbContext, IUnitOfWork
 
     public DbSet<Document> Documents => Set<Document>();
 
+    public DbSet<DocumentUserAccess> DocumentUserAccesses => Set<DocumentUserAccess>();
+
+    public DbSet<DocumentShareLink> DocumentShareLinks => Set<DocumentShareLink>();
+
     public DbSet<DocumentTemplate> DocumentTemplates => Set<DocumentTemplate>();
 
     public DbSet<DocumentStyle> DocumentStyles => Set<DocumentStyle>();
@@ -72,6 +76,15 @@ public class AppDbContext : DbContext, IUnitOfWork
             })
         {
             return PersistenceErrors.GroupManagerConflict;
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "pk_user_access"
+            })
+        {
+            return PersistenceErrors.ConcurrencyConflict;
         }
         catch (DbUpdateException exception)
         {
