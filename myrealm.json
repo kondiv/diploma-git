@@ -54,7 +54,7 @@
       },
       {
         "name": "admin",
-        "description": "DiplomaGit developer; resource permissions are enforced by backend",
+        "description": "DiplomaGit global administrator: full access to all application resources and operations, including file contents; enforced by backend",
         "composite": true,
         "composites": {
           "realm": ["user"]
