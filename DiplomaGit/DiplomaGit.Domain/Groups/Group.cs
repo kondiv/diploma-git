@@ -24,6 +24,18 @@ public sealed class Group : Entity
 
     public IReadOnlyCollection<GroupMember> Members => _members.AsReadOnly();
 
+    public bool EnsureMember(Guid userId) =>
+        _members.Any(member => member.UserId == userId);
+
+    public bool CanManage(Guid userId) =>
+        userId == AdminUserId
+        || _members.Any(member =>
+            member.UserId == userId
+            && member.Role == GroupRole.Manager);
+
+    public bool EnsureCanManage(Guid userId) =>
+        EnsureMember(userId) && CanManage(userId);
+
     private Group()
     {
     }

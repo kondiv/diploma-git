@@ -15,4 +15,8 @@ public static class PersistenceErrors
     public static Error UserProfileAlreadyExists => Error.Conflict(
         "User.ProfileAlreadyExists",
         "Профиль пользователя уже был создан. Обновите страницу или повторите запрос.");
+
+    public static Error GroupManagerConflict => Error.Conflict(
+        "Groups.ManagerConflict",
+        "Руководитель группы был изменён другим запросом. Обновите данные и повторите операцию.");
 }
