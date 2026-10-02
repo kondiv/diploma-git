@@ -16,6 +16,10 @@ const keycloakClaimsKey kcContextKey = "keycloak_claims"
 func RequireKeycloakAuth(validator *security.KeycloakValidator) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if len(r.Header.Values("Authorization")) != 1 {
+				unauthorized(w, "missing or malformed Authorization header")
+				return
+			}
 			header := r.Header.Get("Authorization")
 			const prefix = "Bearer "
 			if !strings.HasPrefix(header, prefix) {
