@@ -20,8 +20,8 @@
     <ProjectReference Include="..\DiplomaGit.Infrastructure\DiplomaGit.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\Migrations\MigrationScripts\20260929_133330_repair_document_sharing_schema.sql"
-          Link="MigrationScripts\20260929_133330_repair_document_sharing_schema.sql"
+    <None Include="..\Migrations\MigrationScripts\*.sql"
+          Link="MigrationScripts\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

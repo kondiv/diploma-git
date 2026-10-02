@@ -63,8 +63,9 @@ public sealed class DocumentConfigurationTests
         var migrationFiles = Directory.GetFiles(
             Path.Combine(AppContext.BaseDirectory, "MigrationScripts"),
             "*.sql");
-        var migrationFile = Assert.Single(migrationFiles);
-        var sql = File.ReadAllText(migrationFile);
+        var sql = string.Join(
+            Environment.NewLine,
+            migrationFiles.OrderBy(path => path).Select(File.ReadAllText));
 
         foreach (var type in new[]
                  {
