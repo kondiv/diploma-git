@@ -52,8 +52,8 @@ services:
       MINIO_ROOT_USER: diplomagit
       MINIO_ROOT_PASSWORD: diplomagit123
     ports:
-      - "9000:9000"   # S3 API
-      - "9001:9001"   # Web-консоль
+      - "9000:9000" # S3 API
+      - "9001:9001" # Web-консоль
     volumes:
       - minio_data:/data
     command: server /data --console-address ":9001"
