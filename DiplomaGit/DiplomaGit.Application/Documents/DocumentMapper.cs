@@ -1,7 +1,7 @@
 using DiplomaGit.Application.Contracts.Documents.Responses;
+using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Domain.Documents;
 using Riok.Mapperly.Abstractions;
-using System.Text.Json;
 
 namespace DiplomaGit.Application.Documents;
 
@@ -14,11 +14,13 @@ public static partial class DocumentMapper
 
     public static partial DocumentListItemResponse ToListItemResponse(Document source);
 
-    public static DocumentDetailsResponse ToDetailsResponse(Document source) => new()
+    public static DocumentDetailsResponse ToDetailsResponse(
+        Document source,
+        DocumentContent content) => new()
     {
         Id = source.Id,
         Title = source.Title,
         StyleId = source.StyleId,
-        Content = JsonSerializer.Deserialize<JsonElement>(source.ContentJson)
+        Content = content
     };
 }

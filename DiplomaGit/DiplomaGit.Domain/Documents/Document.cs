@@ -98,14 +98,23 @@ public sealed class Document : Entity
         return document;
     }
 
-    public void Update(string title, Guid? styleId, string contentJson)
+    public void Update(string title, Guid? styleId, string storageKey)
     {
         if (styleId == Guid.Empty)
             throw new ArgumentException("Идентификатор стиля не может быть пустым.", nameof(styleId));
 
         Title = DocumentRules.Name(title, DocumentConstraints.TitleMaxLength, nameof(title));
         StyleId = styleId;
-        ContentJson = DocumentRules.JsonObject(contentJson, nameof(contentJson));
+        StorageKey = DocumentRules.StorageKey(storageKey);
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
+    public void AttachContent(string storageKey)
+    {
+        if (StorageKey is not null)
+            throw new InvalidOperationException("Файл содержимого уже назначен документу.");
+
+        StorageKey = DocumentRules.StorageKey(storageKey);
         UpdatedAtUtc = DateTime.UtcNow;
     }
 

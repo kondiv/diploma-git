@@ -1,4 +1,5 @@
 using DiplomaGit.Application.Common.Interfaces;
+using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Application.Contracts.Documents.Requests;
 using DiplomaGit.Application.Contracts.Documents.Responses;
 using DiplomaGit.Application.Documents;
@@ -9,7 +10,6 @@ using DiplomaGit.Domain.Groups;
 using DiplomaGit.Domain.Users;
 using ErrorOr;
 using Moq;
-using System.Text.Json;
 using Xunit;
 
 namespace DiplomaGit.UnitTests.Application.Documents;
@@ -21,6 +21,8 @@ public sealed class DocumentServiceTests
     private readonly Mock<ICurrentUserProvider> _currentUserProvider = new();
     private readonly Mock<IDocumentRepository> _documentRepository = new();
     private readonly Mock<IGroupRepository> _groupRepository = new();
+    private readonly Mock<IDocumentFileStorage> _documentFileStorage = new();
+    private readonly Mock<IDocumentContentCodec> _documentContentCodec = new();
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
     private readonly DocumentService _service;
 
@@ -30,11 +32,27 @@ public sealed class DocumentServiceTests
         _unitOfWork
             .Setup(unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync((ErrorOr<Success>)Result.Success);
+        _documentContentCodec
+            .Setup(codec => codec.Write(It.IsAny<DocumentContent>()))
+            .Returns((ErrorOr<byte[]>)new byte[] { 1, 2, 3 });
+        _documentFileStorage
+            .Setup(storage => storage.UploadAsync(
+                It.IsAny<string>(),
+                It.IsAny<byte[]>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ErrorOr<Success>)Result.Success);
+        _documentFileStorage
+            .Setup(storage => storage.DeleteAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ErrorOr<Success>)Result.Success);
 
         _service = new DocumentService(
             _currentUserProvider.Object,
             _documentRepository.Object,
             _groupRepository.Object,
+            _documentFileStorage.Object,
+            _documentContentCodec.Object,
             _unitOfWork.Object);
     }
 
@@ -56,6 +74,11 @@ public sealed class DocumentServiceTests
         Assert.Equal("Дипломная работа", result.Value.Title);
         Assert.NotNull(addedDocument);
         Assert.Equal("{}", addedDocument.ContentJson);
+        Assert.NotNull(addedDocument.StorageKey);
+        _documentFileStorage.Verify(storage => storage.UploadAsync(
+            addedDocument.StorageKey,
+            It.IsAny<byte[]>(),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -98,6 +121,52 @@ public sealed class DocumentServiceTests
     }
 
     [Fact]
+    public async Task GroupDocumentCreatorCanUpdateContent()
+    {
+        var group = Group.Create("Кафедра", _owner.Id);
+        group.AddMember(_owner.Id, _recipient.Id);
+        var document = Document.CreateGroupDraft("Работа", group.Id, _recipient.Id, null);
+        SetupDocument(document, trackChanges: true);
+        SetupGroup(group, _recipient);
+        ActAs(_recipient);
+
+        var result = await _service.UpdateAsync(document.Id, new UpdateDocumentRequest
+        {
+            Title = "Обновлённая работа",
+            StyleId = null,
+            Content = Content("Текст группы")
+        });
+
+        Assert.False(result.IsError);
+        Assert.Equal("Обновлённая работа", document.Title);
+    }
+
+    [Fact]
+    public async Task RegularGroupMemberCannotUpdateAnotherUsersDocument()
+    {
+        var group = Group.Create("Кафедра", _owner.Id);
+        group.AddMember(_owner.Id, _recipient.Id);
+        group.SetMemberDocumentVisibility(_owner.Id, true);
+        var document = Document.CreateGroupDraft("Работа", group.Id, _owner.Id, null);
+        SetupDocument(document, trackChanges: true);
+        SetupGroup(group, _recipient);
+        ActAs(_recipient);
+
+        var result = await _service.UpdateAsync(document.Id, new UpdateDocumentRequest
+        {
+            Title = "Чужая правка",
+            StyleId = null,
+            Content = Content("Нельзя изменить")
+        });
+
+        Assert.Equal(ErrorType.Forbidden, result.FirstError.Type);
+        _documentFileStorage.Verify(storage => storage.UploadAsync(
+            It.IsAny<string>(),
+            It.IsAny<byte[]>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task EditPermissionAllowsUpdatingPersonalDocument()
     {
         var document = Document.CreateDraft("Работа", _owner.Id, null);
@@ -116,11 +185,102 @@ public sealed class DocumentServiceTests
         {
             Title = "Новая версия",
             StyleId = null,
-            Content = JsonSerializer.SerializeToElement(new { text = "Содержимое" })
+            Content = Content("Содержимое")
         });
 
         Assert.False(result.IsError);
         Assert.Equal("Новая версия", document.Title);
+        Assert.NotNull(document.StorageKey);
+    }
+
+    [Theory]
+    [InlineData(DocumentAccessLevel.View)]
+    [InlineData(DocumentAccessLevel.Comment)]
+    public async Task ViewAndCommentPermissionsCannotUpdatePersonalDocument(
+        DocumentAccessLevel permission)
+    {
+        var document = Document.CreateDraft("Работа", _owner.Id, null);
+        var access = DocumentUserAccess.Create(_recipient.Id, document.Id, permission);
+        SetupDocument(document, trackChanges: true);
+        _documentRepository
+            .Setup(repository => repository.HasUserAccessAsync(
+                document.Id, _recipient.Id, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(access.CanView);
+        _documentRepository
+            .Setup(repository => repository.HasUserAccessAsync(
+                document.Id, _recipient.Id, DocumentAccessLevel.Edit, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(access.CanEdit);
+        ActAs(_recipient);
+
+        var result = await _service.UpdateAsync(document.Id, new UpdateDocumentRequest
+        {
+            Title = "Запрещённая правка",
+            StyleId = null,
+            Content = Content(permission.ToString())
+        });
+
+        Assert.Equal(ErrorType.Forbidden, result.FirstError.Type);
+        _documentFileStorage.Verify(storage => storage.UploadAsync(
+            It.IsAny<string>(),
+            It.IsAny<byte[]>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ManageGitPermissionCanUpdatePersonalDocument()
+    {
+        var document = Document.CreateDraft("Работа", _owner.Id, null);
+        var access = DocumentUserAccess.Create(
+            _recipient.Id,
+            document.Id,
+            DocumentAccessLevel.ManageGit);
+        SetupDocument(document, trackChanges: true);
+        _documentRepository
+            .Setup(repository => repository.HasUserAccessAsync(
+                document.Id, _recipient.Id, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(access.CanView);
+        _documentRepository
+            .Setup(repository => repository.HasUserAccessAsync(
+                document.Id, _recipient.Id, DocumentAccessLevel.Edit, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(access.CanEdit);
+        ActAs(_recipient);
+
+        var result = await _service.UpdateAsync(document.Id, new UpdateDocumentRequest
+        {
+            Title = "Правка участника",
+            StyleId = null,
+            Content = Content("Можно редактировать")
+        });
+
+        Assert.False(result.IsError);
+        Assert.Equal("Правка участника", document.Title);
+    }
+
+    [Fact]
+    public async Task ViewerCanOpenPersonalDocumentContent()
+    {
+        var document = Document.CreateDraft("Работа", _owner.Id, null);
+        document.AttachContent("documents/work.docx");
+        var expectedContent = Content("Текст документа");
+        SetupDocument(document, trackChanges: false);
+        _documentRepository
+            .Setup(repository => repository.HasUserAccessAsync(
+                document.Id, _recipient.Id, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _documentFileStorage
+            .Setup(storage => storage.DownloadAsync(
+                document.StorageKey!, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ErrorOr<StoredDocumentFile>)new StoredDocumentFile(
+                new byte[] { 1, 2, 3 }, "application/docx"));
+        _documentContentCodec
+            .Setup(codec => codec.Read(It.IsAny<byte[]>()))
+            .Returns((ErrorOr<DocumentContent>)expectedContent);
+        ActAs(_recipient);
+
+        var result = await _service.GetAsync(document.Id);
+
+        Assert.False(result.IsError);
+        Assert.Equal("Текст документа", result.Value.Content.Blocks.Single().Text);
     }
 
     [Fact]
@@ -288,6 +448,18 @@ public sealed class DocumentServiceTests
         _currentUserProvider
             .Setup(provider => provider.GetAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync((ErrorOr<User>)user);
+
+    private static DocumentContent Content(string text) => new()
+    {
+        Blocks =
+        [
+            new DocumentBlock
+            {
+                Type = DocumentBlockType.Paragraph,
+                Text = text
+            }
+        ]
+    };
 
     private static User NewUser(string name) => User.Create(
         "https://issuer.test",

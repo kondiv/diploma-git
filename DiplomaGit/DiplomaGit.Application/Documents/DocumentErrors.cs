@@ -31,4 +31,12 @@ public static class DocumentErrors
     public static Error PersonalAccessOnly => Error.Validation(
         "Documents.PersonalAccessOnly",
         "Персональный доступ выдаётся только для документа без группы.");
+
+    public static Error ContentStorageUnavailable => Error.Failure(
+        "Documents.ContentStorageUnavailable",
+        "Не удалось сохранить или загрузить содержимое документа.");
+
+    public static Error InvalidStoredContent => Error.Failure(
+        "Documents.InvalidStoredContent",
+        "Сохранённый файл документа повреждён или имеет неподдерживаемый формат.");
 }

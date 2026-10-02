@@ -1,7 +1,6 @@
 using DiplomaGit.Application.Contracts.Documents.Requests;
 using DiplomaGit.Domain.Documents;
 using FluentValidation;
-using System.Text.Json;
 
 namespace DiplomaGit.Application.Documents.Validation;
 
@@ -40,9 +39,44 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
             .WithErrorCode("Documents.StyleId");
 
         RuleFor(request => request.Content)
-            .Must(content => content.ValueKind == JsonValueKind.Object)
-            .WithMessage("Содержимое документа должно быть JSON-объектом.")
+            .NotNull()
+            .WithMessage("Содержимое документа обязательно.")
             .WithErrorCode("Documents.Content");
+
+        RuleFor(request => request.Content.Blocks)
+            .Cascade(CascadeMode.Stop)
+            .NotNull()
+            .WithMessage("Список блоков документа обязателен.")
+            .WithErrorCode("Documents.Content.Blocks")
+            .Must(blocks => blocks.Count <= DocumentConstraints.ContentMaxBlocks)
+            .WithMessage($"Документ может содержать не более {DocumentConstraints.ContentMaxBlocks} блоков.")
+            .WithErrorCode("Documents.Content.Blocks")
+            .When(request => request.Content is not null);
+
+        RuleFor(request => request.Content.Blocks)
+            .Must(blocks => blocks.Sum(block => block.Text?.Length ?? 0)
+                <= DocumentConstraints.ContentMaxCharacters)
+            .WithMessage($"Документ может содержать не более {DocumentConstraints.ContentMaxCharacters} символов.")
+            .WithErrorCode("Documents.Content.Size")
+            .When(request => request.Content?.Blocks is not null);
+
+        RuleForEach(request => request.Content.Blocks)
+            .NotNull()
+            .WithMessage("Блок документа не может быть null.")
+            .WithErrorCode("Documents.Content.Block")
+            .When(request => request.Content?.Blocks is not null);
+
+        RuleForEach(request => request.Content.Blocks).ChildRules(block =>
+        {
+            block.RuleFor(item => item.Type)
+                .IsInEnum()
+                .WithErrorCode("Documents.Content.BlockType");
+
+            block.RuleFor(item => item.Text)
+                .NotNull()
+                .MaximumLength(DocumentConstraints.ContentBlockMaxLength)
+                .WithErrorCode("Documents.Content.BlockText");
+        }).When(request => request.Content?.Blocks is not null);
     }
 
     private static bool IsValidTitle(string title) =>

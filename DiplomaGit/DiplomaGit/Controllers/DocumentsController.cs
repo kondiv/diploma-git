@@ -51,6 +51,20 @@ public sealed class DocumentsController(IDocumentService documentService) : Cont
         return result.IsError ? this.Problem(result.Errors) : Ok(result.Value);
     }
 
+    [HttpGet("{documentId:guid}/file")]
+    [Produces("application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> DownloadDocument(
+        Guid documentId,
+        CancellationToken cancellationToken)
+    {
+        var result = await documentService.DownloadAsync(documentId, cancellationToken);
+        return result.IsError
+            ? this.Problem(result.Errors)
+            : File(result.Value.Content, result.Value.ContentType, result.Value.FileName);
+    }
+
     [HttpPut("{documentId:guid}")]
     [ProducesResponseType(typeof(UpdateDocumentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
@@ -124,4 +138,3 @@ public sealed class DocumentsController(IDocumentService documentService) : Cont
         return Created(claimLink, response);
     }
 }
-

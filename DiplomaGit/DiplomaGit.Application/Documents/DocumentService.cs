@@ -1,4 +1,5 @@
 using DiplomaGit.Application.Common.Interfaces;
+using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Application.Contracts.Documents.Requests;
 using DiplomaGit.Application.Contracts.Documents.Responses;
 using DiplomaGit.Application.Groups;
@@ -8,7 +9,6 @@ using DiplomaGit.Domain.Groups;
 using ErrorOr;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 
 namespace DiplomaGit.Application.Documents;
 
@@ -16,6 +16,8 @@ public sealed class DocumentService(
     ICurrentUserProvider currentUserProvider,
     IDocumentRepository documentRepository,
     IGroupRepository groupRepository,
+    IDocumentFileStorage documentFileStorage,
+    IDocumentContentCodec documentContentCodec,
     IUnitOfWork unitOfWork) : IDocumentService
 {
     private static readonly TimeSpan ShareLinkLifetime = TimeSpan.FromDays(7);
@@ -35,9 +37,7 @@ public sealed class DocumentService(
         }
 
         var document = Document.CreateDraft(request.Title, currentUser.Value.Id, request.StyleId);
-        documentRepository.Add(document);
-
-        return await SaveAsync(DocumentMapper.ToResponse(document), cancellationToken);
+        return await CreateDocumentAsync(document, cancellationToken);
     }
 
     public async Task<ErrorOr<DocumentResponse>> CreateForGroupAsync(
@@ -70,8 +70,7 @@ public sealed class DocumentService(
             currentUser.Value.Id,
             request.StyleId);
 
-        documentRepository.Add(document);
-        return await SaveAsync(DocumentMapper.ToResponse(document), cancellationToken);
+        return await CreateDocumentAsync(document, cancellationToken);
     }
 
     public async Task<ErrorOr<IReadOnlyCollection<DocumentListItemResponse>>> ListCreatedAsync(
@@ -127,7 +126,34 @@ public sealed class DocumentService(
         if (!await CanViewAsync(context.Value, cancellationToken))
             return DocumentErrors.NotFound;
 
-        return DocumentMapper.ToDetailsResponse(context.Value.Document);
+        var content = await ReadContentAsync(context.Value.Document, cancellationToken);
+        return content.IsError
+            ? content.Errors
+            : DocumentMapper.ToDetailsResponse(context.Value.Document, content.Value);
+    }
+
+    public async Task<ErrorOr<DocumentFile>> DownloadAsync(
+        Guid documentId,
+        CancellationToken cancellationToken = default)
+    {
+        var context = await GetDocumentContextAsync(documentId, trackChanges: false, cancellationToken);
+        if (context.IsError)
+            return context.Errors;
+        if (!await CanViewAsync(context.Value, cancellationToken))
+            return DocumentErrors.NotFound;
+
+        var storageKey = context.Value.Document.StorageKey;
+        if (storageKey is null)
+            return DocumentErrors.InvalidStoredContent;
+
+        var storedFile = await documentFileStorage.DownloadAsync(storageKey, cancellationToken);
+        if (storedFile.IsError)
+            return storedFile.Errors;
+
+        return new DocumentFile(
+            storedFile.Value.Content,
+            storedFile.Value.ContentType,
+            CreateDownloadFileName(context.Value.Document.Title));
     }
 
     public async Task<ErrorOr<UpdateDocumentResponse>> UpdateAsync(
@@ -150,14 +176,36 @@ public sealed class DocumentService(
             return DocumentErrors.StyleNotFound;
         }
 
-        context.Value.Document.Update(
-            request.Title,
-            request.StyleId,
-            JsonSerializer.Serialize(request.Content));
+        var encodedContent = documentContentCodec.Write(request.Content);
+        if (encodedContent.IsError)
+            return encodedContent.Errors;
 
-        return await SaveAsync(
-            new UpdateDocumentResponse { UpdatedAtUtc = context.Value.Document.UpdatedAtUtc },
+        var newStorageKey = CreateStorageKey(context.Value.Document.Id);
+        var uploadResult = await documentFileStorage.UploadAsync(
+            newStorageKey,
+            encodedContent.Value,
             cancellationToken);
+        if (uploadResult.IsError)
+            return uploadResult.Errors;
+
+        var previousStorageKey = context.Value.Document.StorageKey;
+        context.Value.Document.Update(request.Title, request.StyleId, newStorageKey);
+
+        var saveResult = await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (saveResult.IsError)
+        {
+            unitOfWork.ClearTrackedChanges();
+            await documentFileStorage.DeleteAsync(newStorageKey, cancellationToken);
+            return saveResult.Errors;
+        }
+
+        if (previousStorageKey is not null)
+            await documentFileStorage.DeleteAsync(previousStorageKey, cancellationToken);
+
+        return new UpdateDocumentResponse
+        {
+            UpdatedAtUtc = context.Value.Document.UpdatedAtUtc
+        };
     }
 
     public async Task<ErrorOr<Deleted>> DeleteAsync(
@@ -206,8 +254,13 @@ public sealed class DocumentService(
                 return DocumentErrors.Forbidden;
         }
 
+        var storageKey = document.StorageKey;
         documentRepository.Remove(document);
-        return await SaveAsync(Result.Deleted, cancellationToken);
+        var deleteResult = await SaveAsync(Result.Deleted, cancellationToken);
+        if (!deleteResult.IsError && storageKey is not null)
+            await documentFileStorage.DeleteAsync(storageKey, cancellationToken);
+
+        return deleteResult;
     }
 
     public async Task<ErrorOr<IReadOnlyCollection<DocumentUserAccessResponse>>> ListDocumentUsersAsync(
@@ -411,6 +464,61 @@ public sealed class DocumentService(
 
         unitOfWork.ClearTrackedChanges();
         return saveResult.Errors;
+    }
+
+    private async Task<ErrorOr<DocumentResponse>> CreateDocumentAsync(
+        Document document,
+        CancellationToken cancellationToken)
+    {
+        var encodedContent = documentContentCodec.Write(new DocumentContent());
+        if (encodedContent.IsError)
+            return encodedContent.Errors;
+
+        var storageKey = CreateStorageKey(document.Id);
+        var uploadResult = await documentFileStorage.UploadAsync(
+            storageKey,
+            encodedContent.Value,
+            cancellationToken);
+        if (uploadResult.IsError)
+            return uploadResult.Errors;
+
+        document.AttachContent(storageKey);
+        documentRepository.Add(document);
+
+        var saveResult = await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (!saveResult.IsError)
+            return DocumentMapper.ToResponse(document);
+
+        unitOfWork.ClearTrackedChanges();
+        await documentFileStorage.DeleteAsync(storageKey, cancellationToken);
+        return saveResult.Errors;
+    }
+
+    private async Task<ErrorOr<DocumentContent>> ReadContentAsync(
+        Document document,
+        CancellationToken cancellationToken)
+    {
+        if (document.StorageKey is null)
+            return new DocumentContent();
+
+        var storedFile = await documentFileStorage.DownloadAsync(
+            document.StorageKey,
+            cancellationToken);
+        return storedFile.IsError
+            ? storedFile.Errors
+            : documentContentCodec.Read(storedFile.Value.Content);
+    }
+
+    private static string CreateStorageKey(Guid documentId) =>
+        $"documents/{documentId:N}/{Guid.CreateVersion7():N}.docx";
+
+    private static string CreateDownloadFileName(string title)
+    {
+        var invalidCharacters = Path.GetInvalidFileNameChars();
+        var safeTitle = new string(title
+            .Select(character => invalidCharacters.Contains(character) ? '_' : character)
+            .ToArray());
+        return $"{safeTitle}.docx";
     }
 
     private static string CreateToken()

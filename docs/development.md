@@ -8,14 +8,14 @@
 - Git CLI в runtime-контейнере backend после начала реализации версионности документов;
 - доступные порты 5000, 5433, 9000, 9001, 8080 и 8081 для полного локального стенда.
 
-## Планируемый стек документов
+## Стек документов
 
-- `OfficeIMO.Word` — серверное создание, чтение, изменение и форматирование `.docx`;
+- `OfficeIMO.Word` — реализованное серверное создание, чтение и изменение поддерживаемых блоков `.docx`; расширенное форматирование ещё не реализовано;
 - официальный Git CLI — bare-репозитории, commit, branch, merge-base и refs;
 - PostgreSQL — бизнес-состояние и перестраиваемые Git read-проекции;
 - MinIO — рабочие черновики, временные результаты и резервные копии.
 
-До добавления OfficeIMO и Git в production-код выполни spike из [document-versioning.md](document-versioning.md). По его результату зафиксируй версии зависимостей централизованно, проверь работу в Linux-контейнере и задокументируй неподдерживаемые элементы `.docx`. Не добавляй параллельную каноническую JSON-копию полного текста документа.
+Перед добавлением Git и расширением набора редактируемых элементов выполни spike из [document-versioning.md](document-versioning.md). Версия OfficeIMO фиксируется централизованно; текущий код поддерживает обычные абзацы и заголовки первого и второго уровней. Не добавляй параллельную каноническую JSON-копию полного текста документа.
 
 ## Сборка .NET
 
@@ -31,7 +31,7 @@ CI выполняет те же restore/build/test для изменений в�
 
 Backend принимает внешнюю идентичность только из самостоятельно проверенного JWT. Секция `Jwt` содержит `Authority` для discovery/JWKS, ожидаемые `Issuer` и `Audience`, а также `RequireHttpsMetadata`. Для локального HTTP Keycloak последний параметр может быть `false`; в production он должен оставаться `true`. В контейнерной конфигурации `Authority` может указывать на внутренний адрес Keycloak, тогда как `Issuer` обязан точно совпадать со значением `iss` в токене. Gateway должен передавать исходный заголовок `Authorization` дальше. В Development интерфейс Scalar позволяет вручную указать Keycloak access token без префикса `Bearer`; запросы к endpoint'ам с `[Authorize]` получают заголовок `Authorization: Bearer <token>`.
 
-Аватары используют секцию `S3`: `ServiceUrl`, `Region`, `AccessKey`, `SecretKey`, `AvatarBucket`, `ForcePathStyle` и `CreateBucketIfMissing`. Локальные тестовые значения в `appsettings.Development.json` соответствуют опубликованному порту MinIO из Compose. В контейнере endpoint должен быть переопределён на `S3__ServiceUrl=http://minio:9000`; production credentials передаются только через секреты окружения. Для AWS S3 `ServiceUrl`, `AccessKey` и `SecretKey` можно не задавать: клиент использует регион и стандартную AWS credential chain; обычно также отключаются path-style и создание заранее подготовленного bucket.
+Аватары и документы используют секцию `S3`: `ServiceUrl`, `Region`, `AccessKey`, `SecretKey`, `AvatarBucket`, `DocumentBucket`, `ForcePathStyle` и `CreateBucketIfMissing`. Локальные тестовые значения в `appsettings.Development.json` соответствуют опубликованному порту MinIO из Compose. В контейнере endpoint переопределяется на `S3__ServiceUrl=http://minio:9000`; production credentials передаются только через секреты окружения. Для AWS S3 `ServiceUrl`, `AccessKey` и `SecretKey` можно не задавать: клиент использует регион и стандартную AWS credential chain; обычно также отключаются path-style и создание заранее подготовленных bucket.
 
 Структурированные логи проходят через Serilog и выводятся в console sink. Для каждого HTTP-запроса формируется одно событие завершения с методом, путём, статусом, временем выполнения, host, scheme, protocol и trace identifier. Заголовок `Authorization`, токены и полное query string в request log не добавляются. Уровни и sinks настраиваются секцией `Serilog`; в Development для логгеров `DiplomaGit.*` включён уровень `Debug`.
 

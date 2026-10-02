@@ -26,6 +26,10 @@ public interface IDocumentService
         Guid documentId,
         CancellationToken cancellationToken = default);
 
+    Task<ErrorOr<DocumentFile>> DownloadAsync(
+        Guid documentId,
+        CancellationToken cancellationToken = default);
+
     Task<ErrorOr<UpdateDocumentResponse>> UpdateAsync(
         Guid documentId,
         UpdateDocumentRequest request,
