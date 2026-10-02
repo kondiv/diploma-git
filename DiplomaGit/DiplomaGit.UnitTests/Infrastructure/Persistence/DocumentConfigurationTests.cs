@@ -60,11 +60,11 @@ public sealed class DocumentConfigurationTests
     {
         using var context = CreateDbContext();
         var model = context.GetService<IDesignTimeModel>().Model;
-        var sql = string.Join(
-            Environment.NewLine,
-            Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "MigrationScripts"), "*.sql")
-                .OrderBy(path => path)
-                .Select(File.ReadAllText));
+        var migrationFiles = Directory.GetFiles(
+            Path.Combine(AppContext.BaseDirectory, "MigrationScripts"),
+            "*.sql");
+        var migrationFile = Assert.Single(migrationFiles);
+        var sql = File.ReadAllText(migrationFile);
 
         foreach (var type in new[]
                  {
