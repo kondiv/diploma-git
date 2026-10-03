@@ -43,7 +43,9 @@ Dev-сервер — `http://localhost:5173`. Запросы `/api` он про�
 - redirect URI и web origins для `localhost:5173`, `4000`, `3000`;
 - client scope `gateway-audience` — добавляет в токен `aud: my-gateway-client`, который проверяют gateway и backend; `basic`, `profile`, `email` дают обязательные claims `sub`, `preferred_username`, `email_verified`.
 
-Импорт: Keycloak Admin Console → realm `myrealm` → Clients → Import client → выбрать файл → Save. `myrealm.json` импортируется только при пустом томе `keycloak_data`, поэтому для существующего стенда нужен именно ручной импорт. Чтобы клиент появлялся на новых стендах автоматически, его нужно добавить и в `myrealm.json` — это изменение инфраструктуры, согласуйте его с командой.
+Клиент входит в `myrealm.json`, поэтому на новом стенде создаётся автоматически. Но Keycloak импортирует `myrealm.json` только при пустом томе `keycloak_data`: если стенд поднимался раньше, клиента там нет и вход падает с «Client not found». В этом случае импортируйте клиент вручную: Admin Console → realm `myrealm` → Clients → Import client → файл `keycloak/diplomagit-frontend-client.json` → Save (либо пересоздайте стенд с удалением томов — вместе с ними удалятся все данные).
+
+Пользователей в `myrealm.json` нет, а регистрация выключена: учётную запись создают в Admin Console → Users.
 
 Токены хранятся в `sessionStorage` вкладки. После входа приложение вызывает `GET /api/v1/users/me` — бэкенд создаёт локальный профиль при первом обращении.
 

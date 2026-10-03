@@ -42,7 +42,9 @@ services:
       retries: 10
 
   minio:
-    image: quay.io/minio/minio:latest
+    # Официальные образы MinIO больше не публикуются в открытом доступе (quay.io и Docker Hub отвечают 401).
+    # pgsty/minio — сборка того же MinIO из исходников (проект Pigsty); версия закреплена для воспроизводимости.
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
     container_name: diplomagit-minio
     restart: unless-stopped
     environment:
