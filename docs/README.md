@@ -12,7 +12,7 @@
 - [product-requirements.md](product-requirements.md) — продукт, роли и функциональные требования.
 - [architecture.md](architecture.md) — компоненты, потоки запросов и границы ответственности.
 - [development.md](development.md) — запуск, проверки и соглашения разработки.
-- [documents-and-styles.md](documents-and-styles.md) — контекст для проектирования документов и стилей.
+- [documents-and-styles.md](documents-and-styles.md) — сущности документа, шаблона структуры и стиля, JSON-форматы, инварианты и границы реализации.
 - [document-versioning.md](document-versioning.md) — принятая архитектура хранения, Git-версий, черновиков, merge и проекций для чтения.
 - [style-profile-gost-7-32-2017.md](style-profile-gost-7-32-2017.md) — принятая конфигурация системного профиля оформления по ГОСТ 7.32-2017.
 - [`authgateway/internal/docs/keycloak-integration.md`](../authgateway/internal/docs/keycloak-integration.md) — подробности текущей интеграции Gateway и Keycloak.
@@ -24,7 +24,7 @@
 | Область задачи | Основной источник |
 | --- | --- |
 | Группы, роли, приглашения и доступ | Разделы «Пользователи, группы и роли» и «Приглашения» в `product-requirements.md` |
-| Документы, комментарии и проверки | Соответствующие разделы `product-requirements.md`; для механики версий — `document-versioning.md` |
+| Документы, шаблоны, комментарии и проверки | `documents-and-styles.md` и соответствующие разделы `product-requirements.md`; для механики версий — `document-versioning.md` |
 | Редактор, `.docx`, ветки, merge и автосохранение | `document-versioning.md` |
 | Стили и автоформатирование | Раздел «Форматирование и стили» в `product-requirements.md`, затем `document-versioning.md`; точные значения — `style-profile-gost-7-32-2017.md` |
 | Компоненты, хранилища и границы доверия | `architecture.md` |

@@ -9,6 +9,11 @@ services:
       dockerfile: DiplomaGit/Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "5000"
+      Jwt__Authority: http://keycloak:8080/realms/myrealm
+      Jwt__Issuer: http://localhost:8081/realms/myrealm
+      Jwt__Audience: my-gateway-client
+      Jwt__RequireHttpsMetadata: "false"
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=diplomagit;Username=diplomagit;Password=diplomagit"
     ports:
       - "5000:5000"
@@ -71,7 +76,8 @@ services:
     environment:
       KEYCLOAK_ADMIN: admin
       KEYCLOAK_ADMIN_PASSWORD: admin
-      KC_HOSTNAME: localhost
+      KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HTTP_PORT: 8080
       KC_HEALTH_ENABLED: "true"
     ports:
@@ -96,6 +102,7 @@ services:
       APP_ENV: development
       PORT: 8080
       KEYCLOAK_ISSUER_URL: http://localhost:8081/realms/myrealm
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/myrealm/protocol/openid-connect/certs
       KEYCLOAK_AUDIENCE: my-gateway-client
       BACKEND_URL: http://diplomagit:5000
       ALLOWED_ORIGINS: http://localhost:3000

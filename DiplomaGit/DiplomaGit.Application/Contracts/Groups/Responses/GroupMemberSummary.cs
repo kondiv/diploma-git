@@ -7,6 +7,8 @@ public sealed record GroupMemberSummary
 {
     public required Guid UserId { get; init; }
 
+    public required string Name { get; init; }
+
     public required bool IsAdmin { get; init; }
 
     [JsonConverter(typeof(JsonStringEnumConverter<GroupRole>))]

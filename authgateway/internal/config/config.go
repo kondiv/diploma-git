@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-
 type Config struct {
 	Env  string // "development" | "production"
 	Port string
@@ -21,13 +20,12 @@ type Config struct {
 	// verifies the tokens Keycloak issues.
 	KeycloakIssuerURL string // e.g. https://auth.example.com/realms/myrealm
 	KeycloakJWKSURL   string // derived from KeycloakIssuerURL unless overridden
-	KeycloakAudience  string // Keycloak client ID this gateway expects tokens for (azp/aud check)
+	KeycloakAudience  string // Keycloak client ID this gateway expects tokens for (aud claim only)
 
 	// BackendURL is the internal service this gateway proxies authenticated
 	// requests to.
-	BackendURL           string
-	ForwardOriginalToken bool
-	ProxyTimeout         time.Duration
+	BackendURL   string
+	ProxyTimeout time.Duration
 
 	AllowedOrigins []string
 
@@ -61,8 +59,6 @@ func Load() (*Config, error) {
 	if cfg.BackendURL == "" {
 		return nil, fmt.Errorf("BACKEND_URL is required, e.g. http://backend.internal:9000")
 	}
-
-	cfg.ForwardOriginalToken = getEnv("FORWARD_ORIGINAL_TOKEN", "false") == "true"
 
 	proxyTimeoutSec, err := strconv.Atoi(getEnv("PROXY_TIMEOUT_SECONDS", "15"))
 	if err != nil {
