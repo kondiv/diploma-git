@@ -4,9 +4,10 @@
 
 - .NET SDK 10.x;
 - Go 1.22+;
+- Node.js 20+ и npm — для фронтенда;
 - Docker с Compose;
 - Git CLI в runtime-контейнере backend после начала реализации версионности документов;
-- доступные порты 5000, 5433, 9000, 9001, 8080 и 8081 для полного локального стенда.
+- доступные порты 3000, 5000, 5433, 9000, 9001, 8080 и 8081 для полного локального стенда.
 
 ## Планируемый стек документов
 
@@ -55,6 +56,24 @@ go vet ./...
 
 Локальную конфигурацию создавай на основе `authgateway/.env.example`; реальные секреты не коммить.
 
+## Фронтенд
+
+```powershell
+cd front/react
+npm install
+npm run dev
+```
+
+Проверки: `npm run lint` и `npm run build`. Dev-сервер Vite поднимается на `http://localhost:5173`. Структура и соглашения фронтенда описаны в `front/react/README.md`. Каталог `front/landing/` хранит исходный HTML-макет лендинга и не является частью сборки.
+
+В Docker фронтенд собирается multi-stage `front/react/Dockerfile`: stage `final` — статика `dist/` под nginx (используется в `compose.yaml`), stage `dev` — Vite dev-сервер с hot reload. Для разработки фронтенда внутри Docker:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml up --build
+```
+
+`compose.dev.yaml` монтирует `front/react` в контейнер, хранит `node_modules` в отдельном томе и включает polling для отслеживания изменений через bind mount. После изменения `package.json` пересоберите образ (`--build`).
+
 ## Полный стенд
 
 Из корня репозитория:
@@ -67,6 +86,7 @@ docker compose up
 
 Сервисы:
 
+- Frontend: `http://localhost:3000`, health check `/healthz`;
 - Gateway: `http://localhost:8080`, health check `/healthz`;
 - Keycloak: `http://localhost:8081`;
 - backend: `http://localhost:5000`;
