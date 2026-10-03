@@ -22,7 +22,7 @@ export function Hero() {
             {hero.description}
           </p>
           <div className={styles.actions} style={{ '--i': 3 } as React.CSSProperties}>
-            <Button href="#cta">
+            <Button href="/app/documents/new">
               {hero.primaryCta}
               <ArrowRightIcon size={18} stroke="#FFFFFF" />
             </Button>

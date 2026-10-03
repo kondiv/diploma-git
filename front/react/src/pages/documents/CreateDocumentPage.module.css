@@ -1,0 +1,96 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.styles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.style,
+.styleActive {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--surface-white);
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.style:hover {
+  border-color: var(--border-dashed);
+}
+
+.styleActive {
+  border-color: rgba(139, 92, 246, 0.5);
+  background: var(--surface-violet-soft);
+}
+
+.radio {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.radioMark {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-dashed);
+  background: var(--surface-white);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.radio:checked + .radioMark {
+  border: 6px solid var(--brand-primary);
+}
+
+.radio:focus-visible + .radioMark {
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.3);
+}
+
+.styleName {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.editStyle {
+  display: flex;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+
+.editStyle:hover {
+  color: var(--brand-primary-hover);
+  background: var(--surface-white);
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}

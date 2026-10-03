@@ -64,7 +64,11 @@ npm install
 npm run dev
 ```
 
-Проверки: `npm run lint` и `npm run build`. Dev-сервер Vite поднимается на `http://localhost:5173`. Структура и соглашения фронтенда описаны в `front/react/README.md`. Каталог `front/landing/` хранит исходный HTML-макет лендинга и не является частью сборки.
+Проверки: `npm run lint` и `npm run build`. Dev-сервер Vite поднимается на `http://localhost:5173` и проксирует `/api` на gateway (`http://localhost:8080`); в production то же делает nginx образа фронтенда, поэтому браузер ходит в API с того же origin. Структура и соглашения фронтенда описаны в `front/react/README.md`. Каталог `front/landing/` хранит исходный HTML-макет лендинга и не является частью сборки.
+
+Вход в приложение (`/app`) выполняется через Keycloak по Authorization Code + PKCE и требует публичного клиента `diplomagit-frontend`: конфиденциальный `my-gateway-client` в браузере использовать нельзя. Описание клиента — `front/react/keycloak/diplomagit-frontend-client.json`; на существующем стенде его импортируют через Admin Console (Clients → Import client), потому что `myrealm.json` применяется только к пустому тому Keycloak. Клиент подключает scope `gateway-audience`, чтобы access token содержал `aud: my-gateway-client`.
+
+Страницы групп и профиля работают с API. Документы, стили, комментарии и уведомления пока используют локальные демо-данные фронтенда и помечены в интерфейсе, пока соответствующих API нет.
 
 В Docker фронтенд собирается multi-stage `front/react/Dockerfile`: stage `final` — статика `dist/` под nginx (используется в `compose.yaml`), stage `dev` — Vite dev-сервер с hot reload. Для разработки фронтенда внутри Docker:
 

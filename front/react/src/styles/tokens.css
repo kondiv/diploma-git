@@ -50,6 +50,15 @@
   --success-bg: rgba(74, 222, 160, 0.14);
   --icon-neutral: #a5aac4;
 
+  /* Состояния интерфейса приложения */
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --success-strong: #15803d;
+  --success-soft: #f0fdf4;
+  --surface-app: #f4f4fa;
+
   /* Скругления */
   --radius-sm: 9px;
   --radius-md: 12px;

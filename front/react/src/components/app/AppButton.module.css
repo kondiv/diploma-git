@@ -1,0 +1,112 @@
+.button {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+}
+
+.md {
+  font-size: 15px;
+  padding: 12px 22px;
+}
+
+.sm {
+  font-size: 13.5px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+}
+
+/* Основная — градиентная, как CTA лендинга */
+.primary {
+  border: none;
+  color: var(--text-on-dark);
+  box-shadow: 0 8px 20px rgba(123, 79, 236, 0.28);
+}
+
+.primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.6s ease;
+  pointer-events: none;
+}
+
+.primary:hover:not(:disabled) {
+  color: var(--text-on-dark);
+  transform: translateY(-1px);
+  box-shadow: 0 12px 28px rgba(123, 79, 236, 0.4);
+}
+
+.primary:hover:not(:disabled)::after {
+  transform: translateX(120%);
+}
+
+.primary:disabled {
+  background: var(--skeleton);
+  color: var(--text-muted);
+  box-shadow: none;
+}
+
+.secondary {
+  border: 1px solid var(--border-light);
+  background: var(--surface-white);
+  color: var(--text-primary);
+}
+
+.secondary:hover:not(:disabled) {
+  color: var(--brand-primary-hover);
+  border-color: var(--brand-violet);
+  box-shadow: 0 8px 18px rgba(123, 79, 236, 0.12);
+}
+
+.ghost {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.ghost:hover:not(:disabled) {
+  color: var(--brand-primary-hover);
+  background: var(--surface-violet-soft);
+}
+
+.danger {
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  background: var(--surface-white);
+  color: var(--danger);
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+}
+
+.secondary:disabled,
+.ghost:disabled,
+.danger:disabled {
+  opacity: 0.55;
+}
