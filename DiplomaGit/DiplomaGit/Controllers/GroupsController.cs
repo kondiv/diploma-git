@@ -256,7 +256,7 @@ public sealed class GroupsController(IGroupService groupService) : ControllerBas
             : Ok(result.Value);
     }
 
-    /// <summary>Исключает участника из группы или позволяет ему выйти самостоятельно.</summary>
+    /// <summary>Исключает участника из группы или позволяет ему выйти самостоятельно</summary>
     [HttpDelete("{groupId:guid}/members/{userId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
