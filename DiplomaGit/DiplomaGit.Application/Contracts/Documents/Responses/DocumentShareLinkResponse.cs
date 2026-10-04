@@ -1,4 +1,4 @@
-using DiplomaGit.Domain.Documents;
+using DiplomaGit.Application.Contracts.Documents.Models;
 
 namespace DiplomaGit.Application.Contracts.Documents.Responses;
 

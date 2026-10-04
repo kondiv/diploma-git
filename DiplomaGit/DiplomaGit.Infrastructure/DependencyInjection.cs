@@ -1,5 +1,4 @@
 using DiplomaGit.Application.Groups;
-using DiplomaGit.Application.Documents;
 using Amazon;
 using Amazon.Runtime;
 using Amazon.S3;
@@ -8,7 +7,6 @@ using DiplomaGit.Application.Users.Interfaces;
 using DiplomaGit.Infrastructure.Persistence;
 using DiplomaGit.Infrastructure.Persistence.Repositories;
 using DiplomaGit.Infrastructure.Storage;
-using DiplomaGit.Infrastructure.Documents;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,9 +37,6 @@ public static class DependencyInjection
             .Validate(
                 options => !string.IsNullOrWhiteSpace(options.AvatarBucket),
                 "S3 AvatarBucket is required.")
-            .Validate(
-                options => !string.IsNullOrWhiteSpace(options.DocumentBucket),
-                "S3 DocumentBucket is required.")
             .ValidateOnStart();
 
         services.AddSingleton<IAmazonS3>(CreateS3Client);
@@ -49,10 +44,7 @@ public static class DependencyInjection
             serviceProvider.GetRequiredService<AppDbContext>());
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IGroupRepository, GroupRepository>();
-        services.AddScoped<IDocumentRepository, DocumentRepository>();
         services.AddScoped<IAvatarStorage, S3AvatarStorage>();
-        services.AddScoped<IDocumentFileStorage, S3DocumentFileStorage>();
-        services.AddSingleton<IDocumentContentCodec, OfficeImoDocumentContentCodec>();
 
         return services;
     }

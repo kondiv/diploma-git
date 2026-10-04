@@ -96,21 +96,4 @@ public sealed class DocumentModelTests
         Assert.Throws<InvalidOperationException>(() => template.ChangeStyle(style));
     }
 
-    [Fact]
-    public void UserAccessAccumulatesIndependentPermissions()
-    {
-        var access = DocumentUserAccess.Create(
-            Guid.CreateVersion7(),
-            Guid.CreateVersion7(),
-            DocumentAccessLevel.View);
-
-        access.Grant(DocumentAccessLevel.Edit);
-        access.Grant(DocumentAccessLevel.Comment);
-        access.Grant(DocumentAccessLevel.ManageGit);
-
-        Assert.True(access.CanView);
-        Assert.True(access.CanComment);
-        Assert.True(access.CanEdit);
-        Assert.True(access.CanManageGit);
-    }
 }
