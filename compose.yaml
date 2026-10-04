@@ -15,6 +15,7 @@ services:
       Jwt__Audience: my-gateway-client
       Jwt__RequireHttpsMetadata: "false"
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=diplomagit;Username=diplomagit;Password=diplomagit"
+      S3__ServiceUrl: "http://minio:9000"
     ports:
       - "5000:5000"
     depends_on:
@@ -22,6 +23,8 @@ services:
         condition: service_healthy
       migrations:
         condition: service_completed_successfully
+      minio:
+        condition: service_healthy
 
   postgres:
     image: postgres:18
@@ -49,8 +52,8 @@ services:
       MINIO_ROOT_USER: diplomagit
       MINIO_ROOT_PASSWORD: diplomagit123
     ports:
-      - "9000:9000"   # S3 API
-      - "9001:9001"   # Web-консоль
+      - "9000:9000" # S3 API
+      - "9001:9001" # Web-консоль
     volumes:
       - minio_data:/data
     command: server /data --console-address ":9001"
@@ -59,7 +62,6 @@ services:
       interval: 30s
       timeout: 20s
       retries: 3
-
   migrations:
     build:
       context: DiplomaGit

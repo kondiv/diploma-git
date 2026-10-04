@@ -95,4 +95,5 @@ public sealed class DocumentModelTests
         Assert.Throws<InvalidOperationException>(() => template.ReplaceStructureJson("{}"));
         Assert.Throws<InvalidOperationException>(() => template.ChangeStyle(style));
     }
+
 }
