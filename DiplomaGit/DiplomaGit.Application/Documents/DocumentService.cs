@@ -9,6 +9,7 @@ using DiplomaGit.Domain.Groups;
 using ErrorOr;
 using System.Security.Cryptography;
 using System.Text;
+using DocumentAccessLevel = DiplomaGit.Domain.Documents.DocumentAccessLevel;
 
 namespace DiplomaGit.Application.Documents;
 
