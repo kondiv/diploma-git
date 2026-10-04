@@ -13,6 +13,7 @@ using DocumentAccessLevel = DiplomaGit.Domain.Documents.DocumentAccessLevel;
 
 namespace DiplomaGit.Application.Documents;
 
+
 public sealed class DocumentService(
     ICurrentUserProvider currentUserProvider,
     IDocumentRepository documentRepository,
