@@ -14,9 +14,6 @@ public sealed class GroupConfiguration : IEntityTypeConfiguration<Group>
         builder.ToTable("groups", tableBuilder =>
         {
             tableBuilder.HasCheckConstraint(
-                "ck_groups_status",
-                "status IN ('Active', 'Deleting', 'DeletionFailed')");
-            tableBuilder.HasCheckConstraint(
                 "ck_groups_pending_admin_differs",
                 "pending_admin_user_id IS NULL OR pending_admin_user_id <> admin_user_id");
         });

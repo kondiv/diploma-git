@@ -10,6 +10,7 @@ public sealed class ClaimsCurrentIdentityProviderTests
     [Fact]
     public void GetCurrentMapsIdentityFromValidatedPrincipal()
     {
+        // Arrange
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
             [
                 new Claim("iss", "https://identity.example/realms/diplomagit"),
@@ -21,8 +22,10 @@ public sealed class ClaimsCurrentIdentityProviderTests
             authenticationType: "Bearer"));
         var sut = CreateProvider(principal);
 
+        // Act
         var result = sut.GetCurrent();
 
+        // Assert
         Assert.False(result.IsError);
         Assert.Equal("https://identity.example/realms/diplomagit", result.Value.Issuer);
         Assert.Equal("subject-1", result.Value.Subject);
@@ -34,10 +37,13 @@ public sealed class ClaimsCurrentIdentityProviderTests
     [Fact]
     public void GetCurrentRejectsUnauthenticatedPrincipal()
     {
+        // Arrange
         var sut = CreateProvider(new ClaimsPrincipal(new ClaimsIdentity()));
 
+        // Act
         var result = sut.GetCurrent();
 
+        // Assert
         Assert.True(result.IsError);
         Assert.Equal("User.Unauthenticated", result.FirstError.Code);
     }
@@ -45,13 +51,16 @@ public sealed class ClaimsCurrentIdentityProviderTests
     [Fact]
     public void GetCurrentRejectsPrincipalWithMissingRequiredClaim()
     {
+        // Arrange
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim("sub", "subject-1")],
             authenticationType: "Bearer"));
         var sut = CreateProvider(principal);
 
+        // Act
         var result = sut.GetCurrent();
 
+        // Assert
         Assert.True(result.IsError);
         Assert.Equal("User.MissingIdentityClaim", result.FirstError.Code);
     }

@@ -1,4 +1,5 @@
 using DiplomaGit.Application.Groups;
+using DiplomaGit.Application.Collaboration;
 using DiplomaGit.Application.Users.Interfaces;
 using DiplomaGit.Application.Users.Services;
 using DiplomaGit.Application.Users.Validation;
@@ -6,6 +7,7 @@ using DiplomaGit.Authentication;
 using DiplomaGit.Exceptions;
 using DiplomaGit.Filters;
 using DiplomaGit.OpenApi;
+using DiplomaGit.Notifications;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -23,6 +25,11 @@ public static class DependencyInjection
             services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IGroupService, GroupService>();
+            services.AddSingleton(TimeProvider.System);
+            services.AddScoped<IInvitationCleanupService, InvitationCleanupService>();
+            services.AddScoped<ICollaborationService, CollaborationService>();
+            services.AddScoped<IInvitationService>(provider => provider.GetRequiredService<ICollaborationService>());
+            services.AddScoped<INotificationService>(provider => provider.GetRequiredService<ICollaborationService>());
 
             return services;
         }
@@ -53,6 +60,20 @@ public static class DependencyInjection
                     options.RequireHttpsMetadata = jwtConfiguration.RequireHttpsMetadata;
                     options.MapInboundClaims = false;
                     options.SaveToken = false;
+                    options.Events = new JwtBearerEvents
+                    {
+                        OnMessageReceived = context =>
+                        {
+                            if (context.Request.Path == NotificationEndpoints.HubPath
+                                && !context.Request.Headers.ContainsKey("Authorization"))
+                            {
+                                // Browsers cannot set Authorization on a WebSocket handshake.
+                                // The token still undergoes normal JWT validation below.
+                                context.Token = context.Request.Query["access_token"];
+                            }
+                            return Task.CompletedTask;
+                        }
+                    };
                     options.TokenValidationParameters = new TokenValidationParameters
                     {
                         ValidateIssuer = true,
@@ -68,6 +89,7 @@ public static class DependencyInjection
                 });
 
             services.AddAuthorization();
+            services.AddNotificationPresentation();
             services.AddHttpContextAccessor();
             services.AddScoped<ICurrentIdentityProvider, ClaimsCurrentIdentityProvider>();
             services.AddScoped<RequestValidationFilter>();
@@ -76,6 +98,10 @@ public static class DependencyInjection
                 .AddJsonOptions(options =>
                     options.JsonSerializerOptions.Converters.Add(
                         new JsonStringEnumConverter(allowIntegerValues: false)));
+            // OpenAPI reads HTTP JSON options, independently of MVC's serializer options.
+            services.ConfigureHttpJsonOptions(options =>
+                options.SerializerOptions.Converters.Add(
+                    new JsonStringEnumConverter(allowIntegerValues: false)));
             services.AddOpenApi(options =>
             {
                 options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();

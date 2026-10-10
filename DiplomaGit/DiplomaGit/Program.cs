@@ -2,6 +2,7 @@ using DiplomaGit;
 using DiplomaGit.Infrastructure;
 using DiplomaGit.Logging;
 using DiplomaGit.OpenApi;
+using DiplomaGit.Notifications;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -31,5 +32,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapNotificationEndpoints();
 
 app.Run();

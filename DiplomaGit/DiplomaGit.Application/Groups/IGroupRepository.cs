@@ -6,6 +6,11 @@ namespace DiplomaGit.Application.Groups;
 
 public interface IGroupRepository
 {
+    Task<bool> HasMemberWithEmailAsync(
+        Guid groupId,
+        string normalizedEmail,
+        CancellationToken cancellationToken = default);
+
     Task<GroupContext?> GetAsync(
         Guid groupId,
         Guid currentUserId,

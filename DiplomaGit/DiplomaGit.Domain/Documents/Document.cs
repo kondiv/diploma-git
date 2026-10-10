@@ -126,8 +126,8 @@ public sealed class Document : Entity
 
     private void EnsureTemplateScope(DocumentTemplate template)
     {
-        var allowed = GroupId is { } groupId
-            ? template.GroupId == groupId
+        var allowed = GroupId.HasValue
+            ? template.GroupId == GroupId.Value
             : template.IsSystem || template.GroupId is null && template.CreatedByUserId == CreatedByUserId;
         if (!allowed)
             throw new ArgumentException("Шаблон должен принадлежать документу или его группе.", nameof(template));

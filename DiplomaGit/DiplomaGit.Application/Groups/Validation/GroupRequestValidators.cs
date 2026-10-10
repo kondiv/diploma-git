@@ -63,16 +63,6 @@ public sealed class DeleteGroupRequestValidator : AbstractValidator<DeleteGroupR
     }
 }
 
-public sealed class AddGroupMemberRequestValidator : AbstractValidator<AddGroupMemberRequest>
-{
-    public AddGroupMemberRequestValidator()
-    {
-        RuleFor(request => request.UserId)
-            .NotEmpty()
-            .WithErrorCode("Groups.UserId");
-    }
-}
-
 public sealed class TransferGroupAdministrationRequestValidator
     : AbstractValidator<TransferGroupAdministrationRequest>
 {

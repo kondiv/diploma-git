@@ -4,6 +4,9 @@ namespace DiplomaGit.Application.Common.Errors;
 
 public static class PersistenceErrors
 {
+    public static Error NestedTransaction => Error.Failure(
+        "Persistence.NestedTransaction", "Вложенная транзакция не поддерживается.");
+
     public static Error SaveFailed => Error.Failure(
         "Persistence.SaveFailed",
         "Не удалось сохранить изменения.");
