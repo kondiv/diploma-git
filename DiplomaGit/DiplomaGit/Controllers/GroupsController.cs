@@ -200,28 +200,6 @@ public sealed class GroupsController(IGroupService groupService) : ControllerBas
             : Ok(result.Value.Members);
     }
 
-    /// <summary>Добавляет участника в группу с ролью Member.</summary>
-    [HttpPost("{groupId:guid}/members")]
-    [ProducesResponseType(typeof(GroupMembershipResponse), StatusCodes.Status201Created)]
-    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<GroupMembershipResponse>> AddGroupMember(
-        Guid groupId,
-        [FromBody] AddGroupMemberRequest request,
-        CancellationToken cancellationToken)
-    {
-        var result = await groupService.AddMemberAsync(groupId, request, cancellationToken);
-        if (result.IsError)
-            return this.Problem(result.Errors);
-
-        return CreatedAtAction(
-            nameof(GetGroupMember),
-            new { groupId, userId = result.Value.UserId },
-            result.Value);
-    }
-
     /// <summary>Возвращает членство конкретного пользователя в группе, если он в ней состоит.</summary>
     [HttpGet("{groupId:guid}/members/{userId:guid}")]
     [ProducesResponseType(typeof(GroupMembershipResponse), StatusCodes.Status200OK)]

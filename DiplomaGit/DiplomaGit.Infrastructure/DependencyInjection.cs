@@ -1,4 +1,6 @@
 using DiplomaGit.Application.Groups;
+using DiplomaGit.Application.Collaboration;
+using DiplomaGit.Infrastructure.Invitations;
 using Amazon;
 using Amazon.Runtime;
 using Amazon.S3;
@@ -40,10 +42,17 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.AddSingleton<IAmazonS3>(CreateS3Client);
-        services.AddScoped<IUnitOfWork>(serviceProvider =>
-            serviceProvider.GetRequiredService<AppDbContext>());
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IGroupRepository, GroupRepository>();
+        services.AddScoped<IInvitationRepository, InvitationRepository>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddOptions<InvitationLinkOptions>()
+            .Bind(configuration.GetSection(InvitationLinkOptions.SectionName))
+            .Validate(options => InvitationLinkOptions.IsValid(options.PublicAppUrl),
+                "Invitations PublicAppUrl must be an absolute HTTP(S) URL without credentials, query or fragment.")
+            .ValidateOnStart();
+        services.AddSingleton<IInvitationLinkGenerator, InvitationLinkGenerator>();
         services.AddScoped<IAvatarStorage, S3AvatarStorage>();
 
         return services;

@@ -11,9 +11,7 @@ public sealed class GroupMemberConfiguration : IEntityTypeConfiguration<GroupMem
 
     public void Configure(EntityTypeBuilder<GroupMember> builder)
     {
-        builder.ToTable("group_members", tableBuilder => tableBuilder.HasCheckConstraint(
-            "ck_group_members_role",
-            "role IN ('Member', 'Manager', 'Reviewer')"));
+        builder.ToTable("group_members");
 
         builder.HasKey(m => m.Id)
             .HasName("pk_group_members");
