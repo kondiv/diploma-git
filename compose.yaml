@@ -45,7 +45,7 @@ services:
       retries: 10
 
   minio:
-    image: quay.io/minio/minio:latest
+    image: minio/minio:latest
     container_name: diplomagit-minio
     restart: unless-stopped
     environment:

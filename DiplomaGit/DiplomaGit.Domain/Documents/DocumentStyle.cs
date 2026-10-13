@@ -9,6 +9,7 @@ public sealed class DocumentStyle : Entity
     public Guid? GroupId { get; private set; }
     public bool IsSystem => CreatedByUserId is null && GroupId is null;
     public string FormattingJson { get; private set; } = null!;
+    public DocumentStyleDefinition Definition => DocumentDefinitionJson.DeserializeStyle(FormattingJson);
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
@@ -28,10 +29,22 @@ public sealed class DocumentStyle : Entity
     public static DocumentStyle CreateSystem(string name, string formattingJson) =>
         new(name, null, null, formattingJson);
 
+    public static DocumentStyle CreateSystem(string name, DocumentStyleDefinition definition) =>
+        new(name, null, null, DocumentDefinitionJson.Serialize(definition));
+
     public static DocumentStyle CreatePersonal(string name, Guid userId, string formattingJson)
     {
         DocumentRules.RequireId(userId, nameof(userId));
         return new DocumentStyle(name, userId, null, formattingJson);
+    }
+
+    public static DocumentStyle CreatePersonal(
+        string name,
+        Guid userId,
+        DocumentStyleDefinition definition)
+    {
+        DocumentRules.RequireId(userId, nameof(userId));
+        return new DocumentStyle(name, userId, null, DocumentDefinitionJson.Serialize(definition));
     }
 
     public static DocumentStyle CreateForGroup(string name, Guid groupId, Guid createdByUserId,
@@ -40,6 +53,21 @@ public sealed class DocumentStyle : Entity
         DocumentRules.RequireId(groupId, nameof(groupId));
         DocumentRules.RequireId(createdByUserId, nameof(createdByUserId));
         return new DocumentStyle(name, createdByUserId, groupId, formattingJson);
+    }
+
+    public static DocumentStyle CreateForGroup(
+        string name,
+        Guid groupId,
+        Guid createdByUserId,
+        DocumentStyleDefinition definition)
+    {
+        DocumentRules.RequireId(groupId, nameof(groupId));
+        DocumentRules.RequireId(createdByUserId, nameof(createdByUserId));
+        return new DocumentStyle(
+            name,
+            createdByUserId,
+            groupId,
+            DocumentDefinitionJson.Serialize(definition));
     }
 
     public void Rename(string name)
@@ -53,6 +81,13 @@ public sealed class DocumentStyle : Entity
     {
         EnsureEditable();
         FormattingJson = DocumentRules.JsonObject(formattingJson, nameof(formattingJson));
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
+    public void ReplaceDefinition(DocumentStyleDefinition definition)
+    {
+        EnsureEditable();
+        FormattingJson = DocumentDefinitionJson.Serialize(definition);
         UpdatedAtUtc = DateTime.UtcNow;
     }
 

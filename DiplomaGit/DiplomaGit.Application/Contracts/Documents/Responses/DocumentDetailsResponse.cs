@@ -7,5 +7,6 @@ public sealed record DocumentDetailsResponse
     public required Guid Id { get; init; }
     public required string Title { get; init; }
     public Guid? StyleId { get; init; }
+    public DocumentStyleResponse? Style { get; init; }
     public required DocumentContent Content { get; init; }
 }
