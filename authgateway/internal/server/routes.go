@@ -22,7 +22,7 @@ func registerBackendRoutes(r chi.Router, proxy http.Handler) {
 		{"GET", "/v1/groups/{groupId}", "user"},
 		{"PATCH", "/v1/groups/{groupId}", "user"},
 		{"DELETE", "/v1/groups/{groupId}", "user"},
-		{"PATCH", "/v1/groups/{groupId}/settings/member-document-visibility", "user"},
+		{"PATCH", "/v1/groups/{groupId}/settings", "user"},
 		{"POST", "/v1/groups/{groupId}/administration-transfer", "user"},
 		{"POST", "/v1/groups/{groupId}/administration-transfer/accept", "user"},
 		{"POST", "/v1/groups/{groupId}/administration-transfer/reject", "user"},

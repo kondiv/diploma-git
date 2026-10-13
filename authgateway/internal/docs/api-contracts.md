@@ -61,7 +61,7 @@ avatarUrl. `UserGroupMembershipResponse`: groupId, groupName, isAdmin, role.
 | GET | `/groups/{g}` | — | 200 GroupDetailsResponse |
 | PATCH | `/groups/{g}` | `{ "name": "Название" }` | 200 GroupResponse |
 | DELETE | `/groups/{g}` | `{ "confirmationName": "Точное название" }` | 200 GroupResponse |
-| PATCH | `/groups/{g}/settings/member-document-visibility` | `{ "membersCanViewDocuments": true }` | 200 GroupResponse |
+| PATCH | `/groups/{g}/settings` | `{ "membersCanViewDocuments": true }` | 200 GroupResponse |
 | POST | `/groups/{g}/administration-transfer` | `{ "targetUserId": "UUID" }` | 200 GroupResponse |
 | POST | `/groups/{g}/administration-transfer/accept` | — | 200 GroupResponse |
 | POST | `/groups/{g}/administration-transfer/reject` | — | 200 GroupResponse |
@@ -70,6 +70,8 @@ avatarUrl. `UserGroupMembershipResponse`: groupId, groupName, isAdmin, role.
 | GET | `/groups/{g}/members/{u}` | — | 200 GroupMembershipResponse |
 | PATCH | `/groups/{g}/members/{u}` | `{ "role": "Reviewer" }` | 200 GroupMembershipResponse |
 | DELETE | `/groups/{g}/members/{u}` | — | 204 |
+
+`PATCH /groups/{g}/settings` доступен текущему администратору и Manager. Объект содержит только изменяемые настройки; сейчас поддерживается `membersCanViewDocuments` (boolean), включая явное `false`. Отсутствующие поля сохраняют значения. Пустой объект, неизвестные поля, null и неверные типы возвращают 400 в backend. Старый `/settings/member-document-visibility` заменён новым маршрутом; обновите URL клиента. Сохранение всех переданных настроек выполняется одной операцией, ответ — прежний GroupResponse.
 
 `GroupResponse`: id, name, createdByUserId, adminUserId, pendingAdminUserId,
 membersCanViewDocuments, status, createdAtUtc, updatedAtUtc.
@@ -90,7 +92,7 @@ backend и Keycloak, исторические 22 маршрута; успешн�
 
 `internal/server/contracts_test.go` проверяет все 33 маршрута через настоящий
 HTTP upstream-заглушку и Gateway handler с JWT/JWKS. Проверяются сохранение
-методов, query и JSON (включая тело DELETE), multipart и бинарных ответов,
+методов, пути, имён и значений query-параметров и JSON (включая тело DELETE), multipart и бинарных ответов,
 статусов 200/201/204, Location и ETag, удаление X-User-*, обязательность токена
 на каждом маршруте и CORS preflight без обращения в backend.
 

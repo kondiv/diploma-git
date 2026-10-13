@@ -204,9 +204,9 @@ public sealed class GroupServiceTests
         var renameResult = await _service.RenameAsync(
             _group.Id,
             new RenameGroupRequest { Name = "Renamed" });
-        var visibilityResult = await _service.SetVisibilityAsync(
+        var visibilityResult = await _service.UpdateSettingsAsync(
             _group.Id,
-            new UpdateMemberDocumentVisibilityRequest
+            new UpdateGroupSettingsRequest
             {
                 MembersCanViewDocuments = true
             });
@@ -441,6 +441,96 @@ public sealed class GroupServiceTests
         var created = Assert.IsType<CreatedAtActionResult>(createdResponse.Result);
         Assert.Equal(nameof(GroupsController.GetGroupById), created.ActionName);
         Assert.Equal(201, created.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ManagerCanUpdateSettingsInOneSave(bool value)
+    {
+        // Arrange
+        _group.SetMemberDocumentVisibility(_admin.Id, !value);
+        _group.ChangeMemberRole(_admin.Id, _member.Id, GroupRole.Manager);
+        ActAs(_member);
+
+        // Act
+        var result = await _service.UpdateSettingsAsync(_group.Id,
+            new UpdateGroupSettingsRequest { MembersCanViewDocuments = value });
+
+        // Assert
+        Assert.False(result.IsError);
+        Assert.Equal(value, result.Value.MembersCanViewDocuments);
+        Assert.Equal(value, _group.MembersCanViewDocuments);
+        _unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(GroupRole.Member)]
+    [InlineData(GroupRole.Reviewer)]
+    public async Task OrdinaryMembersCannotUpdateSettings(GroupRole role)
+    {
+        // Arrange
+        _group.ChangeMemberRole(_admin.Id, _member.Id, role);
+        ActAs(_member);
+
+        // Act
+        var result = await _service.UpdateSettingsAsync(_group.Id,
+            new UpdateGroupSettingsRequest { MembersCanViewDocuments = true });
+
+        // Assert
+        Assert.Equal(ErrorType.Forbidden, result.FirstError.Type);
+        Assert.False(_group.MembersCanViewDocuments);
+        _unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task OutsiderCannotUpdateSettings()
+    {
+        // Arrange
+        ActAs(NewUser("outsider"));
+
+        // Act
+        var result = await _service.UpdateSettingsAsync(_group.Id,
+            new UpdateGroupSettingsRequest { MembersCanViewDocuments = true });
+
+        // Assert
+        Assert.Equal(ErrorType.NotFound, result.FirstError.Type);
+        Assert.False(_group.MembersCanViewDocuments);
+        _unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeletingGroupRejectsSettingsUpdate()
+    {
+        // Arrange
+        _group.BeginDeletion(_admin.Id, _group.Name);
+
+        // Act
+        var result = await _service.UpdateSettingsAsync(_group.Id,
+            new UpdateGroupSettingsRequest { MembersCanViewDocuments = true });
+
+        // Assert
+        Assert.Equal(ErrorType.Conflict, result.FirstError.Type);
+        Assert.False(_group.MembersCanViewDocuments);
+        _unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task OmittedAndUnchangedSettingsPreserveTimestamp()
+    {
+        // Arrange
+        var updatedAt = _group.UpdatedAtUtc;
+
+        // Act
+        var omittedResult = await _service.UpdateSettingsAsync(_group.Id, new UpdateGroupSettingsRequest());
+        var unchangedResult = await _service.UpdateSettingsAsync(_group.Id,
+            new UpdateGroupSettingsRequest { MembersCanViewDocuments = false });
+
+        // Assert
+        Assert.False(omittedResult.IsError);
+        Assert.False(unchangedResult.IsError);
+        Assert.False(_group.MembersCanViewDocuments);
+        Assert.Equal(updatedAt, _group.UpdatedAtUtc);
     }
 
     private void ActAsSequence(params User[] users)
