@@ -14,6 +14,8 @@ public sealed class S3StorageOptions
 
     public string AvatarBucket { get; init; } = "diplomagit-avatars";
 
+    public string DocumentBucket { get; init; } = "diplomagit-documents";
+
     public bool ForcePathStyle { get; init; } = true;
 
     public bool CreateBucketIfMissing { get; init; }

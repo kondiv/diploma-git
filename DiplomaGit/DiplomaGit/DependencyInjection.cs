@@ -1,5 +1,6 @@
 using DiplomaGit.Application.Groups;
 using DiplomaGit.Application.Collaboration;
+using DiplomaGit.Application.Documents;
 using DiplomaGit.Application.Users.Interfaces;
 using DiplomaGit.Application.Users.Services;
 using DiplomaGit.Application.Users.Validation;
@@ -25,6 +26,8 @@ public static class DependencyInjection
             services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IGroupService, GroupService>();
+            services.AddScoped<IDocumentService, DocumentService>();
+            services.AddScoped<IDocumentStyleService, DocumentStyleService>();
             services.AddSingleton(TimeProvider.System);
             services.AddScoped<IInvitationCleanupService, InvitationCleanupService>();
             services.AddScoped<ICollaborationService, CollaborationService>();

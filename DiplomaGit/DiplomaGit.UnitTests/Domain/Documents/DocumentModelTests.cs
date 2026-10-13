@@ -136,4 +136,49 @@ public sealed class DocumentModelTests
         Assert.IsType<InvalidOperationException>(recordedException3);
     }
 
+    [Fact]
+    public void TypedStyleIsSerializedAndDeserializedWithoutLosingValues()
+    {
+        var gost = DocumentStyleDefinition.Gost7322017();
+        var definition = gost with
+        {
+            Page = gost.Page with
+            {
+                MarginLeftMm = 25,
+                MarginRightMm = 10
+            },
+            Body = gost.Body with
+            {
+                LineSpacing = 2,
+                FirstLineIndentMm = 10
+            }
+        };
+
+        var style = DocumentStyle.CreatePersonal(
+            "Настраиваемый",
+            Guid.CreateVersion7(),
+            definition);
+
+        Assert.Equal(25, style.Definition.Page.MarginLeftMm);
+        Assert.Equal(10, style.Definition.Page.MarginRightMm);
+        Assert.Equal(2, style.Definition.Body.LineSpacing);
+        Assert.Equal(10, style.Definition.Body.FirstLineIndentMm);
+    }
+
+    [Fact]
+    public void TypedAcademicStructureRoundTripsThroughJson()
+    {
+        var style = DocumentStyle.CreateSystem(
+            "ГОСТ",
+            DocumentStyleDefinition.Gost7322017());
+        var template = DocumentTemplate.CreateSystem(
+            "Курсовая работа",
+            style,
+            DocumentStructureDefinition.AcademicWork());
+
+        Assert.Contains(template.Structure.Sections, section => section.Key == "introduction");
+        Assert.Contains(template.Structure.Sections, section =>
+            section.Kind == DocumentSectionKind.Appendix && section.Repeatable);
+    }
+
 }
