@@ -1,4 +1,4 @@
-namespace DiplomaGit.Application.Contracts.Documents.Models;
+namespace DiplomaGit.Domain.Documents;
 
 public enum DocumentAccessLevel
 {
