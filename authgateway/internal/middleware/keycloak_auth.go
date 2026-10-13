@@ -16,6 +16,14 @@ const keycloakClaimsKey kcContextKey = "keycloak_claims"
 func RequireKeycloakAuth(validator *security.KeycloakValidator) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Browser WebSocket API cannot supply Authorization. Only the notifications
+			// endpoint accepts a query token; it still undergoes the same JWT validation.
+			if r.Method == http.MethodGet && r.URL.Path == "/api/v1/notifications/hub" && len(r.Header.Values("Authorization")) == 0 {
+				tokens := r.URL.Query()["access_token"]
+				if len(tokens) == 1 && tokens[0] != "" {
+					r.Header.Set("Authorization", "Bearer "+tokens[0])
+				}
+			}
 			if len(r.Header.Values("Authorization")) != 1 {
 				unauthorized(w, "missing or malformed Authorization header")
 				return
@@ -35,6 +43,11 @@ func RequireKeycloakAuth(validator *security.KeycloakValidator) func(http.Handle
 			}
 
 			ctx := context.WithValue(r.Context(), keycloakClaimsKey, claims)
+			if r.URL.Path == "/api/v1/notifications/hub" {
+				query := r.URL.Query()
+				query.Del("access_token")
+				r.URL.RawQuery = query.Encode()
+			}
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

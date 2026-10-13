@@ -75,8 +75,8 @@ public sealed class DocumentTemplate : Entity
         ArgumentNullException.ThrowIfNull(style);
         var allowed = IsSystem
             ? style.IsSystem
-            : GroupId is { } groupId
-                ? style.IsSystem || style.GroupId == groupId
+            : GroupId.HasValue
+                ? style.IsSystem || style.GroupId == GroupId.Value
                 : style.IsSystem || style.GroupId is null && style.CreatedByUserId == CreatedByUserId;
         if (!allowed)
             throw new ArgumentException("Стиль должен принадлежать той же области, что и шаблон.", nameof(style));

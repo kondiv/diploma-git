@@ -11,7 +11,6 @@ namespace DiplomaGit.Application.Groups;
 public sealed class GroupService(
     ICurrentUserProvider currentUserProvider,
     IGroupRepository groupRepository,
-    IUserRepository userRepository,
     IUnitOfWork unitOfWork) : IGroupService
 {
     public async Task<ErrorOr<GroupResponse>> CreateAsync(
@@ -365,54 +364,6 @@ public sealed class GroupService(
         return await SaveAsync(
             GroupMapper.ToResponse(context.Value.Group),
             cancellationToken);
-    }
-
-    public async Task<ErrorOr<GroupMembershipResponse>> AddMemberAsync(
-        Guid groupId,
-        AddGroupMemberRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        var context = await GetGroupContextAsync(
-            groupId,
-            trackChanges: true,
-            cancellationToken);
-
-        if (context.IsError)
-            return context.Errors;
-
-        if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
-            return GroupErrors.NotFound;
-
-        if (!context.Value.Group.EnsureCanManage(context.Value.CurrentUserId))
-            return GroupErrors.Forbidden;
-
-        var user = await userRepository.GetByIdAsync(
-            request.UserId,
-            trackChanges: false,
-            cancellationToken);
-
-        if (user is null)
-            return GroupErrors.UserNotFound;
-
-        GroupMember member;
-
-        try
-        {
-            member = context.Value.Group.AddMember(
-                context.Value.CurrentUserId,
-                request.UserId);
-        }
-        catch (InvalidOperationException exception)
-        {
-            return GroupErrors.Conflict(exception.Message);
-        }
-
-        var response = GroupMapper.ToMembership(
-            member,
-            user.DisplayName,
-            isAdmin: false);
-
-        return await SaveAsync(response, cancellationToken);
     }
 
     public async Task<ErrorOr<GroupMembershipResponse>> ChangeRoleAsync(

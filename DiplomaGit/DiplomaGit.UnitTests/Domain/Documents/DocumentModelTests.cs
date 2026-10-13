@@ -10,11 +10,15 @@ public sealed class DocumentModelTests
     [Fact]
     public void PersonalDocumentKeepsItsCreatorTemplateAndStorageKey()
     {
+        // Arrange
         var userId = Guid.CreateVersion7();
         var style = DocumentStyle.CreateSystem("ГОСТ", Configuration);
         var template = DocumentTemplate.CreatePersonal("Курсовая", userId, style, Configuration);
+
+        // Act
         var document = Document.CreatePersonal("Работа", userId, template, "documents/work.docx");
 
+        // Assert
         Assert.Equal(userId, document.CreatedByUserId);
         Assert.Null(document.GroupId);
         Assert.Equal(template.Id, document.TemplateId);
@@ -27,38 +31,51 @@ public sealed class DocumentModelTests
     [Fact]
     public void GroupDocumentUsesOnlyItsGroupsTemplate()
     {
+        // Arrange
         var groupId = Guid.CreateVersion7();
         var userId = Guid.CreateVersion7();
         var style = DocumentStyle.CreateForGroup("Кафедра", groupId, userId, Configuration);
         var template = DocumentTemplate.CreateForGroup("Диплом", groupId, userId, style, Configuration);
-        var document = Document.CreateForGroup("Работа", groupId, userId, template, "documents/group.docx");
 
+        // Act
+        var document = Document.CreateForGroup("Работа", groupId, userId, template, "documents/group.docx");
+        var recordedException1 = Record.Exception(() => Document.CreateForGroup("Другая", Guid.CreateVersion7(),
+            userId, template, "documents/other.docx"));
+        var recordedException2 = Record.Exception(() => Document.CreatePersonal("Личная", userId, template,
+            "documents/personal.docx"));
+
+        // Assert
         Assert.Equal(groupId, document.GroupId);
         Assert.Equal(groupId, template.GroupId);
         Assert.Equal(groupId, style.GroupId);
-        Assert.Throws<ArgumentException>(() => Document.CreateForGroup("Другая", Guid.CreateVersion7(),
-            userId, template, "documents/other.docx"));
-        Assert.Throws<ArgumentException>(() => Document.CreatePersonal("Личная", userId, template,
-            "documents/personal.docx"));
+        Assert.IsType<ArgumentException>(recordedException1);
+        Assert.IsType<ArgumentException>(recordedException2);
     }
 
     [Fact]
     public void TemplateAcceptsOnlyAnAccessibleStyle()
     {
+        // Arrange
         var userId = Guid.CreateVersion7();
         var groupId = Guid.CreateVersion7();
         var personalStyle = DocumentStyle.CreatePersonal("Личный", userId, Configuration);
         var otherStyle = DocumentStyle.CreatePersonal("Чужой", Guid.CreateVersion7(), Configuration);
         var groupStyle = DocumentStyle.CreateForGroup("Групповой", groupId, userId, Configuration);
 
-        Assert.Throws<ArgumentException>(() => DocumentTemplate.CreatePersonal("Личный", userId,
+        // Act
+        var recordedException1 = Record.Exception(() => DocumentTemplate.CreatePersonal("Личный", userId,
             otherStyle, Configuration));
-        Assert.Throws<ArgumentException>(() => DocumentTemplate.CreateForGroup("Группа", groupId, userId,
+        var recordedException2 = Record.Exception(() => DocumentTemplate.CreateForGroup("Группа", groupId, userId,
             personalStyle, Configuration));
-        Assert.Throws<ArgumentException>(() => DocumentTemplate.CreateSystem("Системный", personalStyle,
+        var recordedException3 = Record.Exception(() => DocumentTemplate.CreateSystem("Системный", personalStyle,
             Configuration));
-        Assert.Equal(groupStyle.Id, DocumentTemplate.CreateForGroup("Группа", groupId, userId,
-            groupStyle, Configuration).StyleId);
+        var groupTemplate = DocumentTemplate.CreateForGroup("Группа", groupId, userId, groupStyle, Configuration);
+
+        // Assert
+        Assert.IsType<ArgumentException>(recordedException1);
+        Assert.IsType<ArgumentException>(recordedException2);
+        Assert.IsType<ArgumentException>(recordedException3);
+        Assert.Equal(groupStyle.Id, groupTemplate.StyleId);
     }
 
     [Theory]
@@ -67,33 +84,56 @@ public sealed class DocumentModelTests
     [InlineData("not-json")]
     public void DefinitionConfigurationRequiresJsonObject(string json)
     {
-        Assert.Throws<ArgumentException>(() => DocumentStyle.CreateSystem("Стиль", json));
+        // Arrange
+        // Inputs are provided by the test parameters or the shared fixture.
+
         var style = DocumentStyle.CreateSystem("Стиль", Configuration);
-        Assert.Throws<ArgumentException>(() => DocumentTemplate.CreatePersonal("Шаблон",
+
+        // Act
+        var recordedException1 = Record.Exception(() => DocumentStyle.CreateSystem("Стиль", json));
+
+        var recordedException2 = Record.Exception(() => DocumentTemplate.CreatePersonal("Шаблон",
             Guid.CreateVersion7(), style, json));
+
+        // Assert
+        Assert.IsType<ArgumentException>(recordedException1);
+        Assert.IsType<ArgumentException>(recordedException2);
     }
 
     [Fact]
     public void StorageKeyMustFitS3LimitInUtf8Bytes()
     {
+        // Arrange
         var userId = Guid.CreateVersion7();
         var style = DocumentStyle.CreateSystem("Стиль", Configuration);
         var template = DocumentTemplate.CreatePersonal("Шаблон", userId, style, Configuration);
 
-        Assert.Throws<ArgumentException>(() => Document.CreatePersonal("Работа", userId, template, " "));
-        Assert.Throws<ArgumentException>(() => Document.CreatePersonal("Работа", userId, template,
+        // Act
+        var recordedException1 = Record.Exception(() => Document.CreatePersonal("Работа", userId, template, " "));
+        var recordedException2 = Record.Exception(() => Document.CreatePersonal("Работа", userId, template,
             new string('я', 513)));
+
+        // Assert
+        Assert.IsType<ArgumentException>(recordedException1);
+        Assert.IsType<ArgumentException>(recordedException2);
     }
 
     [Fact]
     public void SystemDefinitionsCannotBeChanged()
     {
+        // Arrange
         var style = DocumentStyle.CreateSystem("ГОСТ", Configuration);
         var template = DocumentTemplate.CreateSystem("Академическая работа", style, Configuration);
 
-        Assert.Throws<InvalidOperationException>(() => style.ReplaceFormattingJson("{}"));
-        Assert.Throws<InvalidOperationException>(() => template.ReplaceStructureJson("{}"));
-        Assert.Throws<InvalidOperationException>(() => template.ChangeStyle(style));
+        // Act
+        var recordedException1 = Record.Exception(() => style.ReplaceFormattingJson("{}"));
+        var recordedException2 = Record.Exception(() => template.ReplaceStructureJson("{}"));
+        var recordedException3 = Record.Exception(() => template.ChangeStyle(style));
+
+        // Assert
+        Assert.IsType<InvalidOperationException>(recordedException1);
+        Assert.IsType<InvalidOperationException>(recordedException2);
+        Assert.IsType<InvalidOperationException>(recordedException3);
     }
 
 }

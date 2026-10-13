@@ -82,10 +82,21 @@ func TestBackendContracts(t *testing.T) {
 		{"POST", g + "/administration-transfer/reject", "", 200},
 		{"DELETE", g + "/administration-transfer", "", 200},
 		{"GET", g + "/members", "", 200},
-		{"POST", g + "/members", `{"userId":"` + user + `"}`, 201},
 		{"GET", member, "", 200},
 		{"PATCH", member, `{"role":"Reviewer"}`, 200},
 		{"DELETE", member, "", 204},
+		{"GET", "/api/v1/invitations", "", 200},
+		{"GET", "/api/v1/invitations/" + user, "", 200},
+		{"POST", "/api/v1/invitations/" + user + "/accept", "", 200},
+		{"POST", "/api/v1/invitations/" + user + "/reject", "", 200},
+		{"GET", g + "/invitations?page=1&pageSize=10", "", 200},
+		{"POST", g + "/invitations", "{}", 200},
+		{"POST", g + "/invitations/" + user + "/resend", "{}", 200},
+		{"POST", g + "/invitations/" + user + "/cancel", "", 200},
+		{"GET", "/api/v1/notifications?pageSize=10", "", 200},
+		{"POST", "/api/v1/notifications/" + user + "/read", "", 200},
+		{"GET", "/api/v1/notifications/hub?id=test", "", 200},
+		{"POST", "/api/v1/notifications/hub/negotiate?negotiateVersion=1", "", 200},
 	}
 	for _, tc := range cases {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {

@@ -1,10 +1,9 @@
 # Контракты API через Gateway
 
-Срез backend: `main`, коммит `7f96d59`. Реализованы 22 маршрута пользователей
-и групп. Контроллеры документов, документов групп и ссылок доступа пока содержат
+Срез backend: `main`, коммит `85ac31a`. Реализованы 33 маршрута пользователей, групп, приглашений и уведомлений. Контроллеры документов, документов групп и ссылок доступа пока содержат
 `NotImplementedException` и не входят в этот список готовых контрактов.
 
-Gateway регистрирует только 22 пары HTTP-метод + путь из `internal/server/routes.go`.
+Gateway регистрирует только 33 пары HTTP-метод + путь из `internal/server/routes.go`.
 Каждому маршруту назначена политика realm role `user`; глобальный `admin` также
 допускается, даже если JWT не содержит `user`. Остальные роли, client roles и
 клиентские X-User-* не предоставляют доступ. DTO и бизнес-логика не дублируются.
@@ -68,7 +67,6 @@ avatarUrl. `UserGroupMembershipResponse`: groupId, groupName, isAdmin, role.
 | POST | `/groups/{g}/administration-transfer/reject` | — | 200 GroupResponse |
 | DELETE | `/groups/{g}/administration-transfer` | — | 200 GroupResponse |
 | GET | `/groups/{g}/members` | — | 200 GroupMemberSummary[] |
-| POST | `/groups/{g}/members` | `{ "userId": "UUID" }` | 201 GroupMembershipResponse |
 | GET | `/groups/{g}/members/{u}` | — | 200 GroupMembershipResponse |
 | PATCH | `/groups/{g}/members/{u}` | `{ "role": "Reviewer" }` | 200 GroupMembershipResponse |
 | DELETE | `/groups/{g}/members/{u}` | — | 204 |
@@ -87,10 +85,10 @@ pendingAdminUserId. `GroupMemberSummary`: userId, name, isAdmin, role;
 ## Проверки и границы подтверждения
 
 [Результаты сквозного прогона 2026-10-06](live-contract-check.md): настоящий
-backend и Keycloak, все 22 маршрута; успешные операции с S3 пока заблокированы
+backend и Keycloak, исторические 22 маршрута; успешные операции с S3 пока заблокированы
 недоступностью образа MinIO.
 
-`internal/server/contracts_test.go` проверяет все 22 маршрута через настоящий
+`internal/server/contracts_test.go` проверяет все 33 маршрута через настоящий
 HTTP upstream-заглушку и Gateway handler с JWT/JWKS. Проверяются сохранение
 методов, query и JSON (включая тело DELETE), multipart и бинарных ответов,
 статусов 200/201/204, Location и ETag, удаление X-User-*, обязательность токена
@@ -102,3 +100,29 @@ HTTP upstream-заглушку и Gateway handler с JWT/JWKS. Проверяю�
 прогон с Keycloak, PostgreSQL, MinIO и настоящим backend.
 
 Из `authgateway`: `go test ./...` и `go vet ./...`.
+
+## Совместимость с main: приглашения и уведомления
+
+Список содержит 31 REST-маршрут и 2 маршрута SignalR (33 пары метод + путь).
+Прямой POST /groups/{g}/members удалён в backend; вступление выполняется через приглашения.
+
+| Метод | Путь относительно /api/v1 |
+| --- | --- |
+| GET | /invitations |
+| GET | /invitations/{id} |
+| POST | /invitations/{id}/accept |
+| POST | /invitations/{id}/reject |
+| GET, POST | /groups/{g}/invitations |
+| POST | /groups/{g}/invitations/{id}/resend |
+| POST | /groups/{g}/invitations/{id}/cancel |
+| GET | /notifications |
+| POST | /notifications/{id}/read |
+| GET | /notifications/hub |
+| POST | /notifications/hub/negotiate |
+
+Для всех действует проверка realm role user/admin. Только GET hub допускает
+access_token в query для браузерного WebSocket; токен проверяется, удаляется
+из query и передаётся backend в Authorization. Negotiate требует Authorization.
+DTO и бизнес-проверки определены в backend и docs/group-invitations-implementation.md.
+Контрактные тесты используют upstream-заглушку; WebSocket проверяется отдельным
+тестом туннеля. Новые маршруты на живом стенде в этой задаче не проверялись.

@@ -18,14 +18,15 @@ public sealed class RequestValidationFilterTests
     [Fact]
     public async Task InvalidRequestReturnsValidationProblemWithoutCallingAction()
     {
+        // Arrange
         var services = new ServiceCollection()
             .AddSingleton<IValidator<CreateGroupRequest>, CreateGroupRequestValidator>()
             .BuildServiceProvider();
-
         var filter = new RequestValidationFilter(services);
         var context = CreateContext(new CreateGroupRequest { Name = " " });
         var actionCalled = false;
 
+        // Act
         await filter.OnActionExecutionAsync(context, () =>
         {
             actionCalled = true;
@@ -35,9 +36,9 @@ public sealed class RequestValidationFilterTests
                 controller: null!));
         });
 
+        // Assert
         var badRequest = Assert.IsType<BadRequestObjectResult>(context.Result);
         var problem = Assert.IsType<ValidationProblemDetails>(badRequest.Value);
-
         Assert.False(actionCalled);
         Assert.Equal(StatusCodes.Status400BadRequest, problem.Status);
         Assert.Contains(nameof(CreateGroupRequest.Name), problem.Errors.Keys);
@@ -46,14 +47,15 @@ public sealed class RequestValidationFilterTests
     [Fact]
     public async Task ValidRequestContinuesToAction()
     {
+        // Arrange
         var services = new ServiceCollection()
             .AddSingleton<IValidator<CreateGroupRequest>, CreateGroupRequestValidator>()
             .BuildServiceProvider();
-
         var filter = new RequestValidationFilter(services);
         var context = CreateContext(new CreateGroupRequest { Name = "Group" });
         var actionCalled = false;
 
+        // Act
         await filter.OnActionExecutionAsync(context, () =>
         {
             actionCalled = true;
@@ -63,6 +65,7 @@ public sealed class RequestValidationFilterTests
                 controller: null!));
         });
 
+        // Assert
         Assert.True(actionCalled);
         Assert.Null(context.Result);
     }

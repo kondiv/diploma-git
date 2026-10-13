@@ -8,6 +8,15 @@ namespace DiplomaGit.Infrastructure.Persistence.Repositories;
 
 public sealed class GroupRepository(AppDbContext dbContext) : IGroupRepository
 {
+    public Task<bool> HasMemberWithEmailAsync(
+        Guid groupId,
+        string normalizedEmail,
+        CancellationToken cancellationToken = default) =>
+        dbContext.GroupMembers
+            .Where(member => member.GroupId == groupId)
+            .Join(dbContext.Users, member => member.UserId, user => user.Id, (member, user) => user)
+            .AnyAsync(user => user.NormalizedEmail == normalizedEmail, cancellationToken);
+
     public async Task<GroupContext?> GetAsync(
         Guid groupId,
         Guid currentUserId,

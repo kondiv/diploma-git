@@ -15,10 +15,13 @@ public sealed class UserServiceTests
     [Fact]
     public async Task ChangeDisplayNameReturnsDomainRuleErrorForEmptyValue()
     {
+        // Arrange
         var sut = CreateService(out var storage, out var unitOfWork);
 
+        // Act
         var result = await sut.ChangeDisplayNameAsync("   ");
 
+        // Assert
         Assert.True(result.IsError);
         Assert.Equal("User.InvalidDisplayName", result.FirstError.Code);
         storage.VerifyNoOtherCalls();
@@ -28,10 +31,13 @@ public sealed class UserServiceTests
     [Fact]
     public async Task UploadAvatarRejectsContentWhoseSignatureDoesNotMatchMimeType()
     {
+        // Arrange
         var sut = CreateService(out var storage, out var unitOfWork);
 
+        // Act
         var result = await sut.UploadAvatarAsync([0x00, 0x01, 0x02], "image/png");
 
+        // Assert
         Assert.True(result.IsError);
         Assert.Equal("User.UnsupportedAvatarFormat", result.FirstError.Code);
         storage.VerifyNoOtherCalls();
@@ -41,9 +47,9 @@ public sealed class UserServiceTests
     [Fact]
     public async Task UploadAvatarDeletesNewObjectWhenDatabaseSaveFails()
     {
+        // Arrange
         var sut = CreateService(out var storage, out var unitOfWork);
         string? uploadedKey = null;
-
         storage
             .Setup(storage => storage.UploadAsync(
                 It.IsAny<string>(),
@@ -62,10 +68,12 @@ public sealed class UserServiceTests
                 CancellationToken.None))
             .ReturnsAsync((ErrorOr<Success>)Result.Success);
 
+        // Act
         var result = await sut.UploadAvatarAsync(
             [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
             "image/png");
 
+        // Assert
         Assert.True(result.IsError);
         Assert.NotNull(uploadedKey);
         storage.Verify(
@@ -76,10 +84,13 @@ public sealed class UserServiceTests
     [Fact]
     public async Task DeleteAvatarWithoutExistingObjectIsIdempotent()
     {
+        // Arrange
         var sut = CreateService(out var storage, out var unitOfWork);
 
+        // Act
         var result = await sut.DeleteAvatarAsync();
 
+        // Assert
         Assert.False(result.IsError);
         storage.VerifyNoOtherCalls();
         unitOfWork.VerifyNoOtherCalls();

@@ -60,11 +60,6 @@ public interface IGroupService
         Guid groupId,
         CancellationToken cancellationToken = default);
 
-    Task<ErrorOr<GroupMembershipResponse>> AddMemberAsync(
-        Guid groupId,
-        AddGroupMemberRequest request,
-        CancellationToken cancellationToken = default);
-
     Task<ErrorOr<GroupMembershipResponse>> ChangeRoleAsync(
         Guid groupId,
         Guid userId,
