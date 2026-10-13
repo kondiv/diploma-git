@@ -52,7 +52,7 @@ func New(cfg *config.Config) (*http.Server, error) {
 	r.Route("/api", func(api chi.Router) {
 		api.Use(limiter.Limit)
 		api.Use(middleware.RequireKeycloakAuth(validator))
-		api.Handle("/*", proxy)
+		registerBackendRoutes(api, proxy)
 
 	})
 

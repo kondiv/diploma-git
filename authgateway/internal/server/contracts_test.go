@@ -43,7 +43,7 @@ func TestBackendContracts(t *testing.T) {
 	}))
 	defer jwks.Close()
 	token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
-		"iss": issuer, "aud": audience, "sub": user, "exp": time.Now().Add(time.Hour).Unix(),
+		"realm_access": map[string]any{"roles": []string{"user"}}, "iss": issuer, "aud": audience, "sub": user, "exp": time.Now().Add(time.Hour).Unix(),
 	})
 	token.Header["kid"] = "contracts"
 	raw, err := token.SignedString(key)
@@ -51,6 +51,14 @@ func TestBackendContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	authorization := "Bearer " + raw
+	noRoleToken := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+		"iss": issuer, "aud": audience, "sub": user, "exp": time.Now().Add(time.Hour).Unix(),
+	})
+	noRoleToken.Header["kid"] = "contracts"
+	noRoleRaw, err := noRoleToken.SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
 	multipartBody := "--avatar-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"avatar.png\"\r\nContent-Type: image/png\r\n\r\n\x89PNG\x00\xff\r\n--avatar-boundary--\r\n"
 	cases := []struct {
 		method, path, body string
@@ -153,6 +161,11 @@ func TestBackendContracts(t *testing.T) {
 				}
 			}
 			preflight := httptest.NewRequest("OPTIONS", "http://gateway"+tc.path, nil)
+			denied := httptest.NewRecorder()
+			srv.Handler.ServeHTTP(denied, request("Bearer "+noRoleRaw))
+			if denied.Code != http.StatusForbidden || len(calls) != 0 {
+				t.Fatal("request without realm role was not rejected before upstream")
+			}
 			preflight.Header.Set("Origin", origin)
 			preflight.Header.Set("Access-Control-Request-Method", tc.method)
 			preflight.Header.Set("Access-Control-Request-Headers", "authorization,content-type")
