@@ -10,6 +10,8 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -115,14 +117,20 @@ func TestBackendContracts(t *testing.T) {
 				responseBody = ""
 			}
 			calls := make(chan struct{}, 8)
+			expectedURL, err := url.ParseRequestURI(tc.path)
+			if err != nil {
+				t.Fatal(err)
+			}
 			backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls <- struct{}{}
 				body, readErr := io.ReadAll(r.Body)
 				if readErr != nil || string(body) != tc.body {
 					t.Error("request body changed")
 				}
-				if r.Method != tc.method || r.URL.RequestURI() != tc.path {
-					t.Error("method or URL changed")
+				// Go's reverse proxy may reorder query parameters when reencoding them.
+				// Compare every parameter and value, preserving repeated-value order.
+				if r.Method != tc.method || r.URL.EscapedPath() != expectedURL.EscapedPath() || !reflect.DeepEqual(r.URL.Query(), expectedURL.Query()) {
+					t.Errorf("method or URL changed: got %s %q, want %s %q", r.Method, r.URL.RequestURI(), tc.method, tc.path)
 				}
 				if r.Header.Get("Authorization") != authorization {
 					t.Error("original bearer header changed")

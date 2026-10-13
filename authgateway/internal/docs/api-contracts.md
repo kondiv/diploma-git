@@ -92,7 +92,7 @@ backend и Keycloak, исторические 22 маршрута; успешн�
 
 `internal/server/contracts_test.go` проверяет все 33 маршрута через настоящий
 HTTP upstream-заглушку и Gateway handler с JWT/JWKS. Проверяются сохранение
-методов, query и JSON (включая тело DELETE), multipart и бинарных ответов,
+методов, пути, имён и значений query-параметров и JSON (включая тело DELETE), multipart и бинарных ответов,
 статусов 200/201/204, Location и ETag, удаление X-User-*, обязательность токена
 на каждом маршруте и CORS preflight без обращения в backend.
 
