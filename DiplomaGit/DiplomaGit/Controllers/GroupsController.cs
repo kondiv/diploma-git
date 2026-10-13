@@ -95,18 +95,19 @@ public sealed class GroupsController(IGroupService groupService) : ControllerBas
             : Ok(result.Value);
     }
 
-    /// <summary>Изменяет общую настройку чтения чужих документов обычными участниками.</summary>
-    [HttpPatch("{groupId:guid}/settings/member-document-visibility")]
+    /// <summary>Изменяет переданные настройки группы одним запросом.</summary>
+    [HttpPatch("{groupId:guid}/settings")]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(GroupResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<GroupResponse>> UpdateMemberDocumentVisibility(
+    public async Task<ActionResult<GroupResponse>> UpdateGroupSettings(
         Guid groupId,
-        [FromBody] UpdateMemberDocumentVisibilityRequest request,
+        [FromBody] UpdateGroupSettingsRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await groupService.SetVisibilityAsync(groupId, request, cancellationToken);
+        var result = await groupService.UpdateSettingsAsync(groupId, request, cancellationToken);
         return result.IsError
             ? this.Problem(result.Errors)
             : Ok(result.Value);

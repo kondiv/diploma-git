@@ -33,9 +33,9 @@ public interface IGroupService
         RenameGroupRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<ErrorOr<GroupResponse>> SetVisibilityAsync(
+    Task<ErrorOr<GroupResponse>> UpdateSettingsAsync(
         Guid groupId,
-        UpdateMemberDocumentVisibilityRequest request,
+        UpdateGroupSettingsRequest request,
         CancellationToken cancellationToken = default);
 
     Task<ErrorOr<GroupResponse>> DeleteAsync(

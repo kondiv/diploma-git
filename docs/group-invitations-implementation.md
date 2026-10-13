@@ -99,7 +99,7 @@
 - [DiplomaGit/DiplomaGit.Application/Groups/GroupService.cs](../DiplomaGit/DiplomaGit.Application/Groups/GroupService.cs)
 - [DiplomaGit/DiplomaGit.Application/Groups/IGroupRepository.cs](../DiplomaGit/DiplomaGit.Application/Groups/IGroupRepository.cs)
 - [DiplomaGit/DiplomaGit.Application/Groups/IGroupService.cs](../DiplomaGit/DiplomaGit.Application/Groups/IGroupService.cs)
-- [DiplomaGit/DiplomaGit.Application/Groups/Validation/GroupRequestValidators.cs](../DiplomaGit/DiplomaGit.Application/Groups/Validation/GroupRequestValidators.cs)
+- [DiplomaGit/DiplomaGit.Application/Groups/Validation](../DiplomaGit/DiplomaGit.Application/Groups/Validation)
 - [DiplomaGit/DiplomaGit.Application/Users/Interfaces/IUserRepository.cs](../DiplomaGit/DiplomaGit.Application/Users/Interfaces/IUserRepository.cs)
 - [DiplomaGit/DiplomaGit.Domain/Common/Entity.cs](../DiplomaGit/DiplomaGit.Domain/Common/Entity.cs)
 - [DiplomaGit/DiplomaGit.Domain/Documents/Document.cs](../DiplomaGit/DiplomaGit.Domain/Documents/Document.cs)

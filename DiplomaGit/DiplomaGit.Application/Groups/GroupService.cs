@@ -152,9 +152,9 @@ public sealed class GroupService(
             cancellationToken);
     }
 
-    public async Task<ErrorOr<GroupResponse>> SetVisibilityAsync(
+    public async Task<ErrorOr<GroupResponse>> UpdateSettingsAsync(
         Guid groupId,
-        UpdateMemberDocumentVisibilityRequest request,
+        UpdateGroupSettingsRequest request,
         CancellationToken cancellationToken = default)
     {
         var context = await GetGroupContextAsync(
@@ -175,7 +175,7 @@ public sealed class GroupService(
         {
             context.Value.Group.SetMemberDocumentVisibility(
                 context.Value.CurrentUserId,
-                request.MembersCanViewDocuments);
+                request.MembersCanViewDocuments ?? context.Value.Group.MembersCanViewDocuments);
         }
         catch (InvalidOperationException exception)
         {

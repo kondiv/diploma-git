@@ -61,7 +61,7 @@ avatarUrl. `UserGroupMembershipResponse`: groupId, groupName, isAdmin, role.
 | GET | `/groups/{g}` | — | 200 GroupDetailsResponse |
 | PATCH | `/groups/{g}` | `{ "name": "Название" }` | 200 GroupResponse |
 | DELETE | `/groups/{g}` | `{ "confirmationName": "Точное название" }` | 200 GroupResponse |
-| PATCH | `/groups/{g}/settings/member-document-visibility` | `{ "membersCanViewDocuments": true }` | 200 GroupResponse |
+| PATCH | `/groups/{g}/settings` | `{ "membersCanViewDocuments": true }` | 200 GroupResponse |
 | POST | `/groups/{g}/administration-transfer` | `{ "targetUserId": "UUID" }` | 200 GroupResponse |
 | POST | `/groups/{g}/administration-transfer/accept` | — | 200 GroupResponse |
 | POST | `/groups/{g}/administration-transfer/reject` | — | 200 GroupResponse |
@@ -70,6 +70,8 @@ avatarUrl. `UserGroupMembershipResponse`: groupId, groupName, isAdmin, role.
 | GET | `/groups/{g}/members/{u}` | — | 200 GroupMembershipResponse |
 | PATCH | `/groups/{g}/members/{u}` | `{ "role": "Reviewer" }` | 200 GroupMembershipResponse |
 | DELETE | `/groups/{g}/members/{u}` | — | 204 |
+
+`PATCH /groups/{g}/settings` доступен текущему администратору и Manager. Объект содержит только изменяемые настройки; сейчас поддерживается `membersCanViewDocuments` (boolean), включая явное `false`. Отсутствующие поля сохраняют значения. Пустой объект, неизвестные поля, null и неверные типы возвращают 400 в backend. Старый `/settings/member-document-visibility` заменён новым маршрутом; обновите URL клиента. Сохранение всех переданных настроек выполняется одной операцией, ответ — прежний GroupResponse.
 
 `GroupResponse`: id, name, createdByUserId, adminUserId, pendingAdminUserId,
 membersCanViewDocuments, status, createdAtUtc, updatedAtUtc.

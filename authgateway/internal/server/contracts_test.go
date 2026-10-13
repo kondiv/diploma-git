@@ -76,7 +76,7 @@ func TestBackendContracts(t *testing.T) {
 		{"GET", g, "", 200},
 		{"PATCH", g, `{"name":"Новое название"}`, 200},
 		{"DELETE", g, `{"confirmationName":"Точное название"}`, 200},
-		{"PATCH", g + "/settings/member-document-visibility", `{"membersCanViewDocuments":true}`, 200},
+		{"PATCH", g + "/settings", `{"membersCanViewDocuments":true}`, 200},
 		{"POST", g + "/administration-transfer", `{"targetUserId":"` + user + `"}`, 200},
 		{"POST", g + "/administration-transfer/accept", "", 200},
 		{"POST", g + "/administration-transfer/reject", "", 200},
