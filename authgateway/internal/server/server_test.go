@@ -73,17 +73,16 @@ func TestProtectedProxy(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	defer slog.SetDefault(oldLogger)
 
-	for _, name := range []string{"valid", "connection authorization", "array audience", "hub query", "query other endpoint", "hub invalid query", "hub duplicate query", "missing", "duplicate authorization", "malformed", "expired", "no expiry", "future nbf", "wrong signature", "wrong issuer", "missing issuer", "wrong audience matching azp", "missing audience", "wrong algorithm", "upstream failure"} {
+	for _, name := range []string{"valid", "connection authorization", "array audience", "hub query", "query other endpoint", "hub invalid query", "hub duplicate query", "missing", "duplicate authorization", "malformed", "expired", "no expiry", "future nbf", "wrong signature", "wrong issuer", "missing issuer", "wrong audience matching azp", "missing audience", "wrong algorithm", "admin", "missing subject", "no roles", "client role only", "unknown role", "unknown route", "wrong method", "upstream failure"} {
 		t.Run(name, func(t *testing.T) {
-			// Arrange
-			claims := jwt.MapClaims{"iss": issuer, "sub": "real-user", "aud": audience,
+			claims := jwt.MapClaims{"realm_access": map[string]any{"roles": []string{"user"}}, "iss": issuer, "sub": "real-user", "aud": audience,
 				"azp": audience, "exp": time.Now().Add(time.Hour).Unix(),
 				"preferred_username": "user", "email": "user@example.com", "email_verified": true}
 			var signingKey any = key
 			var method jwt.SigningMethod = jwt.SigningMethodRS256
 			want := http.StatusUnauthorized
 			switch name {
-			case "valid", "connection authorization", "hub query":
+			case "valid", "connection authorization", "admin", "hub query":
 				want = http.StatusNoContent
 			case "array audience":
 				claims["aud"] = []string{"account", audience}
@@ -111,6 +110,28 @@ func TestProtectedProxy(t *testing.T) {
 				backend.Close()
 				want = http.StatusBadGateway
 			}
+			if name == "missing subject" {
+				delete(claims, "sub")
+			}
+			if name == "admin" {
+				claims["realm_access"] = map[string]any{"roles": []string{"admin"}}
+			}
+			if name == "no roles" || name == "client role only" || name == "unknown role" {
+				delete(claims, "realm_access")
+				want = http.StatusForbidden
+				if name == "client role only" {
+					claims["resource_access"] = map[string]any{audience: map[string]any{"roles": []string{"admin"}}}
+				}
+				if name == "unknown role" {
+					claims["realm_access"] = map[string]any{"roles": []string{"Reviewer"}}
+				}
+			}
+			if name == "unknown route" {
+				want = http.StatusNotFound
+			}
+			if name == "wrong method" {
+				want = http.StatusMethodNotAllowed
+			}
 			token := jwt.NewWithClaims(method, claims)
 			token.Header["kid"] = "test"
 			raw, err := token.SignedString(signingKey)
@@ -118,7 +139,13 @@ func TestProtectedProxy(t *testing.T) {
 				t.Fatal(err)
 			}
 			header := "Bearer " + raw
-			req := httptest.NewRequest("GET", "http://gateway/api/v1/files/a%2Fb?version=1", nil)
+			req := httptest.NewRequest("GET", "http://gateway/api/v1/groups?search=a%2Fb&version=1", nil)
+			if name == "unknown route" {
+				req.URL.Path = "/api/v1/documents"
+			}
+			if name == "wrong method" {
+				req.Method = "PUT"
+			}
 			if name != "missing" && !strings.Contains(name, "query") {
 				req.Header.Set("Authorization", header)
 			}
@@ -171,7 +198,7 @@ func TestProtectedProxy(t *testing.T) {
 					if got.path != "/api/v1/notifications/hub" || got.query != "id=test" {
 						t.Error("hub query token was not removed")
 					}
-				} else if got.path != "/api/v1/files/a/b" || got.rawPath != "/api/v1/files/a%2Fb" || got.query != "version=1" {
+				} else if got.path != "/api/v1/groups" || got.query != "search=a%2Fb&version=1" {
 					t.Error("upstream URL changed")
 				}
 			} else if calls.Load() != before {
@@ -199,7 +226,7 @@ func TestNotificationWebsocketSurvivesProxyTimeoutAndLogger(t *testing.T) {
 		}}})
 	}))
 	defer jwks.Close()
-	token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{"iss": "https://issuer.test", "sub": "user", "aud": "gateway", "exp": time.Now().Add(time.Hour).Unix()})
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{"realm_access": map[string]any{"roles": []string{"user"}}, "iss": "https://issuer.test", "sub": "user", "aud": "gateway", "exp": time.Now().Add(time.Hour).Unix()})
 	token.Header["kid"] = "test"
 	raw, err := token.SignedString(key)
 	if err != nil {

@@ -37,7 +37,7 @@ func RequireKeycloakAuth(validator *security.KeycloakValidator) func(http.Handle
 			rawToken := strings.TrimPrefix(header, prefix)
 
 			claims, err := validator.ParseAccessToken(rawToken)
-			if err != nil {
+			if err != nil || claims == nil || strings.TrimSpace(claims.Subject) == "" {
 				unauthorized(w, "invalid or expired access token")
 				return
 			}
@@ -57,7 +57,11 @@ func RequireRealmRole(role string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			claims, ok := KeycloakClaimsFromContext(r.Context())
-			if !ok || !claims.HasRealmRole(role) {
+			if !ok || claims == nil {
+				unauthorized(w, "authentication required")
+				return
+			}
+			if !claims.HasRealmRole("admin") && !claims.HasRealmRole(role) {
 				w.Header().Set("Content-Type", "application/json; charset=utf-8")
 				w.WriteHeader(http.StatusForbidden)
 				_ = json.NewEncoder(w).Encode(map[string]string{"error": "insufficient permissions"})
