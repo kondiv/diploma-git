@@ -12,7 +12,8 @@ public sealed class UserService(
     ICurrentUserProvider currentUserProvider,
     IUserRepository userRepository,
     IAvatarStorage avatarStorage,
-    IUnitOfWork unitOfWork) : IUserService
+    IUnitOfWork unitOfWork,
+    IAvatarDeletionRepository avatarDeletions) : IUserService
 {
     public const long MaxAvatarSizeBytes = 5 * 1024 * 1024;
 
@@ -121,11 +122,13 @@ public sealed class UserService(
         if (!user.RemoveAvatar())
             return Result.Deleted;
 
+        // The repositories and Unit of Work share one scoped DbContext. Add only tracks the task;
+        // the single SaveChangesAsync below commits the profile and task in EF Core's transaction.
+        avatarDeletions.Add(PendingAvatarDeletion.Create(avatarKey!));
         var saveResult = await unitOfWork.SaveChangesAsync(cancellationToken);
         if (saveResult.IsError)
             return saveResult.Errors;
 
-        await avatarStorage.DeleteAsync(avatarKey!, CancellationToken.None);
         return Result.Deleted;
     }
 

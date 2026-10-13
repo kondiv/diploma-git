@@ -12,6 +12,8 @@ public class AppDbContext : DbContext
 
     public DbSet<User> Users => Set<User>();
 
+    public DbSet<PendingAvatarDeletion> PendingAvatarDeletions => Set<PendingAvatarDeletion>();
+
     public DbSet<GroupInvitation> GroupInvitations => Set<GroupInvitation>();
 
     public DbSet<Domain.Notifications.Notification> Notifications => Set<DiplomaGit.Domain.Notifications.Notification>();

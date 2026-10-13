@@ -45,7 +45,10 @@ services:
       retries: 10
 
   minio:
-    image: quay.io/minio/minio:latest
+    image: diplomagit-minio:RELEASE.2025-10-15T17-29-55Z
+    pull_policy: build
+    build:
+      context: docker/minio
     container_name: diplomagit-minio
     restart: unless-stopped
     environment:

@@ -4,6 +4,7 @@ using DiplomaGit.Application.Users.Interfaces;
 using DiplomaGit.Application.Users.Services;
 using DiplomaGit.Application.Users.Validation;
 using DiplomaGit.Authentication;
+using DiplomaGit.BackgroundJobs;
 using DiplomaGit.Exceptions;
 using DiplomaGit.Filters;
 using DiplomaGit.OpenApi;
@@ -90,6 +91,7 @@ public static class DependencyInjection
 
             services.AddAuthorization();
             services.AddNotificationPresentation();
+            services.AddBackgroundJobs();
             services.AddHttpContextAccessor();
             services.AddScoped<ICurrentIdentityProvider, ClaimsCurrentIdentityProvider>();
             services.AddScoped<RequestValidationFilter>();

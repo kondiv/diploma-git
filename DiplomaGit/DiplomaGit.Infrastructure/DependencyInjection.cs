@@ -44,6 +44,7 @@ public static class DependencyInjection
         services.AddSingleton<IAmazonS3>(CreateS3Client);
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IAvatarDeletionRepository, AvatarDeletionRepository>();
         services.AddScoped<IGroupRepository, GroupRepository>();
         services.AddScoped<IInvitationRepository, InvitationRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
