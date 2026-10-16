@@ -94,3 +94,21 @@
     grid-template-columns: 1fr;
   }
 }
+
+.styleError,
+.submitError {
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.styleError {
+  margin-bottom: 12px;
+}
+
+.submitError {
+  margin-right: auto;
+}

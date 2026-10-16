@@ -1,5 +1,5 @@
 /**
- * Модели разделов, для которых в бэкенде ещё нет API: документы, стили, комментарии, уведомления.
+ * Модели разделов, которые пока работают на локальных данных: документы, стили, комментарии.
  * Форма данных следует принятым требованиям (`docs/product-requirements.md`,
  * `docs/style-profile-gost-7-32-2017.md`), но это не контракт сервера.
  */
@@ -27,7 +27,7 @@ export interface DocumentComment {
   authorName: string;
   text: string;
   createdAt: string;
-  /** Закрыть комментарий может только автор-проверяющий (см. требования). */
+  /** Глобальный статус обсуждения: `true` — Resolved (кто может закрывать — см. «Проверка и комментарии» в требованиях). */
   resolved: boolean;
   replies: { id: string; authorName: string; text: string; createdAt: string }[];
 }
@@ -94,13 +94,3 @@ export interface DemoStyle {
   updatedAt: string;
 }
 
-// ---------- Уведомления ----------
-
-export interface DemoNotification {
-  id: string;
-  title: string;
-  text: string;
-  documentId: string | null;
-  createdAt: string;
-  read: boolean;
-}

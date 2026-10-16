@@ -141,7 +141,8 @@ func TestProtectedProxy(t *testing.T) {
 			header := "Bearer " + raw
 			req := httptest.NewRequest("GET", "http://gateway/api/v1/groups?search=a%2Fb&version=1", nil)
 			if name == "unknown route" {
-				req.URL.Path = "/api/v1/documents"
+				// Published document routes must not open their prefix: unimplemented history stays 404.
+				req.URL.Path = "/api/v1/documents/01900000-0000-7000-8000-000000000003/history"
 			}
 			if name == "wrong method" {
 				req.Method = "PUT"

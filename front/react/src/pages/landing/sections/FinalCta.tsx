@@ -18,7 +18,7 @@ export function FinalCta() {
           <p className={styles.description}>{finalCta.description}</p>
         </Reveal>
         <Reveal variant="scale" delay={200}>
-          <Button href="/app/documents/new" size="lg" className={styles.button}>
+          <Button href="/register?returnTo=/app/documents/new" size="lg" className={styles.button}>
             {finalCta.button}
           </Button>
         </Reveal>

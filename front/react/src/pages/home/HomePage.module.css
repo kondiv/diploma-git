@@ -152,6 +152,74 @@
   background: var(--brand-gradient);
 }
 
+/* Ссылка на документ внутри карточки и действия под ней */
+.cardLink {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  color: inherit;
+}
+
+.cardLink:hover {
+  color: inherit;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cardActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px 12px;
+}
+
+.cardAction,
+.cardActionDanger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cardAction:hover {
+  background: var(--surface-violet-soft);
+  color: var(--brand-primary);
+}
+
+.cardAction:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.cardActionDanger {
+  margin-left: auto;
+  color: var(--text-muted);
+}
+
+.cardActionDanger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.drafts {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 40px;
+}
+
 /* ---------- Плитка «Создать» ---------- */
 
 .createCard {

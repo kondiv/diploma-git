@@ -87,10 +87,6 @@
   color: var(--danger);
 }
 
-.seatsInfo {
-  font-size: 13.5px;
-  color: var(--text-secondary);
-}
 
 .error {
   padding: 12px 16px;

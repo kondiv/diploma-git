@@ -20,7 +20,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// These are the implemented UsersController and GroupsController contracts.
+// These are the implemented backend contracts published by the gateway: users, groups,
+// invitations, notifications, documents, files and styles.
 // The upstream is a test double: business validation remains a backend concern.
 func TestBackendContracts(t *testing.T) {
 	const user = "01900000-0000-7000-8000-000000000001"
@@ -29,6 +30,10 @@ func TestBackendContracts(t *testing.T) {
 	const groups = "/api/v1/groups"
 	const g = groups + "/" + group
 	const member = g + "/members/" + user
+	const document = "/api/v1/documents/01900000-0000-7000-8000-000000000003"
+	const style = "/api/v1/document-styles/01900000-0000-7000-8000-000000000004"
+	const docxType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	const disposition = `attachment; filename="work.docx"; filename*=UTF-8''%D0%9A%D1%83%D1%80%D1%81%D0%BE%D0%B2%D0%B0%D1%8F.docx`
 	const origin = "http://localhost:3000"
 	const issuer = "https://issuer.example/realms/test"
 	const audience = "my-gateway-client"
@@ -99,6 +104,23 @@ func TestBackendContracts(t *testing.T) {
 		{"POST", "/api/v1/notifications/" + user + "/read", "", 200},
 		{"GET", "/api/v1/notifications/hub?id=test", "", 200},
 		{"POST", "/api/v1/notifications/hub/negotiate?negotiateVersion=1", "", 200},
+		{"GET", "/api/v1/documents", "", 200},
+		{"POST", "/api/v1/documents", `{"title":"Курсовая","styleId":null}`, 201},
+		{"GET", document, "", 200},
+		{"PUT", document, `{"title":"Курсовая","content":{"blocks":[{"type":"Heading1","text":"Введение"}]}}`, 200},
+		{"DELETE", document, "", 204},
+		{"GET", document + "/file", "", 200},
+		{"PUT", document + "/style", `{"styleId":"01900000-0000-7000-8000-000000000004"}`, 200},
+		{"GET", document + "/users", "", 200},
+		{"POST", document + "/share-links", `{"permission":"Comment"}`, 201},
+		{"GET", "/api/v1/document-share-links/token-%2B%2F%3D/claim", "", 200},
+		{"GET", g + "/documents", "", 200},
+		{"POST", g + "/documents", `{"title":"Групповая работа"}`, 201},
+		{"DELETE", g + "/documents/01900000-0000-7000-8000-000000000003", "", 204},
+		{"GET", "/api/v1/document-styles", "", 200},
+		{"POST", "/api/v1/document-styles", `{"name":"Мой стиль","definition":{}}`, 200},
+		{"PUT", style, `{"name":"Мой стиль","definition":{}}`, 200},
+		{"POST", g + "/document-styles", `{"name":"Стиль группы","definition":{}}`, 200},
 	}
 	for _, tc := range cases {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
@@ -112,6 +134,11 @@ func TestBackendContracts(t *testing.T) {
 			responseType, responseBody := "application/json", `{"upstream":"unchanged"}`
 			if strings.Contains(tc.path, "/avatar?v=") {
 				responseType, responseBody = "image/png", "\x89PNG\x00\xff"
+			}
+			// DOCX download: the binary body and Content-Disposition must reach the browser unchanged.
+			isFile := strings.HasSuffix(tc.path, "/file")
+			if isFile {
+				responseType, responseBody = docxType, "PK\x03\x04\x00\xff\r\n"
 			}
 			if tc.status == 204 {
 				responseBody = ""
@@ -145,6 +172,9 @@ func TestBackendContracts(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", responseType)
 				w.Header().Set("ETag", `"avatar-version"`)
+				if isFile {
+					w.Header().Set("Content-Disposition", disposition)
+				}
 				if tc.status == 201 {
 					w.Header().Set("Location", g)
 				}
@@ -206,6 +236,9 @@ func TestBackendContracts(t *testing.T) {
 			}
 			if tc.status == 201 && w.Header().Get("Location") != g {
 				t.Error("created resource location changed")
+			}
+			if isFile && w.Header().Get("Content-Disposition") != disposition {
+				t.Error("download file name changed")
 			}
 			if w.Header().Get("Access-Control-Allow-Origin") != origin {
 				t.Error("missing CORS response")

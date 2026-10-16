@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { AuthCallbackPage } from '../auth/AuthCallbackPage';
 import { RequireAuth } from '../auth/RequireAuth';
+import { AuthRedirectPage } from '../pages/auth/AuthRedirectPage';
 import { FullPageMessage } from '../components/app/FullPageMessage';
 import { LandingPage } from '../pages/landing/LandingPage';
 import { AppLayout } from './AppLayout';
@@ -18,6 +19,9 @@ export const router = createBrowserRouter([
     children: [
       { path: '/', element: <LandingPage /> },
       { path: '/auth/callback', element: <AuthCallbackPage /> },
+      // Вход и регистрация: формы Keycloak в теме BranchEd, приложение только перенаправляет.
+      { path: '/login', element: <AuthRedirectPage mode="login" /> },
+      { path: '/register', element: <AuthRedirectPage mode="register" /> },
       {
         path: '/app',
         element: (
@@ -36,6 +40,11 @@ export const router = createBrowserRouter([
           },
           {
             path: 'documents/:documentId',
+            lazy: page(() => import('../pages/editor/ServerEditorPage').then((m) => m.ServerEditorPage)),
+          },
+          {
+            // Локальные демо-черновики, созданные до подключения API документов.
+            path: 'drafts/:draftId',
             lazy: page(() => import('../pages/editor/EditorPage').then((m) => m.EditorPage)),
           },
           {
@@ -63,6 +72,23 @@ export const router = createBrowserRouter([
             lazy: page(() => import('../pages/profile/ProfilePage').then((m) => m.ProfilePage)),
           },
           { path: '*', element: <AppNotFound /> },
+        ],
+      },
+      {
+        // Адресная ссылка приглашения из `invitationUrl`. Неавторизованный пользователь проходит вход
+        // и возвращается сюда же; страница не принимает приглашение без явного действия.
+        path: '/invitations/:invitationId',
+        element: (
+          <RequireAuth>
+            <AppLayout />
+          </RequireAuth>
+        ),
+        errorElement: <RouteError />,
+        children: [
+          {
+            index: true,
+            lazy: page(() => import('../pages/invitations/InvitationPage').then((m) => m.InvitationPage)),
+          },
         ],
       },
       {

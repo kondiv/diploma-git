@@ -1,22 +1,20 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { errorMessage } from '../../api/client';
+import { DOCUMENT_TITLE_MAX_LENGTH, documentsApi, stylesApi } from '../../api/documents';
 import { usersApi } from '../../api/users';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useCurrentUser } from '../../auth/currentUserContext';
 import { AppButton } from '../../components/app/AppButton';
 import { Badge } from '../../components/app/Badge';
-import { DemoNotice } from '../../components/app/DemoNotice';
 import { Field, Select, TextInput } from '../../components/app/Field';
 import { PageHeader } from '../../components/app/PageHeader';
 import { Panel } from '../../components/app/Panel';
 import { useToast } from '../../components/app/toastContext';
 import { PenIcon, PlusIcon } from '../../components/icons';
-import { demoDocuments, demoStyles } from '../../demo/demoStore';
-import { SYSTEM_STYLE_ID } from '../../demo/styleDefaults';
-import { useDemoData } from '../../demo/useDemoData';
 import styles from './CreateDocumentPage.module.css';
 
-const TITLE_MAX_LENGTH = 200;
+const TITLE_MAX_LENGTH = DOCUMENT_TITLE_MAX_LENGTH;
 const PERSONAL = 'personal';
 
 export function CreateDocumentPage() {
@@ -24,14 +22,17 @@ export function CreateDocumentPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const [searchParams] = useSearchParams();
-  useDemoData();
 
   const groups = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id]);
+  const styleList = useApiQuery((signal) => stylesApi.list(signal), []);
 
   const [title, setTitle] = useState('');
   const [touched, setTouched] = useState(false);
   const [space, setSpace] = useState(searchParams.get('group') ?? PERSONAL);
-  const [styleId, setStyleId] = useState(SYSTEM_STYLE_ID);
+  // `null` — стиль по умолчанию сервера (системный ГОСТ).
+  const [styleId, setStyleId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const trimmed = title.trim();
   const titleError = !trimmed
@@ -40,33 +41,40 @@ export function CreateDocumentPage() {
       ? `Не длиннее ${TITLE_MAX_LENGTH} символов.`
       : null;
   const selectedGroup = groups.data?.find((group) => group.groupId === space);
+  // Групповой документ может использовать системный, личный или стиль этой группы.
+  const availableStyles = (styleList.data ?? []).filter(
+    (style) => style.isSystem || style.groupId === null || style.groupId === selectedGroup?.groupId,
+  );
+  const effectiveStyleId = availableStyles.some((style) => style.id === styleId) ? styleId : null;
+  const defaultStyleId = availableStyles.find((style) => style.isSystem)?.id ?? null;
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setTouched(true);
     if (titleError) return;
 
-    const document = demoDocuments.create({
-      title: trimmed,
-      styleId,
-      groupId: selectedGroup?.groupId ?? null,
-      groupName: selectedGroup?.groupName ?? null,
-    });
-    toast.show(`Файл «${document.title}» создан.`);
-    navigate(`/app/documents/${document.id}`);
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const document = selectedGroup
+        ? await documentsApi.createForGroup(selectedGroup.groupId, trimmed, effectiveStyleId)
+        : await documentsApi.create(trimmed, effectiveStyleId);
+      toast.show(`Файл «${document.title}» создан.`);
+      navigate(`/app/documents/${document.id}`);
+    } catch (reason) {
+      setSubmitError(errorMessage(reason));
+      setSubmitting(false);
+    }
   };
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
+    <form onSubmit={(event) => void handleSubmit(event)} noValidate>
       <PageHeader
         back={{ to: '/app', label: 'Мои файлы' }}
         eyebrow="Новая работа"
         title="Создание документа"
-        description="Документ создаётся со структурой по шаблону: введение, основная часть, заключение и список источников."
+        description="Документ сохраняется на сервере в формате DOCX. Структуру разделов задаёт шаблон по умолчанию."
       />
-      <DemoNotice>
-        API документов в бэкенде пока нет: файл будет демонстрационным и сохранится только в этом браузере.
-      </DemoNotice>
 
       <div className={styles.layout}>
         <Panel title="Документ">
@@ -93,7 +101,7 @@ export function CreateDocumentPage() {
             label="Где хранить"
             hint={
               selectedGroup
-                ? 'Документ будет принадлежать группе и останется в ней, даже если вы выйдете из группы.'
+                ? 'Работа будет принадлежать группе и останется в ней, даже если вы выйдете из группы: доступ к ней вы потеряете. Скачать копию можно, пока доступ есть.'
                 : 'Личный документ видите только вы и те, кому вы выдадите доступ.'
             }
           >
@@ -117,7 +125,7 @@ export function CreateDocumentPage() {
 
         <Panel
           title="Стиль оформления"
-          description="Поля, шрифты, нумерация и подписи применяются автоматически."
+          description="Поля страницы, шрифты и отступы применяются к DOCX на сервере при каждом сохранении."
           actions={
             <AppButton
               to="/app/styles"
@@ -129,39 +137,49 @@ export function CreateDocumentPage() {
             </AppButton>
           }
         >
+          {styleList.error ? <p className={styles.styleError}>{errorMessage(styleList.error)}</p> : null}
           <div className={styles.styles} role="radiogroup" aria-label="Стиль оформления">
-            {demoStyles.list().map((style) => (
-              <label key={style.id} className={styleId === style.id ? styles.styleActive : styles.style}>
-                <input
-                  type="radio"
-                  name="style"
-                  value={style.id}
-                  checked={styleId === style.id}
-                  onChange={() => setStyleId(style.id)}
-                  className={styles.radio}
-                />
-                <span className={styles.radioMark} aria-hidden="true" />
-                <span className={styles.styleName}>{style.name}</span>
-                {style.isSystem && <Badge tone="violet">Системный</Badge>}
-                <Link
-                  to={`/app/styles/${style.id}`}
-                  className={styles.editStyle}
-                  aria-label={`Открыть стиль «${style.name}»`}
-                  title="Открыть в редакторе стиля"
-                >
-                  <PenIcon size={16} stroke="currentColor" />
-                </Link>
-              </label>
-            ))}
+            {availableStyles.map((style) => {
+              const checked = (effectiveStyleId ?? defaultStyleId) === style.id;
+              return (
+                <label key={style.id} className={checked ? styles.styleActive : styles.style}>
+                  <input
+                    type="radio"
+                    name="style"
+                    value={style.id}
+                    checked={checked}
+                    onChange={() => setStyleId(style.isSystem ? null : style.id)}
+                    className={styles.radio}
+                  />
+                  <span className={styles.radioMark} aria-hidden="true" />
+                  <span className={styles.styleName}>{style.name}</span>
+                  {style.isSystem && <Badge tone="violet">Системный</Badge>}
+                  {style.groupId && <Badge tone="blue">Группа</Badge>}
+                  <Link
+                    to={`/app/styles/${style.id}`}
+                    className={styles.editStyle}
+                    aria-label={`Открыть стиль «${style.name}»`}
+                    title="Открыть в редакторе стиля"
+                  >
+                    <PenIcon size={16} stroke="currentColor" />
+                  </Link>
+                </label>
+              );
+            })}
           </div>
         </Panel>
       </div>
 
       <div className={styles.footer}>
+        {submitError && (
+          <p className={styles.submitError} role="alert">
+            {submitError}
+          </p>
+        )}
         <AppButton to="/app" variant="ghost">
           Отмена
         </AppButton>
-        <AppButton type="submit" variant="primary">
+        <AppButton type="submit" variant="primary" loading={submitting}>
           Создать документ
         </AppButton>
       </div>

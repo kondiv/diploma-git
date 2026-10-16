@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { onApiSessionReset } from '../../api/client';
 import { usersApi } from '../../api/users';
 import styles from './Avatar.module.css';
 
@@ -33,12 +34,34 @@ function colorFor(name: string) {
   return `linear-gradient(135deg, ${from}, ${to})`;
 }
 
-/** Блобы аватаров кэшируются на время сессии: URL содержит версию, поэтому содержимое по нему не меняется. */
+/**
+ * Блобы аватаров кэшируются на время сессии: URL содержит версию, поэтому содержимое по нему не меняется.
+ * Новая версия аватара того же пользователя вытесняет старую, а выход или смена пользователя
+ * очищают кэш целиком и освобождают blob-URL.
+ */
 const avatarCache = new Map<string, Promise<string>>();
+
+/** Адрес аватара без query: одинаков для всех версий аватара одного пользователя. */
+function avatarKey(avatarUrl: string) {
+  return avatarUrl.split('?')[0];
+}
+
+function forget(url: string) {
+  const cached = avatarCache.get(url);
+  avatarCache.delete(url);
+  void cached?.then((src) => URL.revokeObjectURL(src)).catch(() => {});
+}
+
+onApiSessionReset(() => {
+  for (const url of [...avatarCache.keys()]) forget(url);
+});
 
 function loadAvatar(avatarUrl: string) {
   let cached = avatarCache.get(avatarUrl);
   if (!cached) {
+    for (const url of [...avatarCache.keys()]) {
+      if (avatarKey(url) === avatarKey(avatarUrl)) forget(url);
+    }
     cached = usersApi.getAvatar(avatarUrl).then((blob) => URL.createObjectURL(blob));
     cached.catch(() => avatarCache.delete(avatarUrl));
     avatarCache.set(avatarUrl, cached);

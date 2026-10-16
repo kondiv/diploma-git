@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { groupsApi } from '../../api/groups';
-import { GROUP_MAX_MEMBERS, type GroupSummary, type UserGroupMembership } from '../../api/types';
+import type { GroupSummary, UserGroupMembership } from '../../api/types';
 import { usersApi } from '../../api/users';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useCurrentUser } from '../../auth/currentUserContext';
@@ -15,9 +15,6 @@ import { formatDate, plural } from '../../utils/format';
 import { useDebouncedValue } from '../../utils/useDebouncedValue';
 import { ROLE_LABELS, ROLE_TONES, STATUS_LABELS } from './roles';
 import styles from './GroupsPage.module.css';
-
-// Максимум API; у пользователя обычно немного групп, поэтому фильтр по роли применяется на клиенте.
-const PAGE_SIZE = 100;
 
 type RoleFilter = 'all' | 'admin' | 'Manager' | 'Reviewer' | 'Member';
 
@@ -38,17 +35,11 @@ function matchesFilter(membership: UserGroupMembership | undefined, filter: Role
 
 function GroupCard({ group, membership }: { group: GroupSummary; membership?: UserGroupMembership }) {
   const status = STATUS_LABELS[group.status];
-  const fill = Math.min(group.membersCount / GROUP_MAX_MEMBERS, 1);
 
   return (
     <Link to={`/app/groups/${group.id}`} className={styles.card}>
       <div className={styles.cardTop}>
         <h3 className={styles.cardTitle}>{group.name}</h3>
-        <span className={styles.seats} aria-hidden="true">
-          {Array.from({ length: GROUP_MAX_MEMBERS }, (_, index) => (
-            <span key={index} className={index < group.membersCount ? styles.seatTaken : styles.seat} />
-          ))}
-        </span>
       </div>
 
       <div className={styles.badges}>
@@ -64,11 +55,10 @@ function GroupCard({ group, membership }: { group: GroupSummary; membership?: Us
       <div className={styles.cardFooter}>
         <span className={styles.members}>
           <PeopleIcon size={16} stroke="currentColor" />
-          {plural(group.membersCount, ['участник', 'участника', 'участников'])} из {GROUP_MAX_MEMBERS}
+          {plural(group.membersCount, ['участник', 'участника', 'участников'])}
         </span>
         <span className={styles.date}>с {formatDate(group.createdAtUtc)}</span>
       </div>
-      <span className={styles.progress} style={{ transform: `scaleX(${fill})` }} aria-hidden="true" />
     </Link>
   );
 }
@@ -79,10 +69,10 @@ export function GroupsPage() {
   const [filter, setFilter] = useState<RoleFilter>('all');
   const debouncedSearch = useDebouncedValue(search.trim());
 
-  const groups = useApiQuery(
-    (signal) => groupsApi.list({ search: debouncedSearch, page: 1, pageSize: PAGE_SIZE }, signal),
-    [debouncedSearch],
-  );
+  // Все страницы API: фильтр по роли применяется на клиенте и не должен терять группы за первой сотней.
+  const groups = useApiQuery((signal) => groupsApi.listAll(debouncedSearch, signal), [debouncedSearch], {
+    keepPreviousData: true,
+  });
   // Роли текущего пользователя — одним запросом, без загрузки деталей каждой группы.
   const memberships = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id]);
 
@@ -103,7 +93,7 @@ export function GroupsPage() {
       <PageHeader
         eyebrow="Совместная работа"
         title="Группы"
-        description="Группы, в которых вы состоите. В бесплатной группе до пяти человек вместе с администратором."
+        description="Группы, в которых вы состоите. Участники вступают по приглашению."
         actions={
           <AppButton to="/app/groups/new" variant="primary" icon={<PlusIcon size={18} stroke="#FFFFFF" />}>
             Создать группу
@@ -144,7 +134,7 @@ export function GroupsPage() {
         <EmptyState
           icon={<PeopleIcon size={26} stroke="#FFFFFF" />}
           title="Вы пока не состоите ни в одной группе"
-          description="Создайте группу и станьте её администратором — затем добавьте участников."
+          description="Создайте группу и станьте её администратором — затем пригласите участников по email. Приглашения в другие группы появятся в колокольчике уведомлений."
           action={
             <AppButton to="/app/groups/new" variant="primary">
               Создать группу
@@ -165,9 +155,9 @@ export function GroupsPage() {
               <GroupCard key={group.id} group={group} membership={membershipById.get(group.id)} />
             ))}
           </div>
-          {(groups.data?.totalCount ?? 0) > PAGE_SIZE && (
+          {(groups.data?.totalCount ?? 0) > (groups.data?.items.length ?? 0) && (
             <p className={styles.more}>
-              Показаны первые {PAGE_SIZE} групп из {groups.data?.totalCount}. Уточните поиск.
+              Загружено {groups.data?.items.length} групп из {groups.data?.totalCount}. Уточните поиск.
             </p>
           )}
         </>

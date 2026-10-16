@@ -2,6 +2,7 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { Link } from 'react-router';
 import { errorMessage } from '../../api/client';
 import { AVATAR_CONTENT_TYPES, AVATAR_MAX_BYTES, DISPLAY_NAME_MAX_LENGTH } from '../../api/types';
+import { invitationsApi } from '../../api/invitations';
 import { usersApi } from '../../api/users';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useCurrentUser } from '../../auth/currentUserContext';
@@ -12,7 +13,7 @@ import { Field, TextInput } from '../../components/app/Field';
 import { PageHeader } from '../../components/app/PageHeader';
 import { Panel } from '../../components/app/Panel';
 import { useToast } from '../../components/app/toastContext';
-import { CopyIcon, CrownIcon, TrashIcon, UploadIcon } from '../../components/icons';
+import { CrownIcon, TrashIcon, UploadIcon } from '../../components/icons';
 import { formatDate } from '../../utils/format';
 import { ROLE_LABELS, ROLE_TONES } from '../groups/roles';
 import styles from './ProfilePage.module.css';
@@ -28,6 +29,12 @@ export function ProfilePage() {
   const [avatarError, setAvatarError] = useState<string | null>(null);
 
   const groups = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id]);
+  // Входящие приглашения доступны только с подтверждённым email.
+  const invitations = useApiQuery(
+    (signal) => (user.emailVerified ? invitationsApi.listIncoming(signal) : Promise.resolve([])),
+    [user.id, user.emailVerified],
+  );
+  const pendingInvitations = (invitations.data ?? []).filter((invitation) => invitation.status === 'Pending');
 
   const trimmed = displayName.trim();
   const nameChanged = trimmed !== user.displayName;
@@ -85,15 +92,6 @@ export function ProfilePage() {
       setAvatarError(errorMessage(reason));
     } finally {
       setAvatarBusy(null);
-    }
-  };
-
-  const copyId = async () => {
-    try {
-      await navigator.clipboard.writeText(user.id);
-      toast.show('ID скопирован.');
-    } catch {
-      toast.show('Не удалось скопировать — выделите ID вручную.', 'error');
     }
   };
 
@@ -175,15 +173,33 @@ export function ProfilePage() {
           </Panel>
 
           <Panel
-            title="ID для приглашения в группу"
-            description="Пока приглашения по email не готовы, администратор добавляет участника по этому ID."
+            title="Приглашения в группы"
+            description="Администратор группы приглашает по email. Вступление — после того, как вы примете приглашение."
           >
-            <div className={styles.inlineRow}>
-              <code className={styles.userId}>{user.id}</code>
-              <AppButton icon={<CopyIcon size={16} stroke="currentColor" />} onClick={() => void copyId()}>
-                Копировать
-              </AppButton>
-            </div>
+            {!user.emailVerified ? (
+              <p className={styles.muted}>
+                {user.email
+                  ? `Подтвердите email ${user.email} в Keycloak и войдите заново — тогда приглашения на этот адрес появятся здесь.`
+                  : 'В учётной записи нет email: приглашения приходят на подтверждённый адрес.'}
+              </p>
+            ) : invitations.error ? (
+              <p className={styles.muted}>{errorMessage(invitations.error)}</p>
+            ) : !invitations.data ? (
+              <p className={styles.muted}>Загрузка…</p>
+            ) : pendingInvitations.length === 0 ? (
+              <p className={styles.muted}>Новых приглашений нет. Сообщите администратору группы адрес {user.email}.</p>
+            ) : (
+              <ul className={styles.groups}>
+                {pendingInvitations.map((invitation) => (
+                  <li key={invitation.id}>
+                    <Link to={`/invitations/${invitation.id}`} className={styles.groupLink}>
+                      <span className={styles.groupName}>Приглашение от {formatDate(invitation.updatedAtUtc)}</span>
+                      <Badge tone="blue">Открыть</Badge>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Panel>
         </div>
 

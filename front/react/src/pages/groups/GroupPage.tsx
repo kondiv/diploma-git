@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { errorMessage } from '../../api/client';
+import { ApiError, errorMessage } from '../../api/client';
 import { groupsApi } from '../../api/groups';
 import {
-  GROUP_MAX_MEMBERS,
   GROUP_NAME_MAX_LENGTH,
   type Group,
   type GroupDetails,
@@ -23,7 +22,8 @@ import { ErrorState, LoadingState } from '../../components/app/StateViews';
 import { useToast } from '../../components/app/toastContext';
 import { CrownIcon } from '../../components/icons';
 import { formatDate, plural } from '../../utils/format';
-import { MemberLookup } from './MemberLookup';
+import { GroupDocumentsPanel } from './GroupDocumentsPanel';
+import { GroupInvitationsPanel } from './GroupInvitationsPanel';
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLE_TONES, STATUS_LABELS } from './roles';
 import styles from './GroupPage.module.css';
 
@@ -69,6 +69,8 @@ export function GroupPage() {
       if (success) toast.show(success);
     } catch (reason) {
       toast.show(errorMessage(reason), 'error');
+      // 404/409: доступ потерян или состояние группы изменилось — показываем актуальные данные.
+      if (reason instanceof ApiError && (reason.status === 404 || reason.status === 409)) query.reload();
     } finally {
       setBusy(null);
     }
@@ -91,7 +93,7 @@ export function GroupPage() {
         back={{ to: '/app/groups', label: 'Все группы' }}
         eyebrow="Группа"
         title={group.name}
-        description={`Создана ${formatDate(group.createdAtUtc)} · ${plural(group.members.length, ['участник', 'участника', 'участников'])} из ${GROUP_MAX_MEMBERS}`}
+        description={`Создана ${formatDate(group.createdAtUtc)} · ${plural(group.members.length, ['участник', 'участника', 'участников'])}`}
         actions={
           <div className={styles.headerBadges}>
             {isAdmin && (
@@ -249,21 +251,8 @@ export function GroupPage() {
             })}
           </ul>
 
-          {canManage && isActive && (
-            <div className={styles.addMember}>
-              <h3 className={styles.subTitle}>Добавить участника</h3>
-              <MemberLookup
-                excludedIds={group.members.map((member) => member.userId.toLowerCase())}
-                disabled={group.members.length >= GROUP_MAX_MEMBERS}
-                disabledReason={`В группе уже ${GROUP_MAX_MEMBERS} человек — это максимум бесплатного тарифа.`}
-                onSelect={async (found) => {
-                  await groupsApi.addMember(group.id, found.id);
-                  toast.show(`${found.displayName} добавлен(а) в группу.`);
-                  query.reload();
-                }}
-              />
-            </div>
-          )}
+          {/* Вступление — только через приглашение и его явное принятие адресатом. */}
+          {canManage && isActive && <GroupInvitationsPanel groupId={group.id} />}
 
           <dl className={styles.roleLegend}>
             {ASSIGNABLE_ROLES.map((role) => (
@@ -276,6 +265,7 @@ export function GroupPage() {
         </Panel>
 
         <div className={styles.side}>
+          {me && <GroupDocumentsPanel group={group} role={isAdmin ? 'admin' : me.role} />}
           {canManage && isActive && <SettingsPanel group={group} onUpdated={mergeGroup} />}
 
           {!isAdmin && me && (
@@ -346,7 +336,7 @@ export function GroupPage() {
       {dialog?.kind === 'leave' && (
         <ConfirmDialog
           title="Выйти из группы?"
-          description="Работы, созданные в группе, останутся в ней. Вернуться можно только по новому добавлению."
+          description="Работы, созданные в группе, останутся в ней, и вы потеряете к ним доступ. Вернуться можно только по новому приглашению."
           confirmLabel="Выйти"
           tone="danger"
           onClose={() => setDialog(null)}
@@ -406,7 +396,7 @@ function SettingsPanel({ group, onUpdated }: { group: GroupDetails; onUpdated: (
   const toggleVisibility = async (value: boolean) => {
     setSavingVisibility(true);
     try {
-      onUpdated(await groupsApi.setMemberDocumentVisibility(group.id, value));
+      onUpdated(await groupsApi.updateSettings(group.id, { membersCanViewDocuments: value }));
       toast.show(value ? 'Участники видят работы друг друга.' : 'Участники видят только свои работы.');
     } catch (reason) {
       toast.show(errorMessage(reason), 'error');

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { errorMessage } from '../api/client';
 import { usersApi } from '../api/users';
 import { useApiQuery } from '../api/useApiQuery';
@@ -13,13 +13,45 @@ interface RequireAuthProps {
 /** Пускает только вошедших пользователей и загружает их профиль. */
 export function RequireAuth({ children }: RequireAuthProps) {
   const { status, login } = useAuth();
+  const [loginError, setLoginError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (status === 'anonymous') void login();
-  }, [status, login]);
+    if (status !== 'anonymous') return;
+    let cancelled = false;
+    // Адрес текущей страницы (путь и query) сохраняется в state и восстанавливается после входа.
+    login().catch(() => {
+      if (!cancelled) setLoginError(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [status, login, attempt]);
+
+  if (status === 'anonymous' && loginError) {
+    return (
+      <FullPageMessage
+        title="Сервис входа недоступен"
+        description="Не удалось связаться с Keycloak. Проверьте подключение и попробуйте ещё раз."
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setLoginError(false);
+            setAttempt((value) => value + 1);
+          }}
+        >
+          Повторить
+        </button>
+        <a href="/">На главную</a>
+      </FullPageMessage>
+    );
+  }
 
   if (status !== 'authenticated') {
-    return <FullPageMessage title={status === 'loading' ? 'Загрузка…' : 'Перенаправляем на вход…'} loading />;
+    const title =
+      status === 'loading' ? 'Загрузка…' : status === 'signingOut' ? 'Выходим…' : 'Перенаправляем на вход…';
+    return <FullPageMessage title={title} loading />;
   }
 
   return <CurrentUserGate>{children}</CurrentUserGate>;

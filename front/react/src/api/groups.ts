@@ -1,15 +1,47 @@
 import { apiRequest } from './client';
-import type { Group, GroupDetails, GroupList, GroupMembership, GroupRole } from './types';
+import {
+  API_MAX_PAGE_SIZE,
+  type Group,
+  type GroupDetails,
+  type GroupList,
+  type GroupMembership,
+  type GroupRole,
+  type GroupSummary,
+} from './types';
 
 const base = '/api/v1/groups';
+
+/** Изменяемые настройки группы: отсутствующее поле не меняется, явное `false` сохраняется. */
+export interface GroupSettingsPatch {
+  membersCanViewDocuments?: boolean;
+}
+
+// Защита от бесконечного цикла при некорректном totalCount: 20 страниц по 100 групп.
+const MAX_PAGES = 20;
 
 /** `/api/v1/groups` — группы, участники, роли и передача администрирования. */
 export const groupsApi = {
   create: (name: string) => apiRequest<Group>(base, { method: 'POST', body: { name } }),
 
-  /** Только группы текущего пользователя. */
+  /** Одна страница групп текущего пользователя. */
   list: (params: { search?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
     apiRequest<GroupList>(base, { query: params, signal }),
+
+  /**
+   * Все группы текущего пользователя по страницам API (не больше 100 за запрос).
+   * Страницы запрашиваются последовательно: gateway ограничивает частоту запросов.
+   */
+  listAll: async (search: string, signal?: AbortSignal) => {
+    const items: GroupSummary[] = [];
+    let totalCount = 0;
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const result = await groupsApi.list({ search, page, pageSize: API_MAX_PAGE_SIZE }, signal);
+      items.push(...result.items);
+      totalCount = result.totalCount;
+      if (result.items.length < API_MAX_PAGE_SIZE || items.length >= totalCount) break;
+    }
+    return { items, totalCount };
+  },
 
   get: (groupId: string, signal?: AbortSignal) => apiRequest<GroupDetails>(`${base}/${groupId}`, { signal }),
 
@@ -20,11 +52,8 @@ export const groupsApi = {
   remove: (groupId: string, confirmationName: string) =>
     apiRequest<Group>(`${base}/${groupId}`, { method: 'DELETE', body: { confirmationName } }),
 
-  setMemberDocumentVisibility: (groupId: string, membersCanViewDocuments: boolean) =>
-    apiRequest<Group>(`${base}/${groupId}/settings/member-document-visibility`, {
-      method: 'PATCH',
-      body: { membersCanViewDocuments },
-    }),
+  updateSettings: (groupId: string, settings: GroupSettingsPatch) =>
+    apiRequest<Group>(`${base}/${groupId}/settings`, { method: 'PATCH', body: settings }),
 
   requestAdministrationTransfer: (groupId: string, targetUserId: string) =>
     apiRequest<Group>(`${base}/${groupId}/administration-transfer`, {
@@ -40,10 +69,6 @@ export const groupsApi = {
 
   cancelAdministrationTransfer: (groupId: string) =>
     apiRequest<Group>(`${base}/${groupId}/administration-transfer`, { method: 'DELETE' }),
-
-  /** Добавляет пользователя с ролью Member. */
-  addMember: (groupId: string, userId: string) =>
-    apiRequest<GroupMembership>(`${base}/${groupId}/members`, { method: 'POST', body: { userId } }),
 
   changeMemberRole: (groupId: string, userId: string, role: GroupRole) =>
     apiRequest<GroupMembership>(`${base}/${groupId}/members/${userId}`, { method: 'PATCH', body: { role } }),

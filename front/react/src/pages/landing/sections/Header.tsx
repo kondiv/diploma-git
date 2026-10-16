@@ -19,10 +19,10 @@ export function Header() {
           ))}
         </nav>
         <div className={styles.actions}>
-          <Link to="/app" className={styles.login}>
+          <Link to="/login" className={styles.login}>
             Войти
           </Link>
-          <Button href="/app" size="sm">
+          <Button href="/register" size="sm">
             Начать бесплатно
           </Button>
         </div>

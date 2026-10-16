@@ -49,19 +49,6 @@
   align-items: center;
 }
 
-.userId {
-  flex: 1;
-  min-width: 0;
-  padding: 11px 14px;
-  border: 1px dashed var(--border-dashed);
-  border-radius: var(--radius-md);
-  background: var(--surface-card);
-  color: var(--text-primary);
-  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
-  font-size: 14px;
-  overflow-wrap: anywhere;
-  user-select: all;
-}
 
 .facts {
   display: flex;

@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { errorMessage } from '../../api/client';
 import { groupsApi } from '../../api/groups';
-import { GROUP_MAX_MEMBERS, GROUP_NAME_MAX_LENGTH, type PublicUser } from '../../api/types';
+import { invitationsApi } from '../../api/invitations';
+import { GROUP_NAME_MAX_LENGTH } from '../../api/types';
 import { useCurrentUser } from '../../auth/currentUserContext';
 import { AppButton } from '../../components/app/AppButton';
 import { Avatar } from '../../components/app/Avatar';
@@ -11,12 +12,15 @@ import { Field, TextInput } from '../../components/app/Field';
 import { PageHeader } from '../../components/app/PageHeader';
 import { Panel } from '../../components/app/Panel';
 import { useToast } from '../../components/app/toastContext';
-import { CalendarIcon, LinkIcon, SettingsIcon, TrashIcon } from '../../components/icons';
-import { MemberLookup } from './MemberLookup';
+import { CalendarIcon, SettingsIcon, TrashIcon } from '../../components/icons';
+import { InviteForm } from './InviteForm';
 import styles from './CreateGroupPage.module.css';
 
-// Создатель занимает одно из мест группы.
-const MAX_INVITES = GROUP_MAX_MEMBERS - 1;
+/** Приглашение, которое отправится сразу после создания группы. */
+interface PendingInvite {
+  email: string;
+  lifetime: number | null;
+}
 
 function validateName(name: string) {
   const trimmed = name.trim();
@@ -32,12 +36,11 @@ export function CreateGroupPage() {
 
   const [name, setName] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
-  const [members, setMembers] = useState<PublicUser[]>([]);
+  const [invites, setInvites] = useState<PendingInvite[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const nameError = nameTouched ? validateName(name) : null;
-  const limitReached = members.length >= MAX_INVITES;
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -51,16 +54,16 @@ export function CreateGroupPage() {
 
       // Последовательно: gateway ограничивает частоту запросов.
       const failed: string[] = [];
-      for (const member of members) {
+      for (const invite of invites) {
         try {
-          await groupsApi.addMember(group.id, member.id);
+          await invitationsApi.send(group.id, invite.email, invite.lifetime);
         } catch (reason) {
-          failed.push(`${member.displayName}: ${errorMessage(reason)}`);
+          failed.push(`${invite.email}: ${errorMessage(reason)}`);
         }
       }
 
       if (failed.length) {
-        toast.show(`Группа создана, но добавить удалось не всех. ${failed.join(' ')}`, 'error');
+        toast.show(`Группа создана, но не все приглашения отправлены. ${failed.join(' ')}`, 'error');
       } else {
         toast.show(`Группа «${group.name}» создана.`);
       }
@@ -77,7 +80,7 @@ export function CreateGroupPage() {
         back={{ to: '/app/groups', label: 'Все группы' }}
         eyebrow="Новая группа"
         title="Создать группу"
-        description="Вы станете администратором группы. Участников можно добавить сейчас или позже."
+        description="Вы станете администратором группы. Участников можно пригласить сейчас или позже."
       />
 
       <div className={styles.layout}>
@@ -121,10 +124,6 @@ export function CreateGroupPage() {
                 <SettingsIcon size={18} />
                 Стили оформления, закреплённые за группой. <Link to="/app/styles">Посмотреть стили</Link>
               </li>
-              <li>
-                <LinkIcon size={18} />
-                Приглашения по ссылке и по email
-              </li>
             </ul>
           </Panel>
         </div>
@@ -132,13 +131,20 @@ export function CreateGroupPage() {
         <div className={styles.column}>
           <Panel
             title="Участники"
-            description={`До ${MAX_INVITES} человек — в бесплатной группе ${GROUP_MAX_MEMBERS} мест вместе с вами.`}
+            description="Приглашения отправятся после создания группы. Участник вступит, когда примет приглашение."
           >
-            <MemberLookup
-              excludedIds={[user.id, ...members.map((member) => member.id)].map((id) => id.toLowerCase())}
-              disabled={limitReached}
-              disabledReason="Свободных мест не осталось."
-              onSelect={(found) => setMembers((list) => [...list, found])}
+            <InviteForm
+              actionLabel="Добавить"
+              onInvite={(email, lifetime) => {
+                const normalized = email.toLowerCase();
+                if (normalized === user.email?.trim().toLowerCase()) {
+                  throw new Error('Себя приглашать не нужно — вы станете администратором.');
+                }
+                if (invites.some((invite) => invite.email.toLowerCase() === normalized)) {
+                  throw new Error('Этот email уже в списке.');
+                }
+                setInvites((list) => [...list, { email, lifetime }]);
+              }}
             />
 
             <ul className={styles.members}>
@@ -147,25 +153,22 @@ export function CreateGroupPage() {
                 <span className={styles.memberName}>{user.displayName}</span>
                 <Badge tone="gradient">Администратор</Badge>
               </li>
-              {members.map((member) => (
-                <li key={member.id} className={styles.member}>
-                  <Avatar name={member.displayName} avatarUrl={member.avatarUrl} size={36} />
-                  <span className={styles.memberName}>{member.displayName}</span>
-                  <Badge>Участник</Badge>
+              {invites.map((invite) => (
+                <li key={invite.email} className={styles.member}>
+                  <Avatar name={invite.email} size={36} />
+                  <span className={styles.memberName}>{invite.email}</span>
+                  <Badge>Приглашение</Badge>
                   <button
                     type="button"
                     className={styles.remove}
-                    onClick={() => setMembers((list) => list.filter((item) => item.id !== member.id))}
-                    aria-label={`Убрать ${member.displayName}`}
+                    onClick={() => setInvites((list) => list.filter((item) => item.email !== invite.email))}
+                    aria-label={`Убрать ${invite.email}`}
                   >
                     <TrashIcon size={16} stroke="currentColor" />
                   </button>
                 </li>
               ))}
             </ul>
-            <div className={styles.seatsInfo}>
-              Занято мест: <strong>{members.length + 1}</strong> из {GROUP_MAX_MEMBERS}
-            </div>
           </Panel>
 
           {submitError && (

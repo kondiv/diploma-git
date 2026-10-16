@@ -1,8 +1,8 @@
 # Контракты API через Gateway
 
-Каталог Gateway включает 33 маршрута пользователей, групп, приглашений и уведомлений. Операции документов, документов групп и ссылок доступа реализованы в backend, но не входят в этот список опубликованных контрактов Gateway.
+Каталог Gateway включает 50 маршрутов пользователей, групп, приглашений, уведомлений, документов, файлов и стилей (GW-1 #80).
 
-Gateway регистрирует только 33 пары HTTP-метод + путь из `internal/server/routes.go`.
+Gateway регистрирует только 50 пар HTTP-метод + путь из `internal/server/routes.go`.
 Каждому маршруту назначена политика realm role `user`; глобальный `admin` также
 допускается, даже если JWT не содержит `user`. Остальные роли, client roles и
 клиентские X-User-* не предоставляют доступ. DTO и бизнес-логика не дублируются.
@@ -10,14 +10,14 @@ Gateway регистрирует только 33 пары HTTP-метод + пу
 Неизвестный путь возвращает 404, неподдерживаемый метод известного пути — 405;
 до маршрутизации внутри `/api` выполняется проверка JWT (401 при ошибке).
 Валидный токен без нужной роли на зарегистрированном маршруте получает 403.
-Документные маршруты пока не публикуются. Идентификаторы ресурсов проверяет backend.
+Документные маршруты опубликованы явным списком: неопубликованный путь под `/documents` (например, история) получает 404. Идентификаторы ресурсов проверяет backend.
 Подписки пока не проверяются. Групповые роли, членство и владение ресурсом
 остаются ответственностью backend. Прямой опубликованный порт backend обходит
 политику Gateway; его закрытие является отдельной задачей конфигурации сети.
 
 ## Общий контракт
 
-Документные операции уже реализованы в backend, но ещё не зарегистрированы в Gateway (публикация относится к GW-1). При прямом обращении к backend `PUT /api/v1/documents/{id}` и `PUT /api/v1/documents/{id}/style` требуют права изменения: для группового документа его имеют создатель при действующем членстве, текущий администратор и `Manager`. `Reviewer` может читать чужую работу, но получает 403 `Documents.Forbidden` при изменении содержимого или стиля, включая `styleId` в обновлении. Без доступа к документу возвращается 404 `Documents.NotFound`. Отказ не изменяет файл и метаданные. Собственный документ Reviewer и личные документы следуют своим обычным правилам доступа.
+Документные операции опубликованы в Gateway (GW-1). `PUT /api/v1/documents/{id}` и `PUT /api/v1/documents/{id}/style` требуют права изменения: для группового документа его имеют создатель при действующем членстве, текущий администратор и `Manager`. `Reviewer` может читать чужую работу, но получает 403 `Documents.Forbidden` при изменении содержимого или стиля, включая `styleId` в обновлении. Без доступа к документу возвращается 404 `Documents.NotFound`. Отказ не изменяет файл и метаданные. Собственный документ Reviewer и личные документы следуют своим обычным правилам доступа.
 
 - Публичная база локального Gateway: `http://localhost:8080/api/v1`.
 - Все запросы требуют исходный `Authorization: Bearer <access-token>`.
@@ -91,7 +91,7 @@ pendingAdminUserId. `GroupMemberSummary`: userId, name, isAdmin, role;
 backend и Keycloak, исторические 22 маршрута; успешные операции с S3 пока заблокированы
 недоступностью образа MinIO.
 
-`internal/server/contracts_test.go` проверяет все 33 маршрута через настоящий
+`internal/server/contracts_test.go` проверяет все 50 маршрутов через настоящий
 HTTP upstream-заглушку и Gateway handler с JWT/JWKS. Проверяются сохранение
 методов, пути, имён и значений query-параметров и JSON (включая тело DELETE), multipart и бинарных ответов,
 статусов 200/201/204, Location и ETag, удаление X-User-*, обязательность токена
@@ -106,7 +106,7 @@ HTTP upstream-заглушку и Gateway handler с JWT/JWKS. Проверяю�
 
 ## Совместимость с main: приглашения и уведомления
 
-Список содержит 31 REST-маршрут и 2 маршрута SignalR (33 пары метод + путь).
+До GW-1 список содержал 31 REST-маршрут и 2 маршрута SignalR (33 пары метод + путь); GW-1 добавил 17 маршрутов документов, файлов и стилей — всего 50.
 Прямой POST /groups/{g}/members удалён в backend; вступление выполняется через приглашения.
 
 | Метод | Путь относительно /api/v1 |
@@ -129,3 +129,31 @@ access_token в query для браузерного WebSocket; токен про
 DTO и бизнес-проверки определены в backend и docs/group-invitations-implementation.md.
 Контрактные тесты используют upstream-заглушку; WebSocket проверяется отдельным
 тестом туннеля. Новые маршруты на живом стенде в этой задаче не проверялись.
+
+## Документы, файлы и стили (GW-1)
+
+`d` — UUID документа, `s` — UUID стиля, `g` — UUID группы. Пути относительно `/api/v1`.
+
+| Метод | Путь | Запрос | Успешный ответ |
+| --- | --- | --- | --- |
+| GET | `/documents` | — | 200 DocumentListItemResponse[] (созданные текущим пользователем) |
+| POST | `/documents` | `{ "title": "…", "styleId": null }` | 201 DocumentResponse |
+| GET | `/documents/{d}` | — | 200 DocumentDetailsResponse |
+| PUT | `/documents/{d}` | `{ "title"?, "styleId"?, "content": { "blocks": [...] } }` | 200 `{ "updated_at_utc": … }` |
+| DELETE | `/documents/{d}` | — | 204 |
+| GET | `/documents/{d}/file` | — | 200, DOCX, `Content-Disposition` |
+| PUT | `/documents/{d}/style` | `{ "styleId": "UUID" }` | 200 DocumentDetailsResponse |
+| GET | `/documents/{d}/users` | — | 200 DocumentUserAccessResponse[] |
+| POST | `/documents/{d}/share-links` | `{ "permission": "Comment" }` | 201 DocumentShareLinkResponse |
+| GET | `/document-share-links/{token}/claim` | — | 200 DocumentShareLinkClaimResponse |
+| GET | `/groups/{g}/documents` | — | 200 DocumentListItemResponse[] |
+| POST | `/groups/{g}/documents` | `{ "title": "…", "styleId": null }` | 201 DocumentResponse |
+| DELETE | `/groups/{g}/documents/{d}` | — | 204 |
+| GET | `/document-styles` | — | 200 DocumentStyleResponse[] |
+| POST | `/document-styles` | `{ "name": "…", "definition": {…} }` | 201 DocumentStyleResponse |
+| PUT | `/document-styles/{s}` | `{ "name": "…", "definition": {…} }` | 200 DocumentStyleResponse |
+| POST | `/groups/{g}/document-styles` | `{ "name": "…", "definition": {…} }` | 201 DocumentStyleResponse |
+
+Тип блока содержимого — `Paragraph`, `Heading1` или `Heading2`. Скачивание DOCX передаётся без изменения тела, `Content-Type` и `Content-Disposition` (контрактный тест сверяет бинарное тело и имя файла). Ответ `share-links` содержит абсолютную ссылку `Link`, которую backend строит из `Request.Host`: за gateway это внутренний адрес backend, поэтому frontend её не использует; исправление относится к backend.
+
+Проверено на локальном стенде 16.10.2026 через фронтенд: создание, чтение, сохранение, скачивание DOCX, список стилей и групповые документы проходят через Gateway.

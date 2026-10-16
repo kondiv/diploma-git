@@ -1,115 +1,25 @@
 import { SYSTEM_STYLE_ID, gostElements, systemStyle } from './styleDefaults';
-import type {
-  BlockType,
-  DemoDocument,
-  DemoNotification,
-  DemoStyle,
-  DocumentBlock,
-  DocumentComment,
-} from './types';
+import type { DemoDocument, DemoStyle } from './types';
 
 /**
- * Локальное хранилище демо-данных для разделов без API (документы, стили, уведомления).
- * Данные лежат в localStorage отдельно для каждого пользователя и на сервер не отправляются.
- * Когда появятся ручки бэкенда, этот модуль заменяется клиентом API с теми же операциями.
+ * Локальные черновики и стили, созданные до подключения API документов.
+ * Данные лежат в localStorage отдельно для каждого пользователя и на сервер не отправляются;
+ * модуль сохранён, чтобы такие черновики не пропали молча. Новые документы создаются на сервере.
  */
 
 interface DemoState {
   documents: DemoDocument[];
   styles: DemoStyle[];
-  notifications: DemoNotification[];
 }
 
 const STORAGE_PREFIX = 'branched:demo:';
-const REVIEWER_NAME = 'Руководитель группы';
 
 let ownerId: string | null = null;
-let state: DemoState = { documents: [], styles: [], notifications: [] };
+let state: DemoState = { documents: [], styles: [] };
 const listeners = new Set<() => void>();
 
 const now = () => new Date().toISOString();
 const newId = () => crypto.randomUUID();
-
-function block(type: BlockType, text: string): DocumentBlock {
-  return { id: newId(), type, text };
-}
-
-/** Начальная структура работы по шаблону: введение, основная часть, заключение, источники. */
-function templateBlocks(): DocumentBlock[] {
-  return [
-    block('heading-1', 'Введение'),
-    block('body', ''),
-    block('heading-1', 'Основная часть'),
-    block('heading-2', 'Постановка задачи'),
-    block('body', ''),
-    block('heading-1', 'Заключение'),
-    block('body', ''),
-    block('heading-1', 'Список использованных источников'),
-    block('bibliography-item', ''),
-  ];
-}
-
-function seed(): DemoState {
-  const createdAt = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
-  const blocks = [
-    block('heading-1', 'Введение'),
-    block(
-      'body',
-      'Развитие беспилотных авиационных систем за последние десять лет привело к появлению новых классов задач в области навигации и связи.',
-    ),
-    block('heading-1', 'Анализ предметной области'),
-    block('heading-2', 'Постановка задачи'),
-    block('numbered-list', 'анализ существующих решений;'),
-    block('numbered-list', 'разработка алгоритма маршрутизации;'),
-    block('numbered-list', 'оценка результатов на тестовом стенде.'),
-    block('heading-2', 'Обзор литературы'),
-    block('body', 'В работе рассмотрены отечественные и зарубежные подходы к планированию маршрута.'),
-    block('heading-1', 'Список использованных источников'),
-    block(
-      'bibliography-item',
-      'ГОСТ 7.32-2017. Отчёт о научно-исследовательской работе. Структура и правила оформления.',
-    ),
-  ];
-  const documentId = newId();
-  const comment: DocumentComment = {
-    id: newId(),
-    blockId: blocks[5].id,
-    authorName: REVIEWER_NAME,
-    text: 'Уточните формулировку задачи: какой критерий оптимальности маршрута?',
-    createdAt: now(),
-    resolved: false,
-    replies: [],
-  };
-
-  return {
-    styles: [],
-    documents: [
-      {
-        id: documentId,
-        title: 'Пример: Беспилотные системы',
-        styleId: SYSTEM_STYLE_ID,
-        groupId: null,
-        groupName: null,
-        branch: 'main',
-        branches: ['main', 'черновик-глава-2'],
-        blocks,
-        comments: [comment],
-        createdAt,
-        updatedAt: createdAt,
-      },
-    ],
-    notifications: [
-      {
-        id: newId(),
-        title: REVIEWER_NAME,
-        text: 'Добавил комментарий к работе «Пример: Беспилотные системы».',
-        documentId,
-        createdAt: now(),
-        read: false,
-      },
-    ],
-  };
-}
 
 function persist() {
   if (!ownerId) return;
@@ -132,11 +42,11 @@ export function ensureDemoOwner(id: string) {
   ownerId = id;
   try {
     const raw = localStorage.getItem(STORAGE_PREFIX + id);
-    state = raw ? (JSON.parse(raw) as DemoState) : seed();
+    // Новым пользователям демо-пример не создаётся: документы теперь хранятся на сервере.
+    state = raw ? (JSON.parse(raw) as DemoState) : { documents: [], styles: [] };
   } catch {
-    state = seed();
+    state = { documents: [], styles: [] };
   }
-  persist();
 }
 
 export function subscribeDemo(listener: () => void) {
@@ -151,27 +61,6 @@ export function getDemoState() {
 // ---------- Документы ----------
 
 export const demoDocuments = {
-  create(input: {
-    title: string;
-    styleId: string;
-    groupId: string | null;
-    groupName: string | null;
-  }): DemoDocument {
-    const timestamp = now();
-    const document: DemoDocument = {
-      id: newId(),
-      ...input,
-      branch: 'main',
-      branches: ['main'],
-      blocks: templateBlocks(),
-      comments: [],
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
-    update((draft) => ({ ...draft, documents: [document, ...draft.documents] }));
-    return document;
-  },
-
   update(
     id: string,
     patch: Partial<Pick<DemoDocument, 'title' | 'blocks' | 'branch' | 'branches' | 'styleId'>>,
@@ -255,20 +144,3 @@ export const demoStyles = {
   defaults: gostElements,
 };
 
-// ---------- Уведомления ----------
-
-export const demoNotifications = {
-  markRead(id: string) {
-    update((draft) => ({
-      ...draft,
-      notifications: draft.notifications.map((item) => (item.id === id ? { ...item, read: true } : item)),
-    }));
-  },
-
-  markAllRead() {
-    update((draft) => ({
-      ...draft,
-      notifications: draft.notifications.map((item) => ({ ...item, read: true })),
-    }));
-  },
-};

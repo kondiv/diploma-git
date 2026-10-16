@@ -42,6 +42,8 @@ interface BlockEditorProps {
   /** Блок выбранного комментария — подсвечивается. */
   highlightedId: string | null;
   controllerRef: RefObject<BlockEditorController | null>;
+  /** Только чтение: нет прав на изменение или изменение запрещено интерфейсом. */
+  readOnly?: boolean;
 }
 
 const newId = () => crypto.randomUUID();
@@ -56,6 +58,7 @@ export function BlockEditor({
   commentedIds,
   highlightedId,
   controllerRef,
+  readOnly = false,
 }: BlockEditorProps) {
   const elements = useRef(new Map<string, HTMLElement>());
   const pendingFocus = useRef<{ id: string; offset: number } | null>(null);
@@ -185,6 +188,7 @@ export function BlockEditor({
           isActive={block.id === activeBlockId}
           hasComment={commentedIds.has(block.id)}
           isHighlighted={block.id === highlightedId}
+          readOnly={readOnly}
           register={(element) => {
             if (element) elements.current.set(block.id, element);
             else elements.current.delete(block.id);
@@ -206,6 +210,7 @@ interface EditableBlockProps {
   isActive: boolean;
   hasComment: boolean;
   isHighlighted: boolean;
+  readOnly: boolean;
   register: (element: HTMLElement | null) => void;
   onFocus: () => void;
   onInput: (element: HTMLElement) => void;
@@ -220,6 +225,7 @@ function EditableBlock({
   isActive,
   hasComment,
   isHighlighted,
+  readOnly,
   register,
   onFocus,
   onInput,
@@ -259,10 +265,12 @@ function EditableBlock({
         }}
         className={className}
         style={css}
-        contentEditable
+        contentEditable={!readOnly}
         suppressContentEditableWarning
         role="textbox"
         aria-multiline="false"
+        aria-readonly={readOnly || undefined}
+        tabIndex={readOnly ? 0 : undefined}
         aria-label={PLACEHOLDERS[block.type]}
         data-number={number}
         data-placeholder={PLACEHOLDERS[block.type]}

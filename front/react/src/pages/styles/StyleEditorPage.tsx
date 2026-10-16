@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import { useBlocker, useNavigate, useParams } from 'react-router';
+import { ApiError, errorMessage } from '../../api/client';
+import { stylesApi, type DocumentStyle } from '../../api/documents';
+import { usersApi } from '../../api/users';
+import { useApiQuery } from '../../api/useApiQuery';
+import { useCurrentUser } from '../../auth/currentUserContext';
 import { AppButton } from '../../components/app/AppButton';
 import { Badge } from '../../components/app/Badge';
 import { ConfirmDialog } from '../../components/app/ConfirmDialog';
-import { DemoNotice } from '../../components/app/DemoNotice';
 import { Checkbox, Field, Select, TextInput } from '../../components/app/Field';
 import { PageHeader } from '../../components/app/PageHeader';
-import { EmptyState } from '../../components/app/StateViews';
+import { EmptyState, ErrorState, LoadingState } from '../../components/app/StateViews';
 import { useToast } from '../../components/app/toastContext';
-import { CheckIcon, CopyIcon, TrashIcon } from '../../components/icons';
-import { demoStyles } from '../../demo/demoStore';
+import { CheckIcon, CopyIcon } from '../../components/icons';
 import { elementCss } from '../../demo/styleCss';
 import {
   ALIGNMENT_LABELS,
@@ -18,9 +21,11 @@ import {
   LINE_SPACINGS,
   STYLE_ELEMENTS,
 } from '../../demo/styleDefaults';
-import { useDemoData } from '../../demo/useDemoData';
 import type { Alignment, DemoStyle, ElementFormat, StyleElementKey } from '../../demo/types';
+import { definitionFromEditor, SERVER_STYLE_ELEMENTS, styleFromServer } from '../../documents/serverModel';
 import styles from './StyleEditorPage.module.css';
+
+const SERVER_PENDING_HINT = 'Сервер пока не хранит этот параметр — появится с полной моделью стиля (DOC-5 #60).';
 
 type Tab = 'font' | 'paragraph' | 'numbering';
 
@@ -34,33 +39,73 @@ const NAME_MAX_LENGTH = 200;
 
 export function StyleEditorPage() {
   const { styleId = '' } = useParams();
-  useDemoData();
-  const stored = demoStyles.get(styleId);
+  const { user } = useCurrentUser();
+  // Отдельного GET стиля в API нет: берём его из списка доступных пользователю стилей.
+  const query = useApiQuery(
+    async (signal) => {
+      const list = await stylesApi.list(signal);
+      const memberships = await usersApi.getGroups(user.id, signal);
+      return { style: list.find((item) => item.id === styleId) ?? null, memberships };
+    },
+    [styleId, user.id],
+  );
 
-  if (!stored) {
+  if (query.error) {
+    return <ErrorState error={query.error} title="Не удалось загрузить стиль" onRetry={query.reload} />;
+  }
+  if (!query.data) return <LoadingState label="Загружаем стиль…" />;
+
+  const { style, memberships } = query.data;
+  if (!style) {
     return (
       <EmptyState
         title="Стиль не найден"
-        description="Возможно, он удалён или создан в другом браузере."
+        description="Стиль удалён или недоступен вам."
         action={<AppButton to="/app/styles">К списку стилей</AppButton>}
       />
     );
   }
 
+  // Личный стиль изменяет его автор, групповой — администратор группы и Manager; окончательно решает сервер.
+  const membership = memberships.find((item) => item.groupId === style.groupId);
+  const canEdit =
+    !style.isSystem &&
+    (style.groupId
+      ? Boolean(membership && (membership.isAdmin || membership.role === 'Manager'))
+      : style.createdByUserId === user.id);
+
   // key сбрасывает черновик при переходе к другому стилю.
-  return <StyleEditor key={stored.id} stored={stored} />;
+  return (
+    <StyleEditor
+      key={style.id}
+      stored={style}
+      canEdit={canEdit}
+      onSaved={(saved) =>
+        query.setData((previous) => ({ memberships: previous?.memberships ?? [], style: saved }))
+      }
+    />
+  );
 }
 
-function StyleEditor({ stored }: { stored: DemoStyle }) {
+interface StyleEditorProps {
+  stored: DocumentStyle;
+  canEdit: boolean;
+  onSaved: (style: DocumentStyle) => void;
+}
+
+function StyleEditor({ stored: storedStyle, canEdit, onSaved }: StyleEditorProps) {
   const navigate = useNavigate();
   const toast = useToast();
+  const stored = styleFromServer(storedStyle);
   const [draft, setDraft] = useState<DemoStyle>(() => structuredClone(stored));
   const [element, setElement] = useState<StyleElementKey>('heading-1');
   const [tab, setTab] = useState<Tab>('font');
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
 
-  const readOnly = stored.isSystem;
-  // Сравниваем только редактируемые поля: время изменения проставляет хранилище при сохранении.
+  const readOnly = !canEdit || forbidden;
+  const elementSupported = SERVER_STYLE_ELEMENTS.has(element);
+  // Сравниваем только редактируемые поля.
   const dirty =
     !readOnly &&
     (draft.name !== stored.name || JSON.stringify(draft.elements) !== JSON.stringify(stored.elements));
@@ -78,18 +123,40 @@ function StyleEditor({ stored }: { stored: DemoStyle }) {
       elements: { ...previous.elements, [element]: { ...previous.elements[element], ...change } },
     }));
 
-  const save = () => {
+  const save = async () => {
     if (nameError) return;
     const name = draft.name.trim();
-    demoStyles.save({ ...draft, name });
-    setDraft((previous) => ({ ...previous, name }));
-    toast.show('Стиль сохранён.');
+    setSaving(true);
+    try {
+      // Параметры, которых нет в редакторе, и поля страницы сохраняются из исходного серверного стиля.
+      const saved = await stylesApi.update(
+        storedStyle.id,
+        name,
+        definitionFromEditor(draft.elements, storedStyle.definition),
+      );
+      onSaved(saved);
+      setDraft(styleFromServer(saved));
+      toast.show('Стиль сохранён.');
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 403) setForbidden(true);
+      toast.show(errorMessage(reason), 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const duplicate = () => {
-    const copy = demoStyles.duplicate(stored.id);
-    toast.show('Создана копия стиля.');
-    navigate(`/app/styles/${copy.id}`);
+  /** Копия — всегда личный стиль текущего пользователя. */
+  const duplicate = async () => {
+    try {
+      const copy = await stylesApi.create(
+        `${draft.name.trim() || stored.name} (копия)`,
+        definitionFromEditor(draft.elements, storedStyle.definition),
+      );
+      toast.show('Создана личная копия стиля.');
+      navigate(`/app/styles/${copy.id}`);
+    } catch (reason) {
+      toast.show(errorMessage(reason), 'error');
+    }
   };
 
   return (
@@ -100,14 +167,15 @@ function StyleEditor({ stored }: { stored: DemoStyle }) {
         title={draft.name || 'Без названия'}
         actions={
           <>
-            <AppButton icon={<CopyIcon size={16} stroke="currentColor" />} onClick={duplicate}>
+            <AppButton icon={<CopyIcon size={16} stroke="currentColor" />} onClick={() => void duplicate()}>
               Дублировать
             </AppButton>
             {!readOnly && (
               <AppButton
                 variant="primary"
                 icon={<CheckIcon size={16} stroke="#FFFFFF" strokeWidth={2.4} />}
-                onClick={save}
+                onClick={() => void save()}
+                loading={saving}
                 disabled={!dirty || Boolean(nameError)}
               >
                 Сохранить стиль
@@ -117,13 +185,25 @@ function StyleEditor({ stored }: { stored: DemoStyle }) {
         }
       />
 
-      {readOnly ? (
+      {storedStyle.isSystem ? (
         <div className={styles.readonly}>
           <Badge tone="violet">Системный</Badge>
           Профиль ГОСТ 7.32-2017 изменить нельзя. Нажмите «Дублировать», чтобы настроить свою копию.
         </div>
+      ) : readOnly ? (
+        <div className={styles.readonly}>
+          <Badge tone={storedStyle.groupId ? 'blue' : 'neutral'}>
+            {storedStyle.groupId ? 'Групповой' : 'Личный'}
+          </Badge>
+          {storedStyle.groupId
+            ? 'Групповой стиль изменяют администратор и руководитель группы. Можно создать личную копию.'
+            : 'Этот стиль принадлежит другому пользователю. Можно создать личную копию.'}
+        </div>
       ) : (
-        <DemoNotice>API стилей в бэкенде пока нет: стиль хранится только в этом браузере.</DemoNotice>
+        <div className={styles.readonly}>
+          Сервер хранит поля страницы, обычный текст и заголовки 1–2 уровня. Остальные элементы и параметры
+          появятся с полной моделью стиля (DOC-5 #60); предпросмотр приблизителен.
+        </div>
       )}
 
       <div className={styles.editor}>
@@ -137,6 +217,8 @@ function StyleEditor({ stored }: { stored: DemoStyle }) {
                   className={item.key === element ? styles.elementActive : styles.element}
                   onClick={() => setElement(item.key)}
                   aria-current={item.key === element || undefined}
+                  title={SERVER_STYLE_ELEMENTS.has(item.key) ? undefined : SERVER_PENDING_HINT}
+                  data-unsupported={!SERVER_STYLE_ELEMENTS.has(item.key) || undefined}
                 >
                   <span className={styles.elementLabel}>{item.label}</span>
                   <span className={styles.elementDescription}>{item.description}</span>
@@ -175,7 +257,8 @@ function StyleEditor({ stored }: { stored: DemoStyle }) {
             ))}
           </div>
 
-          <fieldset className={styles.fields} disabled={readOnly}>
+          {!elementSupported && <p className={styles.pendingHint}>{SERVER_PENDING_HINT}</p>}
+          <fieldset className={styles.fields} disabled={readOnly || !elementSupported}>
             {tab === 'font' && (
               <>
                 <Field label="Шрифт">
@@ -185,7 +268,7 @@ function StyleEditor({ stored }: { stored: DemoStyle }) {
                       value={format.fontFamily}
                       onChange={(event) => patch({ fontFamily: event.target.value })}
                     >
-                      {FONT_FAMILIES.map((font) => (
+                      {withCurrent(FONT_FAMILIES, format.fontFamily).map((font) => (
                         <option key={font}>{font}</option>
                       ))}
                     </Select>
@@ -198,7 +281,7 @@ function StyleEditor({ stored }: { stored: DemoStyle }) {
                       value={format.fontSize}
                       onChange={(event) => patch({ fontSize: Number(event.target.value) })}
                     >
-                      {FONT_SIZES.map((size) => (
+                      {withCurrent(FONT_SIZES, format.fontSize).map((size) => (
                         <option key={size} value={size}>
                           {size}
                         </option>
@@ -223,7 +306,9 @@ function StyleEditor({ stored }: { stored: DemoStyle }) {
                         className={format[key] ? styles.toggleOn : styles.toggle}
                         onClick={() => patch({ [key]: !format[key] })}
                         aria-pressed={format[key]}
-                        title={label}
+                        // Регистр в серверном DOCX пока не задаётся.
+                        disabled={key === 'uppercase'}
+                        title={key === 'uppercase' ? SERVER_PENDING_HINT : label}
                         data-glyph={key}
                       >
                         {glyph}
@@ -258,7 +343,7 @@ function StyleEditor({ stored }: { stored: DemoStyle }) {
                       value={format.lineSpacing}
                       onChange={(event) => patch({ lineSpacing: Number(event.target.value) })}
                     >
-                      {LINE_SPACINGS.map((value) => (
+                      {withCurrent(LINE_SPACINGS, format.lineSpacing).map((value) => (
                         <option key={value} value={value}>
                           {value.toLocaleString('ru-RU')}
                         </option>
@@ -301,7 +386,8 @@ function StyleEditor({ stored }: { stored: DemoStyle }) {
                   checked={format.autoNumber}
                   onChange={(event) => patch({ autoNumber: event.target.checked })}
                   label="Нумеровать автоматически"
-                  description="Номера заголовков, пунктов и источников формирует система, а не ручной текст."
+                  description={`Номера формирует система, а не ручной текст. ${SERVER_PENDING_HINT}`}
+                  disabled
                 />
                 <Checkbox
                   checked={format.pageBreakBefore}
@@ -322,32 +408,7 @@ function StyleEditor({ stored }: { stored: DemoStyle }) {
         </div>
       </section>
 
-      {!readOnly && (
-        <div className={styles.dangerRow}>
-          <AppButton
-            variant="danger"
-            icon={<TrashIcon size={16} stroke="currentColor" />}
-            onClick={() => setConfirmDelete(true)}
-          >
-            Удалить стиль
-          </AppButton>
-        </div>
-      )}
-
-      {confirmDelete && (
-        <ConfirmDialog
-          title="Удалить стиль?"
-          description="Документы с этим стилем вернутся к профилю ГОСТ 7.32-2017."
-          confirmLabel="Удалить"
-          tone="danger"
-          onClose={() => setConfirmDelete(false)}
-          onConfirm={async () => {
-            demoStyles.remove(stored.id);
-            toast.show('Стиль удалён.');
-            navigate('/app/styles', { replace: true });
-          }}
-        />
-      )}
+      {/* Безопасное удаление, импорт и экспорт стиля — DOC-13 #106: до него кнопки удаления нет. */}
 
       {blocker.state === 'blocked' && (
         <ConfirmDialog
@@ -361,6 +422,11 @@ function StyleEditor({ stored }: { stored: DemoStyle }) {
       )}
     </>
   );
+}
+
+/** Значение с сервера может отсутствовать в типовом списке — добавляем его, чтобы не подменить молча. */
+function withCurrent<T extends string | number>(options: readonly T[], current: T): T[] {
+  return options.includes(current) ? [...options] : [...options, current];
 }
 
 interface NumberFieldProps {

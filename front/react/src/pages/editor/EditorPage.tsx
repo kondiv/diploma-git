@@ -30,16 +30,20 @@ import styles from './EditorPage.module.css';
 const AUTOSAVE_DELAY_MS = 700;
 const TITLE_MAX_LENGTH = 200;
 
+/**
+ * Локальный демо-черновик `/app/drafts/:draftId`: создан до подключения API документов и хранится
+ * только в localStorage этого браузера. Серверные документы открывает `ServerEditorPage`.
+ */
 export function EditorPage() {
-  const { documentId = '' } = useParams();
+  const { draftId = '' } = useParams();
   const { documents } = useDemoData();
-  const document = documents.find((item) => item.id === documentId);
+  const document = documents.find((item) => item.id === draftId);
 
   if (!document) {
     return (
       <EmptyState
-        title="Документ не найден"
-        description="Возможно, он удалён или создан в другом браузере: пока API документов нет, файлы хранятся локально."
+        title="Черновик не найден"
+        description="Локальные черновики хранятся только в том браузере, где были созданы."
         action={<AppButton to="/app">К моим файлам</AppButton>}
       />
     );
@@ -178,7 +182,7 @@ function Editor({ document }: { document: DemoDocument }) {
             <span className={styles.saved} aria-live="polite">
               {savePending ? 'Сохраняем черновик…' : `Черновик сохранён ${formatTime(savedAt)}`}
             </span>
-            <Badge tone="warning">Демо</Badge>
+            <Badge tone="warning">Локальный черновик</Badge>
           </span>
         </div>
         <div className={styles.fileActions}>
@@ -307,7 +311,8 @@ function Editor({ document }: { document: DemoDocument }) {
               Автоформатирование
             </AppButton>
             <p className={styles.actionsHint}>
-              Проверка и автоформатирование появятся вместе с API документов.
+              Это локальный черновик: он не сохраняется на сервере. Создайте документ и перенесите текст, чтобы
+              работать с ним через сервер.
             </p>
             <AppButton
               size="sm"
@@ -324,7 +329,7 @@ function Editor({ document }: { document: DemoDocument }) {
       {confirmDelete && (
         <ConfirmDialog
           title="Удалить документ?"
-          description="Демо-документ будет удалён из этого браузера."
+          description="Локальный черновик будет удалён из этого браузера."
           confirmLabel="Удалить"
           tone="danger"
           confirmationText={document.title}

@@ -14,7 +14,11 @@ interface CommentsPanelProps {
   onReply: (commentId: string, text: string) => void;
 }
 
-/** Комментарии проверяющих. Закрыть комментарий может только его автор-проверяющий. */
+/**
+ * Обсуждения локального черновика. По принятой матрице комментируют пользователи с правом `Comment`
+ * и выше; закрыть и открыть обсуждение могут автор комментария, Reviewer, Manager, текущий администратор
+ * группы и владелец личного документа. Серверные обсуждения — GROUP-7 #61.
+ */
 export function CommentsPanel({ comments, blocks, selectedId, onSelect, onReply }: CommentsPanelProps) {
   const open = comments.filter((comment) => !comment.resolved);
   const sorted = [...open, ...comments.filter((comment) => comment.resolved)];
@@ -29,7 +33,7 @@ export function CommentsPanel({ comments, blocks, selectedId, onSelect, onReply 
       {sorted.length === 0 ? (
         <div className={styles.empty}>
           <CommentIcon size={22} />
-          <p>Комментариев нет. Их оставляют руководитель и проверяющие группы.</p>
+          <p>Комментариев нет. Комментировать может любой участник с правом комментирования документа.</p>
         </div>
       ) : (
         <ul className={styles.list}>

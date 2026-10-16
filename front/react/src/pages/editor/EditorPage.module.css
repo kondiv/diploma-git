@@ -76,6 +76,21 @@
   color: var(--text-muted);
 }
 
+.saveError {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.inlineAction {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--brand-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .fileActions {
   display: flex;
   gap: 10px;
@@ -135,6 +150,12 @@
 .tool:hover {
   background: var(--surface-violet-soft);
   color: var(--brand-primary-hover);
+}
+
+.tool:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: none;
 }
 
 .tool:active {
