@@ -96,9 +96,21 @@ public sealed class Group : Entity
         if (_members.Any(m => m.UserId == userId))
             throw new InvalidOperationException($"Пользователь '{userId}' уже состоит в группе '{Id}'.");
 
-        if (_members.Count >= GroupConstraints.MaxMembersCount)
-            throw new InvalidOperationException($"Группа не может содержать более {GroupConstraints.MaxMembersCount} участников.");
+        var member = GroupMember.Create(Id, userId, GroupRole.Member);
+        _members.Add(member);
+        Touch();
 
+        return member;
+    }
+
+    public GroupMember AcceptInvitation(GroupInvitation invitation, Guid userId, string verifiedEmail, DateTime now)
+    {
+        EnsureActive();
+        if (invitation.GroupId != Id)
+            throw new InvalidOperationException("Приглашение относится к другой группе.");
+        if (EnsureMember(userId))
+            throw new InvalidOperationException("Пользователь уже состоит в группе.");
+        invitation.Accept(userId, verifiedEmail, now);
         var member = GroupMember.Create(Id, userId, GroupRole.Member);
         _members.Add(member);
         Touch();

@@ -19,6 +19,7 @@ public sealed class DocumentConfigurationTests
         var style = context.Model.FindEntityType(typeof(DocumentStyle))!;
 
         Assert.Equal("text", document.FindProperty(nameof(Document.StorageKey))!.GetColumnType());
+        Assert.Equal("jsonb", document.FindProperty(nameof(Document.ContentJson))!.GetColumnType());
         Assert.Equal("jsonb", template.FindProperty(nameof(DocumentTemplate.StructureJson))!.GetColumnType());
         Assert.Equal("jsonb", style.FindProperty(nameof(DocumentStyle.FormattingJson))!.GetColumnType());
         Assert.Null(template.FindProperty(nameof(DocumentTemplate.IsSystem)));
@@ -42,6 +43,8 @@ public sealed class DocumentConfigurationTests
     [InlineData(typeof(Document))]
     [InlineData(typeof(DocumentTemplate))]
     [InlineData(typeof(DocumentStyle))]
+    [InlineData(typeof(DocumentShareLink))]
+    [InlineData(typeof(DocumentUserAccess))]
     public void MetadataUsesPostgreSqlConcurrencyToken(Type entity)
     {
         using var context = CreateDbContext();
@@ -57,10 +60,20 @@ public sealed class DocumentConfigurationTests
     {
         using var context = CreateDbContext();
         var model = context.GetService<IDesignTimeModel>().Model;
-        var sql = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "MigrationScripts",
-            "20260926_141806_create_documents_templates_styles.sql"));
+        var sql = string.Join(
+            Environment.NewLine,
+            Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "MigrationScripts"), "*.sql")
+                .OrderBy(path => path)
+                .Select(File.ReadAllText));
 
-        foreach (var type in new[] { typeof(Document), typeof(DocumentTemplate), typeof(DocumentStyle) })
+        foreach (var type in new[]
+                 {
+                     typeof(Document),
+                     typeof(DocumentTemplate),
+                     typeof(DocumentStyle),
+                     typeof(DocumentShareLink),
+                     typeof(DocumentUserAccess)
+                 })
         {
             var entity = model.FindEntityType(type)!;
             foreach (var constraint in entity.GetCheckConstraints())
@@ -76,6 +89,6 @@ public sealed class DocumentConfigurationTests
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Database=model-test;Username=test;Password=test").Options;
-        return new AppDbContext(options, NullLogger<AppDbContext>.Instance);
+        return new AppDbContext(options);
     }
 }

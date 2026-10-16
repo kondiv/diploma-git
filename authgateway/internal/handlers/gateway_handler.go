@@ -62,5 +62,12 @@ func NewGatewayProxy(cfg GatewayConfig) (http.Handler, error) {
 		}
 		proxy.ServeHTTP(w, r)
 	})
-	return http.TimeoutHandler(protected, cfg.ProxyTimeout, `{"error":"upstream timeout"}`), nil
+	timed := http.TimeoutHandler(protected, cfg.ProxyTimeout, `{"error":"upstream timeout"}`)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/notifications/hub" && strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			protected.ServeHTTP(w, r)
+			return
+		}
+		timed.ServeHTTP(w, r)
+	}), nil
 }

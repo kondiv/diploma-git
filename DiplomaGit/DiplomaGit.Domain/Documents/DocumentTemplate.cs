@@ -10,6 +10,8 @@ public sealed class DocumentTemplate : Entity
     public bool IsSystem => CreatedByUserId is null && GroupId is null;
     public Guid StyleId { get; private set; }
     public string StructureJson { get; private set; } = null!;
+    public DocumentStructureDefinition Structure =>
+        DocumentDefinitionJson.DeserializeStructure(StructureJson);
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
@@ -30,6 +32,12 @@ public sealed class DocumentTemplate : Entity
 
     public static DocumentTemplate CreateSystem(string name, DocumentStyle style, string structureJson) =>
         new(name, null, null, style, structureJson);
+
+    public static DocumentTemplate CreateSystem(
+        string name,
+        DocumentStyle style,
+        DocumentStructureDefinition structure) =>
+        new(name, null, null, style, DocumentDefinitionJson.Serialize(structure));
 
     public static DocumentTemplate CreatePersonal(string name, Guid userId, DocumentStyle style,
         string structureJson)
@@ -60,6 +68,13 @@ public sealed class DocumentTemplate : Entity
         UpdatedAtUtc = DateTime.UtcNow;
     }
 
+    public void ReplaceStructure(DocumentStructureDefinition structure)
+    {
+        EnsureEditable();
+        StructureJson = DocumentDefinitionJson.Serialize(structure);
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
     public void ChangeStyle(DocumentStyle style)
     {
         EnsureEditable();
@@ -75,8 +90,8 @@ public sealed class DocumentTemplate : Entity
         ArgumentNullException.ThrowIfNull(style);
         var allowed = IsSystem
             ? style.IsSystem
-            : GroupId is { } groupId
-                ? style.IsSystem || style.GroupId == groupId
+            : GroupId.HasValue
+                ? style.IsSystem || style.GroupId == GroupId.Value
                 : style.IsSystem || style.GroupId is null && style.CreatedByUserId == CreatedByUserId;
         if (!allowed)
             throw new ArgumentException("Стиль должен принадлежать той же области, что и шаблон.", nameof(style));

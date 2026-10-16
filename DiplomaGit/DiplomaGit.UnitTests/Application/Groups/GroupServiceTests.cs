@@ -21,7 +21,6 @@ public sealed class GroupServiceTests
     private readonly User _member = NewUser("member");
     private readonly Mock<ICurrentUserProvider> _currentUserProvider = new();
     private readonly Mock<IGroupRepository> _groupRepository = new();
-    private readonly Mock<IUserRepository> _userRepository = new();
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
     private readonly Group _group;
     private readonly GroupService _service;
@@ -59,23 +58,25 @@ public sealed class GroupServiceTests
         _service = new GroupService(
             _currentUserProvider.Object,
             _groupRepository.Object,
-            _userRepository.Object,
             _unitOfWork.Object);
     }
 
     [Fact]
     public async Task CreateAssignsCreatorAsAdminAndMember()
     {
+        // Arrange
         Group? addedGroup = null;
         _groupRepository
             .Setup(repository => repository.Add(It.IsAny<Group>()))
             .Callback<Group>(group => addedGroup = group);
 
+        // Act
         var result = await _service.CreateAsync(new CreateGroupRequest
         {
             Name = "  My group  "
         });
 
+        // Assert
         Assert.False(result.IsError);
         Assert.Equal("My group", result.Value.Name);
         Assert.NotNull(addedGroup);
@@ -89,12 +90,16 @@ public sealed class GroupServiceTests
     [InlineData(null)]
     public async Task CreateRejectsEmptyName(string? name)
     {
+        // Arrange
         var validator = new CreateGroupRequestValidator();
+
+        // Act
         var result = await validator.ValidateAsync(new CreateGroupRequest
         {
             Name = name!
         });
 
+        // Assert
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, failure => failure.ErrorCode == "Groups.Name");
         _groupRepository.Verify(
@@ -105,12 +110,15 @@ public sealed class GroupServiceTests
     [Fact]
     public async Task UnauthenticatedRequestDoesNotAccessGroups()
     {
+        // Arrange
         _currentUserProvider
             .Setup(provider => provider.GetAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync((ErrorOr<User>)Error.Unauthorized());
 
+        // Act
         var result = await _service.GetAsync(_group.Id);
 
+        // Assert
         Assert.Equal(ErrorType.Unauthorized, result.FirstError.Type);
         _groupRepository.Verify(
             repository => repository.GetAsync(
@@ -124,22 +132,28 @@ public sealed class GroupServiceTests
     [Fact]
     public async Task OutsiderCannotReadGroupOrMembership()
     {
+        // Arrange
         ActAs(NewUser("outsider"));
 
-        Assert.Equal(
-            ErrorType.NotFound,
-            (await _service.GetAsync(_group.Id)).FirstError.Type);
+        // Act
+        var groupResult = await _service.GetAsync(_group.Id);
+        var memberResult = await _service.GetMemberAsync(_group.Id, _member.Id);
 
-        Assert.Equal(
-            ErrorType.NotFound,
-            (await _service.GetMemberAsync(_group.Id, _member.Id)).FirstError.Type);
+        // Assert
+        Assert.Equal(ErrorType.NotFound, groupResult.FirstError.Type);
+        Assert.Equal(ErrorType.NotFound, memberResult.FirstError.Type);
     }
 
     [Fact]
     public async Task DetailsReturnDisplayNames()
     {
+        // Arrange
+        // Inputs are provided by the test parameters or the shared fixture.
+
+        // Act
         var result = await _service.GetAsync(_group.Id);
 
+        // Assert
         Assert.Equal(
             _member.DisplayName,
             result.Value.Members.Single(member => member.UserId == _member.Id).Name);
@@ -148,8 +162,13 @@ public sealed class GroupServiceTests
     [Fact]
     public async Task GetMemberReturnsNotFoundForUserOutsideGroup()
     {
+        // Arrange
+        // Inputs are provided by the test parameters or the shared fixture.
+
+        // Act
         var result = await _service.GetMemberAsync(_group.Id, Guid.NewGuid());
 
+        // Assert
         Assert.Equal(ErrorType.NotFound, result.FirstError.Type);
         Assert.Equal("Groups.MemberNotFound", result.FirstError.Code);
     }
@@ -157,17 +176,19 @@ public sealed class GroupServiceTests
     [Fact]
     public async Task MemberCannotRenameOrChangeRoles()
     {
+        // Arrange
         ActAs(_member);
 
+        // Act
         var renameResult = await _service.RenameAsync(
             _group.Id,
             new RenameGroupRequest { Name = "new" });
-
         var roleResult = await _service.ChangeRoleAsync(
             _group.Id,
             _admin.Id,
             new ChangeGroupMemberRoleRequest { Role = GroupRole.Member });
 
+        // Assert
         Assert.Equal(ErrorType.Forbidden, renameResult.FirstError.Type);
         Assert.Equal(ErrorType.Forbidden, roleResult.FirstError.Type);
         Assert.Equal("Test group", _group.Name);
@@ -176,92 +197,40 @@ public sealed class GroupServiceTests
     [Fact]
     public async Task AdminCanRenameAndChangeVisibility()
     {
+        // Arrange
+        // Inputs are provided by the test parameters or the shared fixture.
+
+        // Act
         var renameResult = await _service.RenameAsync(
             _group.Id,
             new RenameGroupRequest { Name = "Renamed" });
-
-        var visibilityResult = await _service.SetVisibilityAsync(
+        var visibilityResult = await _service.UpdateSettingsAsync(
             _group.Id,
-            new UpdateMemberDocumentVisibilityRequest
+            new UpdateGroupSettingsRequest
             {
                 MembersCanViewDocuments = true
             });
 
+        // Assert
         Assert.Equal("Renamed", renameResult.Value.Name);
         Assert.True(visibilityResult.Value.MembersCanViewDocuments);
     }
 
     [Fact]
-    public async Task AddRejectsMissingUserAndDuplicate()
-    {
-        var missingResult = await _service.AddMemberAsync(
-            _group.Id,
-            new AddGroupMemberRequest { UserId = Guid.NewGuid() });
-
-        _userRepository
-            .Setup(repository => repository.GetByIdAsync(
-                _member.Id,
-                false,
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(_member);
-
-        var duplicateResult = await _service.AddMemberAsync(
-            _group.Id,
-            new AddGroupMemberRequest { UserId = _member.Id });
-
-        Assert.Equal(ErrorType.NotFound, missingResult.FirstError.Type);
-        Assert.Equal(ErrorType.Conflict, duplicateResult.FirstError.Type);
-    }
-
-    [Fact]
-    public async Task AddReturnsNameAndDefaultRoleAndEnforcesMemberLimit()
-    {
-        for (var index = 0; index < 3; index++)
-        {
-            var user = NewUser($"user{index}");
-            _userRepository
-                .Setup(repository => repository.GetByIdAsync(
-                    user.Id,
-                    false,
-                    It.IsAny<CancellationToken>()))
-                .ReturnsAsync(user);
-
-            var result = await _service.AddMemberAsync(
-                _group.Id,
-                new AddGroupMemberRequest { UserId = user.Id });
-
-            Assert.Equal(user.DisplayName, result.Value.Name);
-            Assert.Equal(GroupRole.Member, result.Value.Role);
-        }
-
-        var sixthUser = NewUser("sixth");
-        _userRepository
-            .Setup(repository => repository.GetByIdAsync(
-                sixthUser.Id,
-                false,
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(sixthUser);
-
-        var limitResult = await _service.AddMemberAsync(
-            _group.Id,
-            new AddGroupMemberRequest { UserId = sixthUser.Id });
-
-        Assert.Equal(ErrorType.Conflict, limitResult.FirstError.Type);
-        Assert.Equal(5, _group.Members.Count);
-    }
-
-    [Fact]
     public async Task RoleChangeRejectsUnknownRoleAndMissingMember()
     {
+        // Arrange
         var validator = new ChangeGroupMemberRoleRequestValidator();
+
+        // Act
         var invalidRoleResult = await validator.ValidateAsync(
             new ChangeGroupMemberRoleRequest { Role = (GroupRole)999 });
-
         var missingMemberResult = await _service.ChangeRoleAsync(
             _group.Id,
             Guid.NewGuid(),
             new ChangeGroupMemberRoleRequest { Role = GroupRole.Member });
 
+        // Assert
         Assert.False(invalidRoleResult.IsValid);
         Assert.Contains(
             invalidRoleResult.Errors,
@@ -272,22 +241,23 @@ public sealed class GroupServiceTests
     [Fact]
     public async Task ManagerCannotDemoteSelfOrDeleteGroup()
     {
+        // Arrange
         _group.ChangeMemberRole(_admin.Id, _member.Id, GroupRole.Manager);
         ActAs(_member);
 
+        // Act
         var roleResult = await _service.ChangeRoleAsync(
             _group.Id,
             _member.Id,
             new ChangeGroupMemberRoleRequest { Role = GroupRole.Member });
-
         var deleteResult = await _service.DeleteAsync(
             _group.Id,
             new DeleteGroupRequest { ConfirmationName = _group.Name });
-
         var leaveResult = await _service.RemoveMemberAsync(
             _group.Id,
             _member.Id);
 
+        // Assert
         Assert.Equal(ErrorType.Conflict, roleResult.FirstError.Type);
         Assert.Equal(ErrorType.Forbidden, deleteResult.FirstError.Type);
         Assert.Equal(ErrorType.Conflict, leaveResult.FirstError.Type);
@@ -296,17 +266,20 @@ public sealed class GroupServiceTests
     [Fact]
     public async Task AcceptTransferRequiresRecipientAndResetsRoles()
     {
+        // Arrange
         _group.ChangeMemberRole(_admin.Id, _member.Id, GroupRole.Manager);
 
+        ActAsSequence(_admin, _admin, _member);
+
+        // Act
         var requestResult = await _service.RequestAdministrationTransferAsync(
             _group.Id,
             new TransferGroupAdministrationRequest { TargetUserId = _member.Id });
-
         var wrongRecipientResult = await _service.AcceptAdministrationTransferAsync(_group.Id);
 
-        ActAs(_member);
         var acceptResult = await _service.AcceptAdministrationTransferAsync(_group.Id);
 
+        // Assert
         Assert.Equal(_admin.Id, requestResult.Value.AdminUserId);
         Assert.Equal(ErrorType.Forbidden, wrongRecipientResult.FirstError.Type);
         Assert.Equal(_member.Id, acceptResult.Value.AdminUserId);
@@ -320,34 +293,43 @@ public sealed class GroupServiceTests
     [Fact]
     public async Task CancelAndRejectTransfersClearPendingRecipient()
     {
+        // Arrange
+        // Inputs are provided by the test parameters or the shared fixture.
+
+        ActAsSequence(_admin, _admin, _admin, _member, _member);
+
+        // Act
+        await _service.RequestAdministrationTransferAsync(
+            _group.Id,
+            new TransferGroupAdministrationRequest { TargetUserId = _member.Id });
+        var cancelled = await _service.CancelAdministrationTransferAsync(_group.Id);
         await _service.RequestAdministrationTransferAsync(
             _group.Id,
             new TransferGroupAdministrationRequest { TargetUserId = _member.Id });
 
-        Assert.Null((await _service.CancelAdministrationTransferAsync(_group.Id)).Value.PendingAdminUserId);
+        var rejected = await _service.RejectAdministrationTransferAsync(_group.Id);
+        var accepted = await _service.AcceptAdministrationTransferAsync(_group.Id);
 
-        await _service.RequestAdministrationTransferAsync(
-            _group.Id,
-            new TransferGroupAdministrationRequest { TargetUserId = _member.Id });
-
-        ActAs(_member);
-
-        Assert.Null((await _service.RejectAdministrationTransferAsync(_group.Id)).Value.PendingAdminUserId);
-        Assert.Equal(
-            ErrorType.Conflict,
-            (await _service.AcceptAdministrationTransferAsync(_group.Id)).FirstError.Type);
+        // Assert
+        Assert.Null(cancelled.Value.PendingAdminUserId);
+        Assert.Null(rejected.Value.PendingAdminUserId);
+        Assert.Equal(ErrorType.Conflict, accepted.FirstError.Type);
     }
 
     [Fact]
     public async Task MemberCanLeaveAndPendingTransferIsCancelled()
     {
+        // Arrange
+        ActAsSequence(_admin, _member);
         await _service.RequestAdministrationTransferAsync(
             _group.Id,
             new TransferGroupAdministrationRequest { TargetUserId = _member.Id });
 
-        ActAs(_member);
+
+        // Act
         var result = await _service.RemoveMemberAsync(_group.Id, _member.Id);
 
+        // Assert
         Assert.False(result.IsError);
         Assert.Single(_group.Members);
         Assert.Null(_group.PendingAdminUserId);
@@ -356,16 +338,26 @@ public sealed class GroupServiceTests
     [Fact]
     public async Task AdminCannotLeave()
     {
+        // Arrange
+        // Inputs are provided by the test parameters or the shared fixture.
+
+        // Act
         var result = await _service.RemoveMemberAsync(_group.Id, _admin.Id);
 
+        // Assert
         Assert.Equal(ErrorType.Conflict, result.FirstError.Type);
     }
     
     [Fact]
     public async Task AnotherUsersGroupsAreForbidden()
     {
+        // Arrange
+        // Inputs are provided by the test parameters or the shared fixture.
+
+        // Act
         var result = await _service.ListUserGroupsAsync(_member.Id);
 
+        // Assert
         Assert.Equal(ErrorType.Forbidden, result.FirstError.Type);
         _groupRepository.Verify(
             repository => repository.ListMembershipsAsync(
@@ -381,19 +373,24 @@ public sealed class GroupServiceTests
     [InlineData(int.MaxValue, 100)]
     public async Task PaginationRejectsInvalidBounds(int page, int pageSize)
     {
+        // Arrange
         var validator = new GetGroupsRequestValidator();
+
+        // Act
         var result = await validator.ValidateAsync(new GetGroupsRequest
         {
             Page = page,
             PageSize = pageSize
         });
 
+        // Assert
         Assert.False(result.IsValid);
     }
 
     [Fact]
     public async Task ListUsesCurrentUserAndQueryPagination()
     {
+        // Arrange
         _groupRepository
             .Setup(repository => repository.ListAsync(
                 _admin.Id,
@@ -409,6 +406,7 @@ public sealed class GroupServiceTests
                 TotalCount = 0
             });
 
+        // Act
         var result = await _service.ListAsync(new GetGroupsRequest
         {
             Search = " term ",
@@ -416,6 +414,7 @@ public sealed class GroupServiceTests
             PageSize = 10
         });
 
+        // Assert
         Assert.Equal(2, result.Value.Page);
         Assert.NotNull(typeof(GroupsController)
             .GetCustomAttributes(typeof(AuthorizeAttribute), false)
@@ -430,17 +429,116 @@ public sealed class GroupServiceTests
     [Fact]
     public async Task ControllerReturnsCreatedLocation()
     {
+        // Arrange
         var controller = new GroupsController(_service);
 
+        // Act
         var createdResponse = await controller.CreateGroup(
             new CreateGroupRequest { Name = "Group" },
             default);
 
+        // Assert
         var created = Assert.IsType<CreatedAtActionResult>(createdResponse.Result);
         Assert.Equal(nameof(GroupsController.GetGroupById), created.ActionName);
         Assert.Equal(201, created.StatusCode);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ManagerCanUpdateSettingsInOneSave(bool value)
+    {
+        // Arrange
+        _group.SetMemberDocumentVisibility(_admin.Id, !value);
+        _group.ChangeMemberRole(_admin.Id, _member.Id, GroupRole.Manager);
+        ActAs(_member);
+
+        // Act
+        var result = await _service.UpdateSettingsAsync(_group.Id,
+            new UpdateGroupSettingsRequest { MembersCanViewDocuments = value });
+
+        // Assert
+        Assert.False(result.IsError);
+        Assert.Equal(value, result.Value.MembersCanViewDocuments);
+        Assert.Equal(value, _group.MembersCanViewDocuments);
+        _unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(GroupRole.Member)]
+    [InlineData(GroupRole.Reviewer)]
+    public async Task OrdinaryMembersCannotUpdateSettings(GroupRole role)
+    {
+        // Arrange
+        _group.ChangeMemberRole(_admin.Id, _member.Id, role);
+        ActAs(_member);
+
+        // Act
+        var result = await _service.UpdateSettingsAsync(_group.Id,
+            new UpdateGroupSettingsRequest { MembersCanViewDocuments = true });
+
+        // Assert
+        Assert.Equal(ErrorType.Forbidden, result.FirstError.Type);
+        Assert.False(_group.MembersCanViewDocuments);
+        _unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task OutsiderCannotUpdateSettings()
+    {
+        // Arrange
+        ActAs(NewUser("outsider"));
+
+        // Act
+        var result = await _service.UpdateSettingsAsync(_group.Id,
+            new UpdateGroupSettingsRequest { MembersCanViewDocuments = true });
+
+        // Assert
+        Assert.Equal(ErrorType.NotFound, result.FirstError.Type);
+        Assert.False(_group.MembersCanViewDocuments);
+        _unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeletingGroupRejectsSettingsUpdate()
+    {
+        // Arrange
+        _group.BeginDeletion(_admin.Id, _group.Name);
+
+        // Act
+        var result = await _service.UpdateSettingsAsync(_group.Id,
+            new UpdateGroupSettingsRequest { MembersCanViewDocuments = true });
+
+        // Assert
+        Assert.Equal(ErrorType.Conflict, result.FirstError.Type);
+        Assert.False(_group.MembersCanViewDocuments);
+        _unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task OmittedAndUnchangedSettingsPreserveTimestamp()
+    {
+        // Arrange
+        var updatedAt = _group.UpdatedAtUtc;
+
+        // Act
+        var omittedResult = await _service.UpdateSettingsAsync(_group.Id, new UpdateGroupSettingsRequest());
+        var unchangedResult = await _service.UpdateSettingsAsync(_group.Id,
+            new UpdateGroupSettingsRequest { MembersCanViewDocuments = false });
+
+        // Assert
+        Assert.False(omittedResult.IsError);
+        Assert.False(unchangedResult.IsError);
+        Assert.False(_group.MembersCanViewDocuments);
+        Assert.Equal(updatedAt, _group.UpdatedAtUtc);
+    }
+
+    private void ActAsSequence(params User[] users)
+    {
+        var sequence = _currentUserProvider.SetupSequence(provider => provider.GetAsync(It.IsAny<CancellationToken>()));
+        foreach (var user in users)
+            sequence.ReturnsAsync((ErrorOr<User>)user);
+    }
     private void ActAs(User user) =>
         _currentUserProvider
             .Setup(provider => provider.GetAsync(It.IsAny<CancellationToken>()))

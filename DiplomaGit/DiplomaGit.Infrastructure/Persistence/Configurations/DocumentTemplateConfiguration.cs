@@ -25,6 +25,7 @@ public sealed class DocumentTemplateConfiguration : IEntityTypeConfiguration<Doc
         builder.Property(t => t.CreatedByUserId).HasColumnName("created_by_user_id");
         builder.Property(t => t.GroupId).HasColumnName("group_id");
         builder.Ignore(t => t.IsSystem);
+        builder.Ignore(t => t.Structure);
         builder.Property(t => t.StyleId).HasColumnName("style_id").IsRequired();
         builder.Property(t => t.StructureJson).HasColumnName("structure")
             .HasColumnType("jsonb").IsRequired();

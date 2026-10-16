@@ -111,13 +111,11 @@ public sealed class UsersController(
         Guid userId,
         CancellationToken cancellationToken)
     {
+        Response.Headers.CacheControl = "no-store";
         var result = await userService.GetAvatarAsync(userId, cancellationToken);
         if (result.IsError)
             return this.Problem(result.Errors);
 
-        Response.Headers.CacheControl = Request.Query.ContainsKey("v")
-            ? "public,max-age=31536000,immutable"
-            : "public,max-age=3600";
         if (!string.IsNullOrWhiteSpace(result.Value.EntityTag))
             Response.Headers.ETag = result.Value.EntityTag;
 
@@ -151,6 +149,6 @@ public sealed class UsersController(
     private string? GetAvatarUrl(Guid userId, string? avatarVersion) =>
         avatarVersion is null
             ? null
-            : Url.Action(nameof(GetAvatar), values: new { userId, v = avatarVersion })
-                ?? $"/api/v1/users/{userId:D}/avatar?v={avatarVersion}";
+            : Url.Action(nameof(GetAvatar), values: new { userId, v = avatarVersion, cache = 2 })
+                ?? $"/api/v1/users/{userId:D}/avatar?v={avatarVersion}&cache=2";
 }

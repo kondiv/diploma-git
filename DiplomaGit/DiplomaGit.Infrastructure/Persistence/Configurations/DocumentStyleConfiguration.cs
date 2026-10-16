@@ -25,6 +25,7 @@ public sealed class DocumentStyleConfiguration : IEntityTypeConfiguration<Docume
         builder.Property(s => s.CreatedByUserId).HasColumnName("created_by_user_id");
         builder.Property(s => s.GroupId).HasColumnName("group_id");
         builder.Ignore(s => s.IsSystem);
+        builder.Ignore(s => s.Definition);
         builder.Property(s => s.FormattingJson).HasColumnName("formatting")
             .HasColumnType("jsonb").IsRequired();
         builder.Property(s => s.CreatedAtUtc).HasColumnName("created_at_utc")

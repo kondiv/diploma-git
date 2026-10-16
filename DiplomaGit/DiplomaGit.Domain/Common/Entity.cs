@@ -1,9 +1,9 @@
-﻿namespace DiplomaGit.Domain.Common;
+namespace DiplomaGit.Domain.Common;
 
 public abstract class Entity : IEquatable<Entity>
 {
     public Guid Id { get; }
-    
+
     protected Entity()
     {
     }
@@ -15,11 +15,16 @@ public abstract class Entity : IEquatable<Entity>
 
     public bool Equals(Entity? other)
     {
-        if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        if (GetType() != other.GetType()) return false;
-        
-        if (Id == Guid.Empty || other.Id == Guid.Empty) return false;
+        if (other is null)
+            return false;
+        if (ReferenceEquals(this, other))
+            return true;
+        if (GetType() != other.GetType())
+            return false;
+
+        if (Id == Guid.Empty || other.Id == Guid.Empty)
+
+            return false;
 
         return Id == other.Id;
     }

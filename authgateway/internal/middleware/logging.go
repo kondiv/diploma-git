@@ -13,6 +13,9 @@ type statusRecorder struct {
 	status int
 }
 
+// ResponseController can reach the underlying Hijacker used by ReverseProxy.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
 func (r *statusRecorder) WriteHeader(status int) {
 	r.status = status
 	r.ResponseWriter.WriteHeader(status)

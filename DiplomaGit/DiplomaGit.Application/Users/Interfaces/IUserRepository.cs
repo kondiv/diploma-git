@@ -4,6 +4,10 @@ namespace DiplomaGit.Application.Users.Interfaces;
 
 public interface IUserRepository
 {
+    Task<IReadOnlyCollection<User>> FindVerifiedUsersAsync(
+        string normalizedEmail,
+        CancellationToken cancellationToken = default);
+
     Task<User?> GetByIdentityAsync(
         string identityIssuer,
         string identitySubject,

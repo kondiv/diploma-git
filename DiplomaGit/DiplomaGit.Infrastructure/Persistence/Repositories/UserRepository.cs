@@ -6,6 +6,14 @@ namespace DiplomaGit.Infrastructure.Persistence.Repositories;
 
 public sealed class UserRepository(AppDbContext dbContext) : IUserRepository
 {
+    public async Task<IReadOnlyCollection<User>> FindVerifiedUsersAsync(
+        string normalizedEmail,
+        CancellationToken cancellationToken = default) =>
+        await dbContext.Users
+            .Where(user => user.NormalizedEmail == normalizedEmail && user.EmailVerified)
+            .Take(2)
+            .ToArrayAsync(cancellationToken);
+
     public Task<User?> GetByIdentityAsync(
         string identityIssuer,
         string identitySubject,

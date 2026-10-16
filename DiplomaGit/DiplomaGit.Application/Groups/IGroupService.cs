@@ -33,9 +33,9 @@ public interface IGroupService
         RenameGroupRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<ErrorOr<GroupResponse>> SetVisibilityAsync(
+    Task<ErrorOr<GroupResponse>> UpdateSettingsAsync(
         Guid groupId,
-        UpdateMemberDocumentVisibilityRequest request,
+        UpdateGroupSettingsRequest request,
         CancellationToken cancellationToken = default);
 
     Task<ErrorOr<GroupResponse>> DeleteAsync(
@@ -58,11 +58,6 @@ public interface IGroupService
 
     Task<ErrorOr<GroupResponse>> CancelAdministrationTransferAsync(
         Guid groupId,
-        CancellationToken cancellationToken = default);
-
-    Task<ErrorOr<GroupMembershipResponse>> AddMemberAsync(
-        Guid groupId,
-        AddGroupMemberRequest request,
         CancellationToken cancellationToken = default);
 
     Task<ErrorOr<GroupMembershipResponse>> ChangeRoleAsync(

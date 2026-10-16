@@ -16,12 +16,12 @@ public sealed class CurrentUserProviderTests
     [Fact]
     public async Task GetAsyncCreatesLocalUserWhenIdentityIsNew()
     {
+        // Arrange
         var identity = CreateIdentity();
         var identityProvider = CreateIdentityProvider(identity);
         var repository = new Mock<IUserRepository>(MockBehavior.Strict);
         var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
         User? addedUser = null;
-
         repository
             .Setup(repository => repository.GetByIdentityAsync(
                 identity.Issuer,
@@ -35,11 +35,12 @@ public sealed class CurrentUserProviderTests
         unitOfWork
             .Setup(unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync((ErrorOr<Success>)Result.Success);
-
         var sut = CreateSut(identityProvider, repository, unitOfWork);
 
+        // Act
         var result = await sut.GetAsync();
 
+        // Assert
         Assert.False(result.IsError);
         Assert.Same(addedUser, result.Value);
         Assert.Equal("subject-1", result.Value.IdentitySubject);
@@ -52,6 +53,7 @@ public sealed class CurrentUserProviderTests
     [Fact]
     public async Task GetAsyncSynchronizesIdentityProjectionWhenUserExists()
     {
+        // Arrange
         var identity = CreateIdentity();
         var existingUser = User.Create(
             identity.Issuer,
@@ -63,7 +65,6 @@ public sealed class CurrentUserProviderTests
         var identityProvider = CreateIdentityProvider(identity);
         var repository = new Mock<IUserRepository>(MockBehavior.Strict);
         var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
-
         repository
             .Setup(repository => repository.GetByIdentityAsync(
                 identity.Issuer,
@@ -74,11 +75,12 @@ public sealed class CurrentUserProviderTests
         unitOfWork
             .Setup(unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync((ErrorOr<Success>)Result.Success);
-
         var sut = CreateSut(identityProvider, repository, unitOfWork);
 
+        // Act
         var result = await sut.GetAsync();
 
+        // Assert
         Assert.False(result.IsError);
         Assert.Equal("username", existingUser.Username);
         Assert.Equal("Custom Display Name", existingUser.DisplayName);
@@ -92,6 +94,7 @@ public sealed class CurrentUserProviderTests
     [Fact]
     public async Task GetAsyncDoesNotSaveWhenIdentityProjectionIsUnchanged()
     {
+        // Arrange
         var identity = CreateIdentity();
         var existingUser = User.Create(
             identity.Issuer,
@@ -103,7 +106,6 @@ public sealed class CurrentUserProviderTests
         var identityProvider = CreateIdentityProvider(identity);
         var repository = new Mock<IUserRepository>(MockBehavior.Strict);
         var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
-
         repository
             .Setup(repository => repository.GetByIdentityAsync(
                 identity.Issuer,
@@ -111,11 +113,12 @@ public sealed class CurrentUserProviderTests
                 true,
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(existingUser);
-
         var sut = CreateSut(identityProvider, repository, unitOfWork);
 
+        // Act
         var result = await sut.GetAsync();
 
+        // Assert
         Assert.False(result.IsError);
         Assert.Same(existingUser, result.Value);
         unitOfWork.Verify(
@@ -126,6 +129,7 @@ public sealed class CurrentUserProviderTests
     [Fact]
     public async Task GetAsyncLoadsCreatedUserWhenConcurrentInsertWins()
     {
+        // Arrange
         var identity = CreateIdentity();
         var winner = User.Create(
             identity.Issuer,
@@ -137,7 +141,6 @@ public sealed class CurrentUserProviderTests
         var identityProvider = CreateIdentityProvider(identity);
         var repository = new Mock<IUserRepository>(MockBehavior.Strict);
         var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
-
         repository
             .SetupSequence(repository => repository.GetByIdentityAsync(
                 identity.Issuer,
@@ -153,11 +156,12 @@ public sealed class CurrentUserProviderTests
             .ReturnsAsync((ErrorOr<Success>)PersistenceErrors.UserProfileAlreadyExists);
         unitOfWork
             .Setup(unitOfWork => unitOfWork.ClearTrackedChanges());
-
         var sut = CreateSut(identityProvider, repository, unitOfWork);
 
+        // Act
         var result = await sut.GetAsync();
 
+        // Assert
         Assert.False(result.IsError);
         Assert.Same(winner, result.Value);
         unitOfWork.Verify(unitOfWork => unitOfWork.ClearTrackedChanges(), Times.Once);
