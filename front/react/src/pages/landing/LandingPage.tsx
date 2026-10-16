@@ -1,4 +1,3 @@
-import { SvgDefs } from '../../components/icons';
 import { Audience } from './sections/Audience';
 import { Branches } from './sections/Branches';
 import { Comparison } from './sections/Comparison';
@@ -13,7 +12,6 @@ import { HowItWorks } from './sections/HowItWorks';
 export function LandingPage() {
   return (
     <>
-      <SvgDefs />
       <Header />
       <main>
         <Hero />

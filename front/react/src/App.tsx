@@ -1,11 +1,17 @@
+import { RouterProvider } from 'react-router';
+import { router } from './app/router';
+import { AuthProvider } from './auth/AuthProvider';
+import { ToastProvider } from './components/app/ToastProvider';
 import { LegalProvider } from './features/legal-consent/LegalProvider';
-import { LandingPage } from './pages/landing/LandingPage';
 
-// Пока приложение состоит из одной страницы; маршрутизация появится вместе со следующими экранами.
 export default function App() {
   return (
-    <LegalProvider>
-      <LandingPage />
-    </LegalProvider>
+    <AuthProvider>
+      <LegalProvider>
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
+      </LegalProvider>
+    </AuthProvider>
   );
 }

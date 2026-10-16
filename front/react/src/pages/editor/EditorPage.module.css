@@ -1,0 +1,352 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ---------- Строка файла ---------- */
+
+.fileBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.fileInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.title {
+  width: 100%;
+  max-width: 720px;
+  padding: 4px 8px;
+  margin-left: -8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-heading);
+  font-size: 26px;
+  font-weight: 700;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.title:hover {
+  border-color: var(--border-light);
+}
+
+.title:focus {
+  outline: none;
+  border-color: var(--brand-violet);
+  background: var(--surface-white);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-white);
+  border: 1px solid var(--border-light);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.saved {
+  color: var(--text-muted);
+}
+
+.saveError {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.inlineAction {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--brand-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fileActions {
+  display: flex;
+  gap: 10px;
+}
+
+/* ---------- Панель инструментов ---------- */
+
+.toolbar {
+  position: sticky;
+  top: 74px;
+  z-index: 20;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 20px rgba(32, 35, 58, 0.06);
+}
+
+.toolGroup {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-right: 12px;
+  border-right: 1px solid var(--border-light);
+}
+
+.toolGroup:last-child {
+  border-right: none;
+  padding-right: 0;
+}
+
+.tool,
+.toolActive {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--skeleton-light);
+  color: var(--text-body);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.tool:hover {
+  background: var(--surface-violet-soft);
+  color: var(--brand-primary-hover);
+}
+
+.tool:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: none;
+}
+
+.tool:active {
+  transform: scale(0.97);
+}
+
+.toolActive {
+  background: var(--brand-gradient);
+  color: var(--text-on-dark);
+}
+
+/* ---------- Рабочая область ---------- */
+
+.workspace {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 300px;
+  gap: 20px;
+  align-items: start;
+}
+
+.outline,
+.side {
+  position: sticky;
+  top: 150px;
+  max-height: calc(100vh - 170px);
+  overflow-y: auto;
+}
+
+.sideTitle {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brand-primary);
+}
+
+.outlineEmpty {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.outlineList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border-light);
+}
+
+.outlineItem,
+.outlineItemActive {
+  position: relative;
+  width: 100%;
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.outlineItem[data-level='2'],
+.outlineItemActive[data-level='2'] {
+  padding-left: 18px;
+}
+
+.outlineItem[data-level='3'],
+.outlineItemActive[data-level='3'] {
+  padding-left: 28px;
+  font-size: 12.5px;
+}
+
+.outlineItem:hover {
+  background: var(--skeleton-light);
+  color: var(--text-primary);
+}
+
+.outlineItemActive {
+  background: var(--surface-violet-soft);
+  color: var(--brand-primary-hover);
+  font-weight: 600;
+}
+
+.outlineItemActive::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--brand-gradient);
+}
+
+.outlineNumber {
+  flex-shrink: 0;
+  font-weight: 700;
+}
+
+.outlineText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Лист с полями ГОСТ в уменьшенном масштабе */
+.paper {
+  min-height: 70vh;
+  padding: 56px 40px 72px 64px;
+  background: #fff;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  box-shadow: 0 20px 48px rgba(32, 35, 58, 0.08);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.actions > button {
+  justify-content: flex-start;
+}
+
+.actionsHint {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+@media (max-width: 1180px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+
+  .outline {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .side,
+  .outline {
+    position: static;
+    max-height: none;
+  }
+
+  .toolbar {
+    top: 0;
+    position: relative;
+  }
+
+  .paper {
+    padding: 28px 20px 40px;
+  }
+
+  /* Название и метаданные — во всю ширину, кнопки версий под ними */
+  .fileBar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .fileInfo {
+    flex: none;
+  }
+
+  .title {
+    font-size: 22px;
+  }
+
+  .toolGroup {
+    border-right: none;
+    padding-right: 0;
+  }
+}

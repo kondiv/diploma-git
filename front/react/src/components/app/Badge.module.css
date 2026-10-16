@@ -1,0 +1,45 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.violet {
+  background: var(--surface-violet-soft);
+  color: var(--brand-primary-hover);
+}
+
+.blue {
+  background: var(--surface-blue-soft);
+  color: #1d4ed8;
+}
+
+.neutral {
+  background: var(--skeleton-light);
+  color: var(--text-secondary);
+}
+
+.success {
+  background: var(--success-soft);
+  color: var(--success-strong);
+}
+
+.warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.gradient {
+  color: var(--text-on-dark);
+}

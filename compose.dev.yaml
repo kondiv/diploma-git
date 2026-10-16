@@ -17,6 +17,8 @@ services:
     environment:
       # Polling нужен для надёжного отслеживания изменений через bind mount на Windows/macOS
       VITE_USE_POLLING: "true"
+      # Dev-сервер Vite проксирует /api на gateway внутри сети compose
+      API_PROXY_TARGET: http://gateway:8080
     healthcheck:
       disable: true
 

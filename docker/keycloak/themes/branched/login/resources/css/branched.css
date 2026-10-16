@@ -1,0 +1,602 @@
+/* Страницы входа Keycloak в стиле BranchEd. Токены повторяют front/react/src/styles/tokens.css. */
+:root {
+  --font-body: 'Manrope', 'Segoe UI', system-ui, sans-serif;
+  --font-heading: 'Space Grotesk', 'Segoe UI', sans-serif;
+  --brand-violet: #8b5cf6;
+  --brand-blue: #3b82f6;
+  --brand-primary: #7b4fec;
+  --brand-primary-hover: #6338d6;
+  --brand-gradient: linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
+  --surface-white: #ffffff;
+  --surface-card: #fbfaff;
+  --surface-violet-soft: #f1ecfe;
+  --surface-app: #f4f4fa;
+  --surface-dark: #14172a;
+  --border-light: #e6e6f2;
+  --text-primary: #20233a;
+  --text-secondary: #5b5f79;
+  --text-body: #454a63;
+  --text-muted: #767c99;
+  --text-on-dark: #ffffff;
+  --text-on-dark-muted: #c7cae0;
+  --accent-on-dark: #b79cfa;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --success-strong: #15803d;
+  --success-soft: #f0fdf4;
+  --info-soft: #eaf1fe;
+  --radius-sm: 9px;
+  --radius-md: 12px;
+  --radius-xl: 22px;
+  --shadow-cta: 0 12px 28px rgba(123, 79, 236, 0.32);
+  --shadow-card: 0 16px 32px rgba(32, 35, 58, 0.08);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body.bd-body {
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text-body);
+  background: var(--surface-app);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--brand-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--brand-primary-hover);
+  text-decoration: underline;
+}
+
+h1,
+h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.bd-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Каркас: бренд слева, форма справа ---------- */
+
+.bd-shell {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.95fr) minmax(0, 1.05fr);
+  min-height: 100vh;
+}
+
+.bd-brand {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 56px;
+  overflow: hidden;
+  background: var(--surface-dark);
+  color: var(--text-on-dark);
+}
+
+.bd-brand::before,
+.bd-brand::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.bd-brand::before {
+  width: 420px;
+  height: 420px;
+  top: -120px;
+  right: -140px;
+  background: var(--brand-violet);
+}
+
+.bd-brand::after {
+  width: 360px;
+  height: 360px;
+  bottom: -140px;
+  left: -120px;
+  background: var(--brand-blue);
+}
+
+.bd-brand-inner {
+  position: relative;
+  z-index: 1;
+  max-width: 460px;
+}
+
+.bd-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.bd-logo img {
+  height: 40px;
+  width: auto;
+  display: block;
+}
+
+.bd-wordmark {
+  font-family: var(--font-heading);
+  font-size: 25px;
+  font-weight: 700;
+  color: inherit;
+}
+
+.bd-grad-text {
+  background: var(--brand-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.bd-eyebrow {
+  margin: 48px 0 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-on-dark);
+}
+
+.bd-brand-title {
+  font-size: 34px;
+  line-height: 1.18;
+  color: var(--text-on-dark);
+}
+
+.bd-brand-list {
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bd-brand-list li {
+  position: relative;
+  padding-left: 32px;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--text-on-dark-muted);
+}
+
+.bd-brand-list li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--brand-gradient)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")
+    center / 13px no-repeat;
+}
+
+.bd-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 48px 24px;
+  background-image: radial-gradient(rgba(123, 79, 236, 0.09) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.bd-header {
+  display: none;
+}
+
+.bd-card {
+  width: min(460px, 100%);
+  padding: 36px 36px 30px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-xl);
+  background: var(--surface-white);
+  box-shadow: var(--shadow-card);
+}
+
+.bd-card-header {
+  margin-bottom: 24px;
+}
+
+.bd-title {
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.bd-subtitle {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.required {
+  color: var(--danger);
+}
+
+.bd-username {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-violet-soft);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.bd-username a {
+  font-size: 13px;
+}
+
+.bd-footer {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* ---------- Формы ---------- */
+
+.bd-form {
+  margin: 0;
+}
+
+.bd-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 18px;
+}
+
+.bd-label,
+.bd-group label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.bd-input {
+  width: 100%;
+  height: 48px;
+  padding: 0 15px;
+  border: 1.5px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--surface-white);
+  font: inherit;
+  font-size: 15px;
+  color: var(--text-primary);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+textarea.bd-input {
+  height: auto;
+  min-height: 96px;
+  padding: 12px 15px;
+}
+
+.bd-input:hover {
+  border-color: #d3d0ec;
+}
+
+.bd-input:focus {
+  outline: none;
+  border-color: var(--brand-violet);
+  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.16);
+}
+
+.bd-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.bd-input[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.14);
+}
+
+.bd-input-group {
+  position: relative;
+  display: flex;
+}
+
+.bd-input-group .bd-input {
+  padding-right: 52px;
+}
+
+.bd-eye-button {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.bd-eye-button:hover {
+  background: var(--surface-violet-soft);
+  color: var(--brand-primary);
+}
+
+.bd-field-error {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.bd-helper {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* «Запомнить меня» и «Забыли пароль?» в одной строке. */
+.bd-settings {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: -2px 0 20px;
+  font-size: 14px;
+}
+
+/* Обе опции выключены в realm — блок не должен оставлять пустой отступ. */
+.bd-settings:not(:has(input, a)) {
+  display: none;
+}
+
+#kc-form-options,
+.bd-options-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.bd-check label,
+#kc-form-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--brand-primary);
+}
+
+/* ---------- Кнопки ---------- */
+
+.bd-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 0 24px;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+
+.bd-button-block {
+  width: 100%;
+}
+
+.bd-button-primary {
+  background: var(--brand-gradient);
+  color: #ffffff;
+  box-shadow: var(--shadow-cta);
+}
+
+.bd-button-primary:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.bd-button-primary:active {
+  transform: translateY(0);
+}
+
+.bd-button-primary:disabled {
+  opacity: 0.65;
+  cursor: progress;
+  transform: none;
+}
+
+.bd-button-secondary {
+  border-color: var(--border-light);
+  background: var(--surface-white);
+  color: var(--text-primary);
+}
+
+.bd-button-secondary:hover {
+  border-color: var(--brand-violet);
+  color: var(--brand-primary);
+}
+
+#kc-form-buttons {
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
+
+/* ---------- Блок «нет аккаунта» ---------- */
+
+.bd-signup {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-light);
+  text-align: center;
+  font-size: 14.5px;
+  color: var(--text-secondary);
+}
+
+.bd-signup span {
+  display: inline-flex;
+  gap: 6px;
+}
+
+/* ---------- Сообщения ---------- */
+
+.bd-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.bd-alert-error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.bd-alert-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.bd-alert-success {
+  background: var(--success-soft);
+  color: var(--success-strong);
+}
+
+.bd-alert-info {
+  background: var(--info-soft);
+  color: var(--brand-blue);
+}
+
+/* ---------- Иконки (SVG-маски, цвет — currentColor) ---------- */
+
+.bd-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  background-color: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.bd-icon-eye {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+}
+
+.bd-icon-eye-off {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3l18 18'/%3E%3Cpath d='M10.6 6.1A10.8 10.8 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6'/%3E%3Cpath d='M9.9 9.9a3 3 0 0 0 4.2 4.2'/%3E%3C/svg%3E");
+}
+
+.bd-icon-error,
+.bd-icon-warning {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 7.5v5.5M12 16.5v.01'/%3E%3C/svg%3E");
+}
+
+.bd-icon-success {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M7.5 12.5l3 3 6-6.5'/%3E%3C/svg%3E");
+}
+
+.bd-icon-info,
+.bd-icon-restart {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 11v5.5M12 7.5v.01'/%3E%3C/svg%3E");
+}
+
+/* ---------- Узкий экран: бренд сворачивается в логотип над формой ---------- */
+
+@media (max-width: 900px) {
+  .bd-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .bd-brand {
+    display: none;
+  }
+
+  .bd-header {
+    display: flex;
+  }
+
+  .bd-main {
+    justify-content: flex-start;
+    padding: 32px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .bd-card {
+    padding: 28px 20px 24px;
+  }
+
+  .bd-title {
+    font-size: 24px;
+  }
+}
+
+/* Регистрация: «Уже есть аккаунт? Войти» под кнопкой, как блок «Ещё нет аккаунта?» на входе. */
+#kc-register-form .bd-group:has(#kc-form-buttons) #kc-form-options {
+  order: 2;
+  justify-content: center;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-light);
+}
+
+#kc-register-form .bd-group:has(#kc-form-buttons) {
+  margin-bottom: 0;
+}

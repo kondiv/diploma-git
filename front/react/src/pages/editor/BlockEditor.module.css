@@ -1,0 +1,76 @@
+.editor {
+  display: flex;
+  flex-direction: column;
+  color: #000;
+}
+
+.block {
+  position: relative;
+  min-height: 1.5em;
+  /* Горизонтальные отступы задаёт стиль элемента (inline), поэтому здесь только вертикальный зазор */
+  padding: 1px 0;
+  border-radius: 4px;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  caret-color: var(--brand-primary);
+  transition: background 0.2s ease;
+}
+
+/* Номер блока формирует система — он не входит в редактируемый текст */
+.block[data-number]::before {
+  content: attr(data-number) '\00a0';
+  user-select: none;
+}
+
+.unordered-list[data-number]::before,
+.numbered-list[data-number]::before {
+  content: attr(data-number) '\00a0\00a0';
+}
+
+.block:empty::after {
+  content: attr(data-placeholder);
+  color: #b4b7cc;
+  font-weight: 400;
+  font-style: normal;
+  text-transform: none;
+  pointer-events: none;
+}
+
+.block:hover {
+  background: rgba(139, 92, 246, 0.04);
+}
+
+.active,
+.active:hover {
+  background: rgba(139, 92, 246, 0.07);
+}
+
+/* Фрагмент с открытым комментарием — подчёркнут, как на макете */
+.commented {
+  background: linear-gradient(90deg, rgba(139, 92, 246, 0.12), rgba(59, 130, 246, 0.1));
+  box-shadow: inset 2px 0 0 var(--brand-violet);
+}
+
+.highlighted {
+  background: rgba(139, 92, 246, 0.2) !important;
+  box-shadow: inset 3px 0 0 var(--brand-primary);
+}
+
+.figure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 70%;
+  min-height: 140px;
+  margin: 12pt auto 0;
+  padding: 16px;
+  border: 1.5px dashed var(--border-dashed);
+  border-radius: 8px;
+  background: repeating-linear-gradient(45deg, #faf8ff, #faf8ff 10px, #f4f7ff 10px, #f4f7ff 20px);
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-muted);
+  text-align: center;
+  user-select: none;
+}

@@ -43,6 +43,25 @@ func registerBackendRoutes(r chi.Router, proxy http.Handler) {
 		{"POST", "/v1/notifications/{id}/read", "user"},
 		{"GET", "/v1/notifications/hub", "user"},
 		{"POST", "/v1/notifications/hub/negotiate", "user"},
+		// Documents, files and styles (GW-1): DocumentsController, GroupDocumentsController,
+		// DocumentStylesController, GroupDocumentStylesController and DocumentShareLinksController.
+		{"GET", "/v1/documents", "user"},
+		{"POST", "/v1/documents", "user"},
+		{"GET", "/v1/documents/{documentId}", "user"},
+		{"PUT", "/v1/documents/{documentId}", "user"},
+		{"DELETE", "/v1/documents/{documentId}", "user"},
+		{"GET", "/v1/documents/{documentId}/file", "user"},
+		{"PUT", "/v1/documents/{documentId}/style", "user"},
+		{"GET", "/v1/documents/{documentId}/users", "user"},
+		{"POST", "/v1/documents/{documentId}/share-links", "user"},
+		{"GET", "/v1/document-share-links/{token}/claim", "user"},
+		{"GET", "/v1/groups/{groupId}/documents", "user"},
+		{"POST", "/v1/groups/{groupId}/documents", "user"},
+		{"DELETE", "/v1/groups/{groupId}/documents/{documentId}", "user"},
+		{"GET", "/v1/document-styles", "user"},
+		{"POST", "/v1/document-styles", "user"},
+		{"PUT", "/v1/document-styles/{styleId}", "user"},
+		{"POST", "/v1/groups/{groupId}/document-styles", "user"},
 	}
 	for _, route := range routes {
 		r.With(middleware.RequireRealmRole(route.role)).Method(route.method, route.path, proxy)

@@ -49,6 +49,24 @@
   transform: scaleX(1);
 }
 
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.login {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  padding: 8px 4px;
+  transition: color 0.2s ease;
+}
+
+.login:hover {
+  color: var(--brand-primary-hover);
+}
+
 @media (max-width: 1024px) {
   .nav {
     display: none;

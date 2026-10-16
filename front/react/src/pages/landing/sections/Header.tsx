@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Container';
 import { GradientRule } from '../../../components/ui/GradientRule';
@@ -17,9 +18,14 @@ export function Header() {
             </a>
           ))}
         </nav>
-        <Button href="#cta" size="sm">
-          Начать бесплатно
-        </Button>
+        <div className={styles.actions}>
+          <Link to="/login" className={styles.login}>
+            Войти
+          </Link>
+          <Button href="/register" size="sm">
+            Начать бесплатно
+          </Button>
+        </div>
       </Container>
       <GradientRule />
     </header>

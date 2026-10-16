@@ -1,0 +1,137 @@
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-app);
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgba(253, 253, 255, 0.92);
+  backdrop-filter: blur(10px);
+}
+
+.headerInner {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: 0 32px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.navLink,
+.navLinkActive {
+  position: relative;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 15px;
+  font-weight: 600;
+  transition:
+    color 0.2s ease,
+    background 0.2s ease;
+}
+
+.navLink:hover {
+  color: var(--text-primary);
+  background: var(--skeleton-light);
+}
+
+.navLinkActive,
+.navLinkActive:hover {
+  color: var(--brand-primary-hover);
+  background: var(--surface-violet-soft);
+}
+
+.actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.main {
+  flex: 1;
+  background-color: var(--surface-app);
+}
+
+.content {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: 40px 32px 64px;
+}
+
+.footer {
+  max-width: var(--container-max);
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px 32px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.footerLinks {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.footerLinks button {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.footerLinks button:hover {
+  color: var(--brand-primary-hover);
+}
+
+@media (max-width: 1080px) {
+  .hideNarrow {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .headerInner {
+    padding: 0 16px;
+    gap: 12px;
+    height: auto;
+    min-height: 64px;
+    flex-wrap: wrap;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .nav {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .content {
+    padding: 28px 16px 48px;
+  }
+
+  .footer {
+    padding: 16px;
+  }
+}

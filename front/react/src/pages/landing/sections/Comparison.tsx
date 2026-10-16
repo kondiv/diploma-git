@@ -43,7 +43,7 @@ export function Comparison() {
           </div>
         </Reveal>
         <Reveal delay={200} className={styles.cta}>
-          <Button href="#cta">{comparison.cta}</Button>
+          <Button href="/register?returnTo=/app/documents/new">{comparison.cta}</Button>
         </Reveal>
       </Container>
     </section>
