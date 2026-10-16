@@ -8,6 +8,7 @@ using DiplomaGit.Application.Users.Interfaces;
 using DiplomaGit.Domain.Documents;
 using DiplomaGit.Domain.Groups;
 using DiplomaGit.Domain.Users;
+using DiplomaGit.Infrastructure.Documents;
 using ErrorOr;
 using Moq;
 using Xunit;
@@ -209,8 +210,9 @@ public sealed class DocumentServiceTests
     [Theory]
     [InlineData(GroupRole.Manager)]
     [InlineData(GroupRole.Reviewer)]
-    public async Task ManagerAndReviewerCanOpenAndEditAnotherMembersDocument(GroupRole role)
+    public async Task ManagerAndReviewerCanOpenAnotherMembersDocument(GroupRole role)
     {
+        // Arrange
         var group = Group.Create("Кафедра", _owner.Id);
         group.AddMember(_owner.Id, _recipient.Id);
         group.ChangeMemberRole(_owner.Id, _recipient.Id, role);
@@ -231,17 +233,107 @@ public sealed class DocumentServiceTests
             .Setup(codec => codec.Read(It.IsAny<byte[]>()))
             .Returns((ErrorOr<DocumentContent>)Content("Текст"));
 
+        // Act
         var opened = await _service.GetAsync(document.Id);
+        var downloaded = await _service.DownloadAsync(document.Id);
+
+        // Assert
         Assert.False(opened.IsError);
+        Assert.False(downloaded.IsError);
+        Assert.Equal(new byte[] { 1, 2, 3 }, downloaded.Value.Content);
+    }
 
-        SetupDocument(document, trackChanges: true);
-        var updated = await _service.UpdateAsync(document.Id, new UpdateDocumentRequest
+    public static IEnumerable<object[]> GroupEditCases()
+    {
+        foreach (var actor in new[] { "author", "reviewerAuthor", "reviewer", "member", "manager", "admin", "transferredAdmin", "outsider", "formerAuthor" })
+        foreach (var applyStyle in new[] { false, true })
+        foreach (var visible in new[] { false, true })
+            yield return [actor, applyStyle, visible];
+    }
+
+    [Theory]
+    [MemberData(nameof(GroupEditCases))]
+    public async Task GroupEditingRequiresAuthorMembershipOrManagementRights(
+        string actor, bool applyStyle, bool visible)
+    {
+        // Arrange
+        var group = Group.Create("Кафедра", _owner.Id);
+        var isAuthor = actor is "author" or "reviewerAuthor" or "formerAuthor";
+        if (actor is not "outsider")
+            group.AddMember(_owner.Id, _recipient.Id);
+        if (actor is "reviewer" or "reviewerAuthor")
+            group.ChangeMemberRole(_owner.Id, _recipient.Id, GroupRole.Reviewer);
+        if (actor is "manager")
+            group.ChangeMemberRole(_owner.Id, _recipient.Id, GroupRole.Manager);
+        if (actor is "formerAuthor")
+            group.RemoveMember(_recipient.Id, _recipient.Id);
+        group.SetMemberDocumentVisibility(_owner.Id, visible);
+        if (actor is "transferredAdmin")
         {
-            Title = "Исправленная работа",
-            Content = Content("Исправленный текст")
-        });
+            group.RequestAdminTransfer(_owner.Id, _recipient.Id);
+            group.AcceptAdminTransfer(_recipient.Id);
+        }
 
-        Assert.False(updated.IsError);
+        var currentUser = actor is "admin" ? _owner : _recipient;
+        var author = isAuthor ? _recipient : NewUser("documentAuthor");
+        if (!isAuthor)
+            group.AddMember(group.AdminUserId, author.Id);
+        var originalStyle = DocumentStyle.CreateSystem("Исходный", DocumentStyleDefinition.Gost7322017());
+        var replacementStyle = DocumentStyle.CreateSystem("Новый", DocumentStyleDefinition.Gost7322017());
+        var document = Document.CreateGroupDraft("Работа", group.Id, author.Id, originalStyle.Id);
+        document.AttachContent("documents/original.docx");
+        var originalState = (document.Title, document.StyleId, document.StorageKey, document.UpdatedAtUtc);
+        var codec = new OfficeImoDocumentContentCodec();
+        var originalFile = codec.Write(Content("Исходный текст"), originalStyle.Definition).Value;
+        var storedFile = originalFile.ToArray();
+        SetupDocument(document, trackChanges: true);
+        SetupGroup(group, currentUser);
+        ActAs(currentUser);
+        _documentRepository.Setup(repository => repository.GetStyleAsync(
+                replacementStyle.Id, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(replacementStyle);
+        _documentFileStorage.Setup(storage => storage.DownloadAsync(
+                document.StorageKey!, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ErrorOr<StoredDocumentFile>)new StoredDocumentFile(storedFile, "application/docx"));
+        _documentContentCodec.Setup(contentCodec => contentCodec.Read(It.IsAny<byte[]>()))
+            .Returns((ErrorOr<DocumentContent>)Content("Исходный текст"));
+        var applyStyleRequest = new ApplyDocumentStyleRequest { StyleId = replacementStyle.Id };
+        var updateRequest = new UpdateDocumentRequest
+        {
+            Title = "Изменённая работа",
+            StyleId = replacementStyle.Id,
+            Content = Content("Изменённый текст")
+        };
+        var allowed = actor is "author" or "reviewerAuthor" or "manager" or "admin" or "transferredAdmin";
+        var canView = actor is "reviewer" || actor is "member" && visible;
+        var expectedErrorCode = canView ? "Documents.Forbidden" : "Documents.NotFound";
+
+        // Act
+        var errors = applyStyle
+            ? (await _service.ApplyStyleAsync(document.Id, applyStyleRequest)).ErrorsOrEmptyList
+            : (await _service.UpdateAsync(document.Id, updateRequest)).ErrorsOrEmptyList;
+
+        // Assert
+        if (allowed)
+        {
+            Assert.Empty(errors);
+            Assert.Equal(replacementStyle.Id, document.StyleId);
+            Assert.NotEqual(originalState.StorageKey, document.StorageKey);
+            _unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+            return;
+        }
+
+        Assert.Equal(expectedErrorCode, Assert.Single(errors).Code);
+        Assert.Equal(originalState, (document.Title, document.StyleId, document.StorageKey, document.UpdatedAtUtc));
+        Assert.Equal(originalFile, storedFile);
+        Assert.Equal("Исходный текст", codec.Read(storedFile).Value.Blocks.Single().Text);
+        _documentContentCodec.Verify(contentCodec => contentCodec.Write(
+            It.IsAny<DocumentContent>(), It.IsAny<DocumentStyleDefinition?>()), Times.Never);
+        _documentFileStorage.Verify(storage => storage.UploadAsync(
+            It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()), Times.Never);
+        _documentFileStorage.Verify(storage => storage.DeleteAsync(
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

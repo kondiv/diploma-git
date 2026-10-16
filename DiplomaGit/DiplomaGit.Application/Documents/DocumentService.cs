@@ -513,10 +513,7 @@ public sealed class DocumentService(
         return groupContext is not null
             && groupContext.Group.EnsureMember(context.CurrentUserId)
             && (context.Document.CreatedByUserId == context.CurrentUserId
-                || groupContext.Group.EnsureCanManage(context.CurrentUserId)
-                || groupContext.Group.Members.Any(member =>
-                    member.UserId == context.CurrentUserId
-                    && member.Role == GroupRole.Reviewer));
+                || groupContext.Group.EnsureCanManage(context.CurrentUserId));
     }
 
     private static bool CanViewAllGroupDocuments(Group group, Guid userId)
