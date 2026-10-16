@@ -61,6 +61,9 @@ func NewKeycloakValidator(jwksURL, expectedIssuer, expectedAudience string) *Key
 }
 
 func (v *KeycloakValidator) ParseAccessToken(tokenStr string) (*KeycloakClaims, error) {
+	if v.expectedIssuer == "" || v.expectedAudience == "" {
+		return nil, ErrInvalidToken
+	}
 	claims := &KeycloakClaims{}
 
 	token, err := jwt.ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (interface{}, error) {
@@ -73,30 +76,12 @@ func (v *KeycloakValidator) ParseAccessToken(tokenStr string) (*KeycloakClaims, 
 			return nil, fmt.Errorf("token missing kid header")
 		}
 		return v.jwks.Get(kid)
-	}, jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuer(v.expectedIssuer))
+	}, jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuer(v.expectedIssuer),
+		jwt.WithAudience(v.expectedAudience), jwt.WithExpirationRequired())
 
 	if err != nil || !token.Valid {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidToken, err)
-	}
-
-	if v.expectedAudience != "" {
-		aud, err := claims.GetAudience()
-		if err != nil {
-			return nil, ErrInvalidToken
-		}
-		if !contains(aud, v.expectedAudience) && claims.Azp != v.expectedAudience {
-			return nil, fmt.Errorf("%w: unexpected audience", ErrInvalidToken)
-		}
+		return nil, ErrInvalidToken
 	}
 
 	return claims, nil
-}
-
-func contains(list []string, target string) bool {
-	for _, item := range list {
-		if item == target {
-			return true
-		}
-	}
-	return false
 }

@@ -11,4 +11,7 @@
     <Project Path="DiplomaGit/DiplomaGit.csproj" />
     <Project Path="Migrations/Migrations.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="DiplomaGit.UnitTests/DiplomaGit.UnitTests.csproj" />
+  </Folder>
 </Solution>

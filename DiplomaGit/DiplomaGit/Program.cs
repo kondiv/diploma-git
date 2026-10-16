@@ -1,31 +1,37 @@
-using DiplomaGit.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using DiplomaGit;
+using DiplomaGit.Infrastructure;
+using DiplomaGit.Logging;
+using DiplomaGit.OpenApi;
+using DiplomaGit.Notifications;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(
-        builder.Configuration.GetConnectionString("DefaultConnection")
-    ));
+builder.AddStructuredLogging();
 
-builder.Services.AddControllers();
-builder.Services.AddOpenApi();
-builder.Services.AddProblemDetails();
+builder.Services
+    .AddApplication()
+    .AddInfrastructure(builder.Configuration)
+    .AddPresentation(builder.Configuration);
 
 var app = builder.Build();
+
+app.UseStructuredRequestLogging();
 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 
-    app.MapScalarApiReference();
+    app.MapScalarApiReference(options =>
+        options.AddPreferredSecuritySchemes(OpenApiSecuritySchemes.Bearer));
 }
 
 app.UseExceptionHandler();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapNotificationEndpoints();
 
 app.Run();

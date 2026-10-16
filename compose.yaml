@@ -9,6 +9,13 @@ services:
       dockerfile: DiplomaGit/Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "5000"
+      Jwt__Authority: http://keycloak:8080/realms/myrealm
+      Jwt__Issuer: http://localhost:8081/realms/myrealm
+      Jwt__Audience: my-gateway-client
+      Jwt__RequireHttpsMetadata: "false"
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=diplomagit;Username=diplomagit;Password=diplomagit"
+      S3__ServiceUrl: "http://minio:9000"
     ports:
       - "5000:5000"
     depends_on:
@@ -16,6 +23,8 @@ services:
         condition: service_healthy
       migrations:
         condition: service_completed_successfully
+      minio:
+        condition: service_healthy
 
   postgres:
     image: postgres:18
@@ -36,15 +45,18 @@ services:
       retries: 10
 
   minio:
-    image: minio/minio:latest
+    image: diplomagit-minio:RELEASE.2025-10-15T17-29-55Z
+    pull_policy: build
+    build:
+      context: docker/minio
     container_name: diplomagit-minio
     restart: unless-stopped
     environment:
       MINIO_ROOT_USER: diplomagit
       MINIO_ROOT_PASSWORD: diplomagit123
     ports:
-      - "9000:9000"   # S3 API
-      - "9001:9001"   # Web-консоль
+      - "9000:9000" # S3 API
+      - "9001:9001" # Web-консоль
     volumes:
       - minio_data:/data
     command: server /data --console-address ":9001"
@@ -53,7 +65,6 @@ services:
       interval: 30s
       timeout: 20s
       retries: 3
-
   migrations:
     build:
       context: DiplomaGit
@@ -70,7 +81,8 @@ services:
     environment:
       KEYCLOAK_ADMIN: admin
       KEYCLOAK_ADMIN_PASSWORD: admin
-      KC_HOSTNAME: localhost
+      KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HTTP_PORT: 8080
       KC_HEALTH_ENABLED: "true"
     ports:
@@ -95,6 +107,7 @@ services:
       APP_ENV: development
       PORT: 8080
       KEYCLOAK_ISSUER_URL: http://localhost:8081/realms/myrealm
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/myrealm/protocol/openid-connect/certs
       KEYCLOAK_AUDIENCE: my-gateway-client
       BACKEND_URL: http://diplomagit:5000
       ALLOWED_ORIGINS: http://localhost:3000
@@ -104,6 +117,20 @@ services:
       keycloak:
         condition: service_healthy
       diplomagit:
+        condition: service_started
+
+  frontend:
+    image: diplomagit-frontend
+    container_name: diplomagit-frontend
+    restart: unless-stopped
+    build:
+      context: front/react
+      dockerfile: Dockerfile
+      target: final
+    ports:
+      - "4000:80"
+    depends_on:
+      gateway:
         condition: service_started
 
 volumes:

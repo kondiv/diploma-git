@@ -1,0 +1,101 @@
+.section {
+  background: var(--surface-dark-section);
+}
+
+.inner {
+  padding-top: 96px;
+  padding-bottom: 96px;
+}
+
+.table {
+  background: var(--surface-page);
+  border-radius: 20px;
+  padding: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.columnWithout,
+.columnWith {
+  padding: 32px 28px;
+  border-radius: 14px;
+  transition: background 0.3s ease;
+}
+
+.columnWith:hover {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.06), rgba(59, 130, 246, 0.06));
+}
+
+/* Пункты списков выезжают по очереди после появления таблицы */
+.table li {
+  opacity: 0;
+  transform: translateX(-10px);
+  transition:
+    opacity 0.5s ease,
+    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.table:global(.is-in-view) li {
+  opacity: 1;
+  transform: none;
+}
+
+.table li:nth-child(1) {
+  transition-delay: 0.25s;
+}
+
+.table li:nth-child(2) {
+  transition-delay: 0.35s;
+}
+
+.table li:nth-child(3) {
+  transition-delay: 0.45s;
+}
+
+.table li:nth-child(4) {
+  transition-delay: 0.55s;
+}
+
+.table li:nth-child(5) {
+  transition-delay: 0.65s;
+}
+
+.columnWithout {
+  border-right: 1px solid var(--border-light);
+}
+
+.labelWithout,
+.labelWith {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.labelWithout {
+  color: var(--text-muted);
+}
+
+.labelWith {
+  color: var(--brand-primary-hover);
+}
+
+.list {
+  margin-top: 20px;
+}
+
+.cta {
+  text-align: center;
+  margin-top: 36px;
+}
+
+@media (max-width: 720px) {
+  .table {
+    grid-template-columns: 1fr;
+  }
+
+  .columnWithout {
+    border-right: none;
+    border-bottom: 1px solid var(--border-light);
+  }
+}

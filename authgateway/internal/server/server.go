@@ -22,9 +22,8 @@ func New(cfg *config.Config) (*http.Server, error) {
 	validator := security.NewKeycloakValidator(cfg.KeycloakJWKSURL, cfg.KeycloakIssuerURL, cfg.KeycloakAudience)
 
 	proxy, err := handlers.NewGatewayProxy(handlers.GatewayConfig{
-		BackendURL:           cfg.BackendURL,
-		ForwardOriginalToken: cfg.ForwardOriginalToken,
-		ProxyTimeout:         cfg.ProxyTimeout,
+		BackendURL:   cfg.BackendURL,
+		ProxyTimeout: cfg.ProxyTimeout,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build gateway proxy: %w", err)
@@ -53,7 +52,7 @@ func New(cfg *config.Config) (*http.Server, error) {
 	r.Route("/api", func(api chi.Router) {
 		api.Use(limiter.Limit)
 		api.Use(middleware.RequireKeycloakAuth(validator))
-		api.Handle("/*", proxy)
+		registerBackendRoutes(api, proxy)
 
 	})
 

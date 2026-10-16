@@ -1,131 +1,117 @@
-Интеграция с Keycloak: архитектура и взаимодействие
+# Gateway и Keycloak
 
-1. Общая схема
+Каталог 33 реализованных backend-маршрутов и границы контрактных тестов:
+[Контракты API через Gateway](api-contracts.md).
 
-Компоненты:
+## Контракт с backend
 
-Frontend  –  приложение (React/Vue/Angular)
-Keycloak – сервер аутентификации (OIDC/OAuth2)
-Gateway (Go) – API Gateway, проверяет JWT, проксирует запросы
-Backend – основной бизнес-сервис (микросервис с бизнес-логикой)
+Gateway публикует явный список 33 маршрутов пользователей, групп, приглашений и уведомлений под `/api/v1`
+(см. `internal/server/routes.go`). Для каждого нужна realm role `user` или `admin`
+из проверенного JWT; иначе возвращается 403. Незарегистрированные маршруты
+получают 404, неподдерживаемые методы — 405 после успешной аутентификации.
+CORS preflight обрабатывается отдельно и не передаётся backend.
 
+Gateway проверяет RS256-подпись через JWKS, точное совпадение
+`iss`, наличие `KEYCLOAK_AUDIENCE` в `aud` (строка или массив), обязательный `exp`
+и ограничение `nbf`, если оно задано. `azp` не заменяет audience.
+Отсутствующий, неоднозначный или невалидный bearer-токен отклоняется с `401`
+до обращения к backend. Rate limiting, CORS и security headers сохраняются.
 
-[Frontend] 
-    ↓ (1) перенаправление на Keycloak для входа
-[Keycloak]
-    ↓ (2) возвращает токены (access, refresh)
-[Frontend] 
-    ↓ (3) запрос к Gateway с Bearer токеном
-[Gateway]
-    ↓ (4) проверяет JWT, валидирует подпись, срок, аудиторию
-    ↓ (5) извлекает sub (user_id) и кладёт в контекст
-    ↓ (6) проксирует запрос к Backend, добавляя заголовки X-User-Id, X-User-Email, X-User-Roles
-[Backend]
-    ↓ (7) обрабатывает запрос, используя user_id для своей логики
-    ↓ (8) возвращает ответ
-[Gateway]
-    ↓
-[Frontend]
+После проверки Gateway передаёт исходный `Authorization: Bearer <access-token>`.
+Новый JWT не создаётся. Передача обязательна: настройка `FORWARD_ORIGINAL_TOKEN`
+удалена; старое значение переменной окружения больше не влияет на поведение.
+Все клиентские заголовки `X-User-*` удаляются без учёта регистра и не создаются заново.
+Путь сохраняется: `/api/v1/users/me` приходит в backend как `/api/v1/users/me`.
+Прежнее удаление префикса `/api` больше не выполняется; клиентам нужно использовать
+публичные пути backend без дополнительного префикса `/api`.
 
+.NET backend независимо проверяет подпись через JWKS, issuer, audience и срок
+действия, затем извлекает `iss`, `sub`, `preferred_username`, `email`, `email_verified`
+из валидированного ClaimsPrincipal. Пара `iss + sub` связывает внешнюю идентичность
+с локальным UUIDv7 пользователя. `X-User-*` не является контрактом идентичности.
 
-3. Роли и права доступа
+Токены передаются только в Authorization, не в URL. Логи Gateway не включают
+заголовки, JWT или query string; ошибки валидации и прокси не раскрывают токен.
 
-Глобальные роли
+## Audience и контейнерные адреса
 
-- Хранятся в Keycloak (Realm roles).
-- Включаются в JWT в поле realm_access.roles.
-- Используются для базовой авторизации 
+Для локального стенда согласованы:
 
+| Настройка | Значение |
+| --- | --- |
+| Keycloak scope `gateway-audience`, audience mapper | `my-gateway-client` в access token `aud` |
+| Gateway `KEYCLOAK_AUDIENCE` | `my-gateway-client` |
+| Backend `Jwt:Audience` / `Jwt__Audience` | `my-gateway-client` |
+| Публичный issuer | `http://localhost:8081/realms/myrealm` |
+| Gateway `KEYCLOAK_JWKS_URL` | `http://keycloak:8080/realms/myrealm/protocol/openid-connect/certs` |
+| Backend `Jwt:Authority` | `http://keycloak:8080/realms/myrealm` |
 
-4. Пользователи: где и как хранить?
-Keycloak – хранит:
+Scope включён в default scopes клиента. При смене аудитории нужно согласованно
+изменить mapper и обе проверки, затем получить новый токен.
 
-- Учётные данные (email, пароль, верификация, блокировка, MFA).
+`KC_HOSTNAME` закрепляет публичный issuer, а `KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true`
+позволяет discovery отдавать backend доступные внутренние адреса JWKS.
+См. [настройки hostname Keycloak](https://www.keycloak.org/server/hostname).
+HTTP и `Jwt__RequireHttpsMetadata=false` предназначены для локального Compose;
+в production используются HTTPS и проверка HTTPS metadata.
 
-- Глобальные роли.
+## Роли и профиль
 
-- Управляет аутентификацией, регистрацией, восстановлением пароля.
+В `myrealm.json` явно объявлены realm roles:
 
-Бэкенд (своя БД) – хранит:
+- `user` включена в `default-roles-myrealm` и выдаётся обычным новым пользователям;
+- `admin` предназначена разработчикам и включает `user`, но не входит в default role;
+- группа `/developers` назначает `admin` своим участникам и не является default group.
 
-- Бизнес-профиль пользователя: настройки, предпочтения, связи с группами/курсовыми.
+В export нет пользовательских аккаунтов. Назначение разработчика: в realm
+`myrealm` открыть Users → нужный пользователь → Groups → Join → `developers`.
+Аккаунт администратора Keycloak в master realm сам по себе не получает роль
+администратора DiplomaGit. Роли доступны в `realm_access.roles` access token.
 
-- Специфичные для приложения права (роли администраторов групп и т.д.).
+Глобальный admin не равен `AdminUserId` группы, `Manager` или `Reviewer`.
+По принятому решению `admin` имеет полный доступ ко всем ресурсам и операциям
+DiplomaGit независимо от владельца, членства и групповой роли, включая чтение
+содержимого файлов, скачивание, изменение, удаление и управление доступом.
+Ограничений приватности содержимого для `admin` нет.
 
-- Связь с sub (Keycloak ID) через поле keycloak_id (UNIQUE).
+Keycloak выдаёт `admin` в `realm_access.roles`; описание роли в export фиксирует
+её назначение, но не является исполняемой политикой доступа. Backend должен после
+собственной JWT-валидации разрешать все операции для этой realm role. Эта проверка
+в backend пока не реализована и относится к зоне ответственности команды backend.
+Gateway продолжает проверять JWT и применять пограничные политики для всех ролей.
+Роль приложения не предоставляет административный доступ к самому Keycloak или
+инфраструктуре; роли `realm-management` для неё не назначаются.
 
-(Совет от ИИ) 
-Почему не стоит хранить всех пользователей только в Keycloak:
+`avatar_url` удалён из декларативного User Profile. Аватары DiplomaGit продолжают
+работать через backend и S3/MinIO, локальный профиль хранит `AvatarKey`.
 
-- Keycloak не предназначен для сложных запросов и связей.
+## Обновление существующего realm
 
-- Хранение бизнес-данных в Keycloak нарушает разделение ответственности и усложняет масштабирование.
+Compose импортирует корневой `myrealm.json` при создании realm. Импорт при запуске
+пропускает уже существующий realm: перезапуска контейнера недостаточно.
+Для действующего стенда примените через Admin Console или Admin API:
 
+1. Создайте роли `user`, `admin`; включите `user` в composite `admin`.
+2. Добавьте `user` в composite `default-roles-myrealm`. Для аккаунтов без default
+   role назначьте `user` явно; не назначайте `admin` всем пользователям.
+3. Создайте `developers`, назначьте ей `admin`, добавьте только разработчиков.
+4. В Realm settings → User profile удалите `avatar_url`; удалите сохранённые
+   значения этого атрибута из существующих пользователей через Admin API.
+5. Проверьте default scope `gateway-audience` и получите новые access tokens.
 
-5. Структура JWT (access token)
+Не удаляйте volume Keycloak ради применения конфигурации: это уничтожит аккаунты.
 
-Основные поля, которые использует Gateway и бэкенд:
+## Проверки
 
-Поле	            Описание	                                    Где используется
-sub	                Уникальный ID пользователя в Keycloak (UUID)	Идентификация пользователя, передаётся в X-User-Id
-email	            Email пользователя	                            Передаётся в X-User-Email
-preferred_username	Username	                                    Передаётся в X-User-Username
-realm_access.roles	Список глобальных ролей	                        Передаётся в X-User-Roles (для бэкенда)
-aud	                Аудитория (массив)	                            Gateway проверяет, что содержит my-gateway-client
-iss	                Издатель (Issuer)	                            Gateway проверяет, что совпадает KEYCLOAK_ISSUER_URL
-exp	                Время истечения	                                Проверяется Gateway
-iat	                Время выдачи	                                Для информации
+Из `authgateway` выполните `go test ./...` и `go vet ./...`.
+Тесты поднимают локальный JWKS и upstream с независимой JWT-проверкой. Они проверяют
+неизменность Authorization и URL, удаление всех X-User-*, отказ для отсутствующего,
+просроченного, неверно подписанного токена, неверных iss/aud, запрет azp-only,
+обязательность exp, nbf и отсутствие токена в логах/ответах, включая сбой upstream.
 
-
-Как Gateway обрабатывает токен:
-
-- Проверяет подпись через JWKS Keycloak.
-
-- Проверяет iss, aud, exp.
-
-- Извлекает sub, email, roles и добавляет их в заголовки прокси-запроса к бэкенду.
-
-
-6. Взаимодействие между компонентами
-
-6.1. Запрос от фронтенда к Gateway
-
-6.2. Gateway → Бэкенд
-
-После проверки токена Gateway создаёт новый запрос к бэкенду:
-
-GET /orders HTTP/1.1
-Host: backend:80
-X-User-Id: <sub>
-X-User-Email: <email>
-X-User-Roles: user,admin
-X-Forwarded-Host: gateway
-X-Forwarded-Proto: https
-
-Gateway удаляет префикс /api из пути перед отправкой к бэкенду.
-
-6.3. Бэкенд → Gateway
-Бэкенд возвращает ответ (JSON), Gateway передаёт его клиенту без изменений.
-
-
-
-Как это будет работать в вашей системе
-Пользователь регистрируется через Keycloak — заполняет username, email, firstName, lastName и, возможно, avatar_url (если вы добавите это поле в форму регистрации).
-
-При первом запросе к вашему бэкенду через Gateway:
-
-Бэкенд получает X-User-Id (sub), X-User-Email, X-User-Username и X-User-Roles.
-
-Если avatar_url сохранён в Keycloak, вы можете получить его через UserInfo endpoint (/realms/myrealm/protocol/openid-connect/userinfo) или если Gateway добавляет его в заголовки.
-
-Бэкенд создаёт запись в своей таблице users с полями:
-
-keycloak_id = X-User-Id
-
-email = X-User-Email
-
-login = X-User-Username
-
-avatar_url = (если передаётся через заголовок или отдельным запросом)
-
-name = можно позже запросить из Keycloak (firstName + lastName)
+Проверка реального стенда: запустите `docker compose config`, затем
+`docker compose up --build`; получите access token клиента `my-gateway-client`
+и вызовите `GET http://localhost:8080/api/v1/users/me` с Authorization.
+Ожидается `200` с локальным профилем после повторной проверки JWT backend.
+Без токена ожидается `401`. Подставленные `X-User-Id`/`X-User-Roles` не должны
+изменять возвращаемую идентичность. Не сохраняйте токен в истории команд или логах.

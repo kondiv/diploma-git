@@ -1,0 +1,67 @@
+/* Дизайн-токены лендинга. Значения перенесены из front/landing/Main.dc.html. */
+:root {
+  /* Шрифты */
+  --font-body: 'Manrope', 'Segoe UI', system-ui, sans-serif;
+  --font-heading: 'Space Grotesk', 'Segoe UI', sans-serif;
+
+  /* Акцент */
+  --brand-violet: #8b5cf6;
+  --brand-blue: #3b82f6;
+  --brand-primary: #7b4fec;
+  --brand-primary-hover: #6338d6;
+  --brand-gradient: linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
+
+  /* Светлые поверхности */
+  --surface-page: #fdfdff;
+  --surface-white: #ffffff;
+  --surface-soft: #f7f7fc;
+  --surface-card: #fbfaff;
+  --surface-violet-soft: #f1ecfe;
+  --surface-blue-soft: #eaf1fe;
+  --skeleton: #ededf6;
+  --skeleton-light: #f2f2f8;
+  --border-light: #e6e6f2;
+  --border-dashed: #d8d8e8;
+
+  /* Тёмные поверхности */
+  --surface-dark: #14172a;
+  --surface-dark-section: #171a2e;
+  --surface-ink: #20233a;
+
+  /* Текст на светлом */
+  --text-primary: #20233a;
+  --text-secondary: #5b5f79;
+  --text-body: #454a63;
+  --text-muted: #767c99;
+  --text-faded: #5f6480;
+
+  /* Текст на тёмном */
+  --text-on-dark: #ffffff;
+  --text-on-dark-soft: #f1f1f8;
+  --text-on-dark-secondary: #e6e7f5;
+  --text-on-dark-muted: #c7cae0;
+  --text-on-dark-faded: #aeb2cc;
+  --text-on-dark-dim: #8b90a8;
+  --text-on-dark-dimmer: #8b93be;
+  --accent-on-dark: #b79cfa;
+  --accent-on-dark-violet: #c9b6fb;
+  --accent-on-dark-blue: #9dc0fb;
+  --success: #5fdca6;
+  --success-bg: rgba(74, 222, 160, 0.14);
+  --icon-neutral: #a5aac4;
+
+  /* Скругления */
+  --radius-sm: 9px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 100px;
+
+  /* Тени */
+  --shadow-cta: 0 12px 28px rgba(123, 79, 236, 0.32);
+  --shadow-card: 0 16px 32px rgba(32, 35, 58, 0.08);
+
+  /* Сетка */
+  --container-max: 1200px;
+  --container-padding: 40px;
+}
