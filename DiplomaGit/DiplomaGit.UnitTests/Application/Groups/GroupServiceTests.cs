@@ -4,6 +4,8 @@ using DiplomaGit.Application.Contracts.Groups.Responses;
 using DiplomaGit.Application.Groups;
 using DiplomaGit.Application.Groups.Validation;
 using DiplomaGit.Application.Users.Interfaces;
+using DiplomaGit.Application.Users.Models;
+using DiplomaGit.Application.Users.Mappings;
 using DiplomaGit.Controllers;
 using DiplomaGit.Domain.Groups;
 using DiplomaGit.Domain.Users;
@@ -17,6 +19,27 @@ namespace DiplomaGit.UnitTests.Application.Groups;
 
 public sealed class GroupServiceTests
 {
+    [Fact]
+    public async Task UnverifiedUserCannotCreateGroupAndNewVerifiedProfileAllowsCreation()
+    {
+        // Arrange
+        _admin.SynchronizeIdentity("admin", "admin@example.com", false);
+        // Act
+        var denied = await _service.CreateAsync(new CreateGroupRequest { Name = "Denied" });
+        // Assert
+        Assert.Equal("User.EmailVerificationRequired", denied.FirstError.Code);
+        Assert.Equal(ErrorType.Forbidden, denied.FirstError.Type);
+        _groupRepository.Verify(x => x.Add(It.IsAny<Group>()), Times.Never);
+        _unitOfWork.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        _admin.SynchronizeIdentity("admin", "admin@example.com", true);
+        // Act
+        var allowed = await _service.CreateAsync(new CreateGroupRequest { Name = "Allowed" });
+        // Assert
+        Assert.False(allowed.IsError);
+        _groupRepository.Verify(x => x.Add(It.IsAny<Group>()), Times.Once);
+    }
+
     private readonly User _admin = NewUser("admin");
     private readonly User _member = NewUser("member");
     private readonly Mock<ICurrentUserProvider> _currentUserProvider = new();
@@ -51,6 +74,14 @@ public sealed class GroupServiceTests
                 [_member.Id] = _member.DisplayName
             });
 
+        _groupRepository.Setup(repository => repository.GetMemberProfilesAsync(
+                It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new Dictionary<Guid, PublicUserProfile>
+            {
+                [_admin.Id] = UserMapper.ToPublicProfile(_admin),
+                [_member.Id] = UserMapper.ToPublicProfile(_member)
+            });
+
         _unitOfWork
             .Setup(unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync((ErrorOr<Success>)Result.Success);
@@ -59,6 +90,32 @@ public sealed class GroupServiceTests
             _currentUserProvider.Object,
             _groupRepository.Object,
             _unitOfWork.Object);
+    }
+
+    [Fact]
+    public async Task MemberSeesOtherMembersAvatarAndItsReplacementOrRemovalWithoutLeakingStorageKey()
+    {
+        // Arrange
+        ActAs(_member);
+        _admin.SetAvatar("users/admin/avatars/first.png");
+        // Act
+        var first = await _service.GetAsync(_group.Id);
+        _admin.SetAvatar("users/admin/avatars/second.png");
+        var second = await _service.GetAsync(_group.Id);
+        _admin.RemoveAvatar();
+        var removed = await _service.GetAsync(_group.Id);
+        // Assert
+        Assert.False(first.IsError);
+        var firstAvatar = first.Value.Members.Single(x => x.UserId == _admin.Id).AvatarUrl;
+        var secondAvatar = second.Value.Members.Single(x => x.UserId == _admin.Id).AvatarUrl;
+        Assert.StartsWith($"/api/v1/users/{_admin.Id:D}/avatar?v=", firstAvatar);
+        Assert.EndsWith("&cache=2", firstAvatar);
+        Assert.DoesNotContain("first.png", firstAvatar);
+        Assert.NotEqual(firstAvatar, secondAvatar);
+        Assert.Null(removed.Value.Members.Single(x => x.UserId == _admin.Id).AvatarUrl);
+        Assert.Null(first.Value.Members.Single(x => x.UserId == _member.Id).AvatarUrl);
+        _groupRepository.Verify(x => x.GetMemberProfilesAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()), Times.Exactly(3));
+        _groupRepository.Verify(x => x.GetMemberNamesAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -549,6 +606,6 @@ public sealed class GroupServiceTests
         name,
         name,
         name,
-        email: null,
-        emailVerified: false);
+        email: $"{name}@example.com",
+        emailVerified: true);
 }

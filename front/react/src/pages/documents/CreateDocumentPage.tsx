@@ -23,7 +23,7 @@ export function CreateDocumentPage() {
   const toast = useToast();
   const [searchParams] = useSearchParams();
 
-  const groups = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id]);
+  const groups = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id], { sync: ['Group'] });
   const styleList = useApiQuery((signal) => stylesApi.list(signal), []);
 
   const [title, setTitle] = useState('');

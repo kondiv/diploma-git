@@ -12,6 +12,7 @@
 - [product-requirements.md](product-requirements.md) — продукт, роли и функциональные требования.
 - [architecture.md](architecture.md) — компоненты, потоки запросов и границы ответственности.
 - [development.md](development.md) — запуск, проверки и соглашения разработки.
+- [realtime-state-sync.md](realtime-state-sync.md) — контракт SignalR для состояния групп, работ, приглашений и передачи администрирования; очередь доставки и восстановление.
 - [documents-and-styles.md](documents-and-styles.md) — сущности документа, шаблона структуры и стиля, JSON-форматы, инварианты и границы реализации.
 - [document-versioning.md](document-versioning.md) — принятая архитектура хранения, Git-версий, черновиков, merge и проекций для чтения.
 - [style-profile-gost-7-32-2017.md](style-profile-gost-7-32-2017.md) — принятая конфигурация системного профиля оформления по ГОСТ 7.32-2017.

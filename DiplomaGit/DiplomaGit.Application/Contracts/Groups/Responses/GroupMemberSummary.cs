@@ -9,6 +9,8 @@ public sealed record GroupMemberSummary
 
     public required string Name { get; init; }
 
+    public string? AvatarUrl { get; init; }
+
     public required bool IsAdmin { get; init; }
 
     [JsonConverter(typeof(JsonStringEnumConverter<GroupRole>))]

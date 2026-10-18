@@ -9,6 +9,8 @@ public class AppDbContext : DbContext
 {
     public DbSet<Group> Groups => Set<Group>();
 
+    public DbSet<StateChange> StateChanges => Set<StateChange>();
+
     public DbSet<Document> Documents => Set<Document>();
 
     public DbSet<DocumentUserAccess> DocumentUserAccesses => Set<DocumentUserAccess>();
@@ -39,6 +41,25 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
+        SaveChangesAsync(true, cancellationToken);
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var changes = await StateChangeCapture.CaptureAsync(this, cancellationToken);
+        StateChanges.AddRange(changes);
+        try
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+        catch
+        {
+            foreach (var change in changes)
+                Entry(change).State = EntityState.Detached;
+            throw;
+        }
     }
 
 }

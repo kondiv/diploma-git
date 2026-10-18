@@ -20,7 +20,7 @@ interface GroupInvitationsPanelProps {
 /** Приглашения группы: отправка, повторная отправка, отмена и адресная ссылка. Для администратора и Manager. */
 export function GroupInvitationsPanel({ groupId }: GroupInvitationsPanelProps) {
   const toast = useToast();
-  const query = useApiQuery((signal) => invitationsApi.listForGroup(groupId, signal), [groupId]);
+  const query = useApiQuery((signal) => invitationsApi.listForGroup(groupId, signal), [groupId], { sync: ['Group', 'Invitation'] });
   const [busy, setBusy] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<Invitation | null>(null);
 

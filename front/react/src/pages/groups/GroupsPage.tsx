@@ -72,9 +72,10 @@ export function GroupsPage() {
   // Все страницы API: фильтр по роли применяется на клиенте и не должен терять группы за первой сотней.
   const groups = useApiQuery((signal) => groupsApi.listAll(debouncedSearch, signal), [debouncedSearch], {
     keepPreviousData: true,
+    sync: ['Group'],
   });
   // Роли текущего пользователя — одним запросом, без загрузки деталей каждой группы.
-  const memberships = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id]);
+  const memberships = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id], { sync: ['Group'] });
 
   const membershipById = useMemo(
     () => new Map((memberships.data ?? []).map((item) => [item.groupId, item])),

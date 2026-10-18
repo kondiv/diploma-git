@@ -51,6 +51,7 @@ export interface Group {
 export interface GroupMemberSummary {
   userId: string;
   name: string;
+  avatarUrl: string | null;
   isAdmin: boolean;
   role: GroupRole;
 }

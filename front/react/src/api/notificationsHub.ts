@@ -1,12 +1,13 @@
 import { buildApiUrl, currentAccessToken } from './client';
 import { NOTIFICATION_CHANGED_EVENT, NOTIFICATIONS_HUB_PATH } from './notifications';
 import type { AppNotification } from './types';
+import { receiveStateChange, restoreStateAfterConnect, type StateChangedEvent } from './stateSync';
 
 /**
  * Минимальный клиент SignalR JSON Hub Protocol поверх WebSocket.
  *
- * Хаб backend разрешает только транспорт WebSocket, а клиенту нужно одно серверное событие
- * `NotificationChanged`, поэтому negotiate пропускается (как `skipNegotiation` в официальном
+ * Хаб backend разрешает только транспорт WebSocket; события `NotificationChanged` и
+ * `StateChanged` не требуют вызовов сервера, поэтому negotiate пропускается (как `skipNegotiation` в официальном
  * клиенте) и отдельная зависимость не нужна. Протокол: JSON-сообщения, разделённые 0x1E;
  * рукопожатие `{"protocol":"json","version":1}`; type 1 — вызов, 6 — ping, 7 — закрытие.
  *
@@ -78,6 +79,9 @@ export function connectNotificationsHub(handlers: HubHandlers): () => void {
   const handle = (message: HubMessage) => {
     switch (message.type) {
       case 1:
+        if (message.target === 'StateChanged' && message.arguments?.[0]) {
+          receiveStateChange(message.arguments[0] as StateChangedEvent);
+        }
         if (message.target === NOTIFICATION_CHANGED_EVENT && message.arguments?.[0]) {
           handlers.onNotification(message.arguments[0] as AppNotification);
         }
@@ -147,6 +151,7 @@ export function connectNotificationsHub(handlers: HubHandlers): () => void {
           }, KEEP_ALIVE_MS);
           handlers.onStatus?.('connected');
           handlers.onConnected();
+          restoreStateAfterConnect();
           continue;
         }
         handle(message as HubMessage);

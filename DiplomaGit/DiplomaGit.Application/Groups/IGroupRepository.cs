@@ -1,6 +1,7 @@
 using DiplomaGit.Application.Contracts.Groups.Responses;
 using DiplomaGit.Application.Contracts.Users.Responses;
 using DiplomaGit.Domain.Groups;
+using DiplomaGit.Application.Users.Models;
 
 namespace DiplomaGit.Application.Groups;
 
@@ -29,6 +30,10 @@ public interface IGroupRepository
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyDictionary<Guid, string>> GetMemberNamesAsync(
+        IReadOnlyCollection<Guid> userIds,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, PublicUserProfile>> GetMemberProfilesAsync(
         IReadOnlyCollection<Guid> userIds,
         CancellationToken cancellationToken = default);
 

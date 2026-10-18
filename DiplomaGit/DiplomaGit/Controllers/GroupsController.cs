@@ -16,6 +16,7 @@ public sealed class GroupsController(IGroupService groupService) : ControllerBas
     /// <summary>Создаёт группу. Инициатор становится её администратором и участником с ролью Member.</summary>
     [HttpPost]
     [ProducesResponseType(typeof(GroupResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<GroupResponse>> CreateGroup(
         [FromBody] CreateGroupRequest request,
