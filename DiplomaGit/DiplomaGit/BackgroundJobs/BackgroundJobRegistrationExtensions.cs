@@ -10,6 +10,12 @@ public static class BackgroundJobRegistrationExtensions
     {
         services.AddQuartz(options =>
         {
+            var stateChangeJob = new JobKey(nameof(StateChangeDeliveryJob));
+            options.AddJob<StateChangeDeliveryJob>(job => job.WithIdentity(stateChangeJob));
+            options.AddTrigger(trigger => trigger.ForJob(stateChangeJob)
+                .WithIdentity("state-change-delivery-trigger").StartNow()
+                .WithSimpleSchedule(schedule => schedule.WithIntervalInSeconds(1).RepeatForever()));
+
             var avatarDeletionJob = new JobKey(nameof(AvatarDeletionJob));
             options.AddJob<AvatarDeletionJob>(job => job.WithIdentity(avatarDeletionJob));
             options.AddTrigger(trigger => trigger

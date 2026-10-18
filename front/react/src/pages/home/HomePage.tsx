@@ -168,7 +168,7 @@ export function HomePage() {
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<PendingAction>(null);
 
-  const server = useApiQuery((signal) => loadDocumentEntries(user.id, signal), [user.id]);
+  const server = useApiQuery((signal) => loadDocumentEntries(user.id, signal), [user.id], { sync: ['Group', 'Document'] });
 
   const needle = query.trim().toLocaleLowerCase('ru');
   const matches = (title: string) => !needle || title.toLocaleLowerCase('ru').includes(needle);

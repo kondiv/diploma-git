@@ -23,6 +23,8 @@ public sealed class InvitationLinkGeneratorTests
 
     [Theory]
     [InlineData("https://app.test", "https://app.test/invitations/")]
+    [InlineData("http://localhost:4000", "http://localhost:4000/invitations/")]
+    [InlineData("http://localhost:3000", "http://localhost:3000/invitations/")]
     [InlineData("https://app.test/", "https://app.test/invitations/")]
     [InlineData("https://app.test/diploma/", "https://app.test/diploma/invitations/")]
     public void LinksPreserveTheConfiguredApplicationBasePath(string appUrl, string expectedPrefix)

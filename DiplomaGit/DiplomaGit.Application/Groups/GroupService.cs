@@ -21,6 +21,9 @@ public sealed class GroupService(
         if (currentUser.IsError)
             return currentUser.Errors;
 
+        if (!currentUser.Value.EmailVerified)
+            return Users.Errors.UserErrors.EmailVerificationRequired;
+
         var group = Group.Create(request.Name, currentUser.Value.Id);
         groupRepository.Add(group);
 
@@ -78,11 +81,11 @@ public sealed class GroupService(
         if (!context.Value.Group.EnsureMember(context.Value.CurrentUserId))
             return GroupErrors.NotFound;
 
-        var names = await groupRepository.GetMemberNamesAsync(
+        var profiles = await groupRepository.GetMemberProfilesAsync(
             context.Value.Group.Members.Select(member => member.UserId).ToArray(),
             cancellationToken);
 
-        return GroupMapper.ToDetails(context.Value.Group, names);
+        return GroupMapper.ToDetails(context.Value.Group, profiles);
     }
 
     public async Task<ErrorOr<GroupMembershipResponse>> GetMemberAsync(

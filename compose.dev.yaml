@@ -5,6 +5,12 @@
 #
 # Фронтенд доступен на http://localhost:3000 (внутри контейнера — 5173).
 services:
+  diplomagit:
+    environment:
+      Invitations__PublicAppUrl: http://localhost:3000
+  gateway:
+    environment:
+      ALLOWED_ORIGINS: http://localhost:3000
   frontend:
     build:
       target: dev

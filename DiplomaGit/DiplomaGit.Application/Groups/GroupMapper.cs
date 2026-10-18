@@ -1,5 +1,7 @@
 using DiplomaGit.Application.Contracts.Groups.Responses;
 using DiplomaGit.Domain.Groups;
+using DiplomaGit.Application.Users.Mappings;
+using DiplomaGit.Application.Users.Models;
 using Riok.Mapperly.Abstractions;
 
 namespace DiplomaGit.Application.Groups;
@@ -19,7 +21,8 @@ public static partial class GroupMapper
     public static partial GroupMemberSummary ToMemberSummary(
         GroupMember source,
         string name,
-        bool isAdmin);
+        bool isAdmin,
+        string? avatarUrl);
 
     private static partial GroupDetailsResponse ToDetailsResponse(
         Group source,
@@ -27,14 +30,15 @@ public static partial class GroupMapper
 
     public static GroupDetailsResponse ToDetails(
         Group group,
-        IReadOnlyDictionary<Guid, string> memberNames)
+        IReadOnlyDictionary<Guid, PublicUserProfile> memberProfiles)
     {
         var members = group.Members
             .OrderBy(member => member.UserId)
             .Select(member => ToMemberSummary(
                 member,
-                memberNames[member.UserId],
-                member.UserId == group.AdminUserId))
+                memberProfiles[member.UserId].DisplayName,
+                member.UserId == group.AdminUserId,
+                UserAvatarUrl.Create(member.UserId, memberProfiles[member.UserId].AvatarVersion)))
             .ToArray();
 
         return ToDetailsResponse(group, members);

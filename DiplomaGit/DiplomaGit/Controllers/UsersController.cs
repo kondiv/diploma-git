@@ -150,5 +150,5 @@ public sealed class UsersController(
         avatarVersion is null
             ? null
             : Url.Action(nameof(GetAvatar), values: new { userId, v = avatarVersion, cache = 2 })
-                ?? $"/api/v1/users/{userId:D}/avatar?v={avatarVersion}&cache=2";
+                ?? UserAvatarUrl.Create(userId, avatarVersion);
 }

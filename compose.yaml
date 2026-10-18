@@ -16,6 +16,7 @@ services:
       Jwt__RequireHttpsMetadata: "false"
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=diplomagit;Username=diplomagit;Password=diplomagit"
       S3__ServiceUrl: "http://minio:9000"
+      Invitations__PublicAppUrl: http://localhost:4000
     ports:
       - "5000:5000"
     depends_on:
@@ -112,7 +113,7 @@ services:
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/myrealm/protocol/openid-connect/certs
       KEYCLOAK_AUDIENCE: my-gateway-client
       BACKEND_URL: http://diplomagit:5000
-      ALLOWED_ORIGINS: http://localhost:3000
+      ALLOWED_ORIGINS: http://localhost:4000
       RATE_LIMIT_RPS: "2"
       RATE_LIMIT_BURST: "10"
     depends_on:

@@ -18,6 +18,44 @@ namespace DiplomaGit.UnitTests.Application.Groups;
 
 public sealed class CollaborationServiceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnverifiedSenderCannotSendOrResendAndDoesNotTouchExistingPending(bool explicitResend)
+    {
+        // Arrange
+        var invitation = GroupInvitation.Create(_group.Id, _admin.Id, _recipient.Email!, 3, DateTime.UtcNow);
+        var expiry = invitation.ExpiresAtUtc;
+        var updated = invitation.UpdatedAtUtc;
+        _repository.Setup(x => x.GetPendingAsync(_group.Id, _recipient.NormalizedEmail!, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(invitation);
+        _repository.Setup(x => x.GetInvitationAsync(invitation.Id, It.IsAny<CancellationToken>())).ReturnsAsync(invitation);
+        _admin.SynchronizeIdentity("admin", _admin.Email, false);
+
+        // Act
+        var result = explicitResend
+            ? await _service.ResendAsync(_group.Id, invitation.Id, new ResendInvitationRequest(10))
+            : await _service.SendAsync(_group.Id, new SendInvitationRequest(_recipient.Email!, 10));
+
+        // Assert
+        Assert.Equal("User.EmailVerificationRequired", result.FirstError.Code);
+        Assert.Equal(ErrorType.Forbidden, result.FirstError.Type);
+        Assert.Equal(expiry, invitation.ExpiresAtUtc);
+        Assert.Equal(updated, invitation.UpdatedAtUtc);
+        Assert.Empty(_notifications);
+        _repository.Verify(x => x.Add(It.IsAny<GroupInvitation>()), Times.Never);
+        _groupRepository.Verify(x => x.GetAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        _admin.SynchronizeIdentity("admin", _admin.Email, true);
+        // Act
+        var allowed = explicitResend
+            ? await _service.ResendAsync(_group.Id, invitation.Id, new ResendInvitationRequest(10))
+            : await _service.SendAsync(_group.Id, new SendInvitationRequest(_recipient.Email!, 10));
+        // Assert
+        Assert.False(allowed.IsError);
+        Assert.Equal(10, invitation.Lifetime);
+    }
+
     [Fact]
     public async Task LinkFailureIsReturnedInsteadOfASuccessfulInvitationResponse()
     {
@@ -218,8 +256,8 @@ public sealed class CollaborationServiceTests
         var result = await _service.SendAsync(group.Id, new(" TEST@MAIL.COM ", 3));
 
         // Assert
-        Assert.Equal("Invitations.AlreadyMember", result.FirstError.Code);
-        Assert.Equal(ErrorType.Conflict, result.FirstError.Type);
+        Assert.Equal(verified ? "Invitations.AlreadyMember" : "User.EmailVerificationRequired", result.FirstError.Code);
+        Assert.Equal(verified ? ErrorType.Conflict : ErrorType.Forbidden, result.FirstError.Type);
         _repository.Verify(x => x.Add(It.IsAny<GroupInvitation>()), Times.Never);
         _notificationRepository.Verify(x => x.Add(It.IsAny<Notification>()), Times.Never);
     }

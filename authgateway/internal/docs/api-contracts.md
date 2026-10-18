@@ -53,6 +53,8 @@ avatarUrl. `UserGroupMembershipResponse`: groupId, groupName, isAdmin, role.
 
 ## Группы
 
+`GET /groups/{g}` возвращает `members[].avatarUrl` (string/null) для каждого участника. Адрес относительный, `/api/v1/users/{u}/avatar?v=...&cache=2`; изображение запрашивается с bearer-токеном через gateway. Это дополнение к `userId`, `name`, `isAdmin`, `role`; внутренних ключей S3 в ответе нет. Следующее чтение группы отражает замену/удаление аватара.
+
 `g` — UUID группы, `u` — UUID пользователя. Роли: Member, Reviewer, Manager.
 
 | Метод | Путь | Запрос | Успешный ответ |
@@ -126,7 +128,7 @@ HTTP upstream-заглушку и Gateway handler с JWT/JWKS. Проверяю�
 Для всех действует проверка realm role user/admin. Только GET hub допускает
 access_token в query для браузерного WebSocket; токен проверяется, удаляется
 из query и передаётся backend в Authorization. Negotiate требует Authorization.
-DTO и бизнес-проверки определены в backend и docs/group-invitations-implementation.md.
+DTO и бизнес-проверки определены в backend. Создание группы и отправка/повторная отправка приглашений требуют подтверждённого email из валидированного JWT: иначе 403 ProblemDetails с кодом `User.EmailVerificationRequired`. Отмена и чтение новых ограничений не получают. Hub также доставляет `StateChanged` (`id`, `kind`: `Group`/`Document`/`Invitation`, `changedAtUtc`) через личный серверный канал. Payload не содержит данных ресурсов; после события/reconnect клиент перечитывает авторизованный HTTP API. Полный контракт и условия доставки ≤5 секунд: [realtime-state-sync.md](../../../docs/realtime-state-sync.md).
 Контрактные тесты используют upstream-заглушку; WebSocket проверяется отдельным
 тестом туннеля. Новые маршруты на живом стенде в этой задаче не проверялись.
 
