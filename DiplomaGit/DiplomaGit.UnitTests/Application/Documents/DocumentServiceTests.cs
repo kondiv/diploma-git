@@ -82,6 +82,12 @@ public sealed class DocumentServiceTests
             addedDocument.StorageKey,
             It.IsAny<byte[]>(),
             It.IsAny<CancellationToken>()), Times.Once);
+        _documentContentCodec.Verify(codec => codec.Write(
+            It.Is<DocumentContent>(content =>
+                content.Blocks.Count == 1
+                && content.Blocks.Single().Type == DocumentBlockType.StructuralHeading
+                && content.Blocks.Single().Text == "СОДЕРЖАНИЕ"),
+            null), Times.Once);
     }
 
     [Fact]
@@ -171,7 +177,11 @@ public sealed class DocumentServiceTests
         Assert.Equal(style.Id, document.StyleId);
         _documentContentCodec.Verify(codec => codec.Write(
             It.IsAny<DocumentContent>(),
-            style.Definition), Times.Once);
+            It.Is<DocumentStyleDefinition>(definition =>
+                definition.SchemaVersion == DocumentStyleDefinition.CurrentSchemaVersion
+                && definition.Layout.Page.MarginLeftMm == style.Definition.Layout.Page.MarginLeftMm
+                && definition.BlockStyles.Get(SemanticBlockKind.Body).Paragraph.FontFamily
+                    == style.Definition.BlockStyles.Get(SemanticBlockKind.Body).Paragraph.FontFamily)), Times.Once);
     }
 
     [Fact]
@@ -361,8 +371,10 @@ public sealed class DocumentServiceTests
             It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Fact]
-    public async Task EditPermissionAllowsUpdatingPersonalDocument()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EditPermissionAllowsUpdatingPersonalDocument(bool sendUnchangedStyle)
     {
         var style = DocumentStyle.CreatePersonal(
             "Стиль владельца",
@@ -389,7 +401,7 @@ public sealed class DocumentServiceTests
         var result = await _service.UpdateAsync(document.Id, new UpdateDocumentRequest
         {
             Title = "Новая версия",
-            StyleId = null,
+            StyleId = sendUnchangedStyle ? style.Id : null,
             Content = Content("Содержимое")
         });
 
@@ -631,6 +643,39 @@ public sealed class DocumentServiceTests
         _documentRepository.Verify(
             repository => repository.AddShareLink(It.IsAny<DocumentShareLink>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task FailedStyleSaveKeepsTheOldFileAndDeletesOnlyTheNewUpload()
+    {
+        // Arrange
+        var document = Document.CreateDraft("Работа", _owner.Id, null);
+        document.AttachContent("documents/original.docx");
+        SetupDocument(document, true);
+        var style = DocumentStyle.CreatePersonal("Мой стиль", _owner.Id, DocumentStyleDefinition.Gost7322017());
+        _documentRepository.Setup(repository => repository.GetStyleAsync(style.Id, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(style);
+        var content = new DocumentContent { Blocks = [new DocumentBlock
+        {
+            Type = DocumentBlockType.Paragraph, Text = "Выделено",
+            Runs = [new DocumentTextRun { Text = "Выделено", Bold = true }]
+        }] };
+        _documentFileStorage.Setup(storage => storage.DownloadAsync("documents/original.docx", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ErrorOr<StoredDocumentFile>)new StoredDocumentFile([1, 2, 3], "application/docx"));
+        _documentContentCodec.Setup(codec => codec.Read(It.IsAny<byte[]>())).Returns((ErrorOr<DocumentContent>)content);
+        _unitOfWork.Setup(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ErrorOr<Success>)Error.Failure("Persistence.SaveFailed", "Сбой сохранения"));
+
+        // Act
+        var result = await _service.ApplyStyleAsync(document.Id, new ApplyDocumentStyleRequest { StyleId = style.Id });
+
+        // Assert
+        Assert.Equal("Persistence.SaveFailed", result.FirstError.Code);
+        _documentContentCodec.Verify(codec => codec.Write(content, It.IsAny<DocumentStyleDefinition>()), Times.Once);
+        _documentFileStorage.Verify(storage => storage.DeleteAsync("documents/original.docx", It.IsAny<CancellationToken>()), Times.Never);
+        _documentFileStorage.Verify(storage => storage.DeleteAsync(It.Is<string>(key => key != "documents/original.docx"),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWork.Verify(work => work.ClearTrackedChanges(), Times.Once);
     }
 
     private void SetupDocument(Document document, bool trackChanges) =>

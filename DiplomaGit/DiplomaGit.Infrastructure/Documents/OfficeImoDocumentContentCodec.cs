@@ -15,9 +15,10 @@ public sealed class OfficeImoDocumentContentCodec : IDocumentContentCodec
     {
         try
         {
+            style ??= DocumentStyleDefinition.Gost7322017();
             using var document = WordDocument.Create();
             if (style is not null)
-                ApplyPageStyle(document, style.Page);
+                ApplyDocumentLayout(document, style.Layout);
 
             foreach (var block in content.Blocks)
             {
@@ -25,27 +26,23 @@ public sealed class OfficeImoDocumentContentCodec : IDocumentContentCodec
                 paragraph.Style = block.Type switch
                 {
                     DocumentBlockType.Paragraph => WordParagraphStyles.Normal,
+                    DocumentBlockType.StructuralHeading => WordParagraphStyles.Heading1,
                     DocumentBlockType.Heading1 => WordParagraphStyles.Heading1,
                     DocumentBlockType.Heading2 => WordParagraphStyles.Heading2,
-                    _ => throw new ArgumentOutOfRangeException(
-                        nameof(content),
-                        block.Type,
-                        "Неизвестный тип блока документа.")
+                    DocumentBlockType.Heading3 => WordParagraphStyles.Heading3,
+                    DocumentBlockType.Heading4 => WordParagraphStyles.Heading4,
+                    _ when Enum.IsDefined(block.Type) => WordParagraphStyles.Normal,
+                    _ => throw new ArgumentOutOfRangeException(nameof(content))
                 };
 
                 if (style is not null)
                 {
-                    var paragraphStyle = block.Type switch
-                    {
-                        DocumentBlockType.Heading1 => style.Heading1,
-                        DocumentBlockType.Heading2 => style.Heading2,
-                        _ => style.Body
-                    };
+                    var paragraphStyle = WordDocumentFormatting.GetBlockStyle(style, block.Type).Paragraph;
                     ApplyParagraphStyle(paragraph, paragraphStyle);
                 }
             }
 
-            return document.ToBytes();
+            return WordDocumentFormatting.Write(document.ToBytes(), content, style);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -57,22 +54,7 @@ public sealed class OfficeImoDocumentContentCodec : IDocumentContentCodec
     {
         try
         {
-            using var input = new MemoryStream(content, writable: false);
-            using var document = WordDocument.Load(input);
-            var blocks = document.Paragraphs
-                .Select(paragraph => new DocumentBlock
-                {
-                    Type = paragraph.Style switch
-                    {
-                        WordParagraphStyles.Heading1 => DocumentBlockType.Heading1,
-                        WordParagraphStyles.Heading2 => DocumentBlockType.Heading2,
-                        _ => DocumentBlockType.Paragraph
-                    },
-                    Text = paragraph.Text
-                })
-                .ToArray();
-
-            return new DocumentContent { Blocks = blocks };
+            return WordDocumentFormatting.Read(content);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -80,19 +62,104 @@ public sealed class OfficeImoDocumentContentCodec : IDocumentContentCodec
         }
     }
 
-    private static void ApplyPageStyle(
+    private static void ApplyDocumentLayout(
         WordDocument document,
-        PageLayoutDefinition style)
+        DocumentLayoutDefinition layout)
     {
         var section = document.Sections[0];
-        section.PageSettings.PageSize = WordPageSize.A4;
-        section.PageSettings.Orientation = style.Orientation == PageOrientation.Landscape
+        var page = layout.Page;
+        document.Settings.Language = layout.DefaultLanguageTag;
+        document.Settings.MirrorMargins = page.MirrorMargins;
+        section.PageSettings.PageSize = page.Size == PageSize.A3
+            ? WordPageSize.A3
+            : WordPageSize.A4;
+        section.PageSettings.Orientation = page.Orientation == PageOrientation.Landscape
             ? OfficePageOrientation.Landscape
             : OfficePageOrientation.Portrait;
-        section.Margins.LeftCentimeters = (double)(style.MarginLeftMm / 10m);
-        section.Margins.RightCentimeters = (double)(style.MarginRightMm / 10m);
-        section.Margins.TopCentimeters = (double)(style.MarginTopMm / 10m);
-        section.Margins.BottomCentimeters = (double)(style.MarginBottomMm / 10m);
+        section.Margins.LeftCentimeters = (double)(page.MarginLeftMm / 10m);
+        section.Margins.RightCentimeters = (double)(page.MarginRightMm / 10m);
+        section.Margins.TopCentimeters = (double)(page.MarginTopMm / 10m);
+        section.Margins.BottomCentimeters = (double)(page.MarginBottomMm / 10m);
+        section.Margins.Gutter = (uint)MillimetersToTwips(page.GutterMm);
+        section.ColumnCount = page.Columns.Count;
+        section.ColumnsSpace = MillimetersToTwips(page.Columns.SpacingMm);
+        section.HasColumnSeparator = page.Columns.Separator;
+
+        ApplyHeadersAndFooters(document, section, layout.HeaderFooter);
+        ApplyPageNumbering(section, layout.PageNumbering);
+    }
+
+    private static void ApplyHeadersAndFooters(
+        WordDocument document,
+        WordSection section,
+        HeaderFooterDefinition settings)
+    {
+        section.DifferentFirstPage = settings.DifferentFirstPage;
+        section.DifferentOddAndEvenPages = settings.DifferentOddAndEvenPages;
+        document.DifferentOddAndEvenPages = settings.DifferentOddAndEvenPages;
+        section.Margins.HeaderDistance = (uint)MillimetersToTwips(settings.HeaderDistanceMm);
+        section.Margins.FooterDistance = (uint)MillimetersToTwips(settings.FooterDistanceMm);
+
+        AddHeaderFooterContent(section, WordHeaderFooterType.Default, settings.Header, settings.Footer);
+        if (settings.DifferentOddAndEvenPages)
+            AddHeaderFooterContent(section, WordHeaderFooterType.Even,
+                settings.EvenPageHeader ?? settings.Header, settings.EvenPageFooter ?? settings.Footer);
+        if (settings.DifferentFirstPage)
+            AddHeaderFooterContent(section, WordHeaderFooterType.First,
+                settings.FirstPageHeader ?? HeaderFooterContentDefinition.Empty,
+                settings.FirstPageFooter ?? HeaderFooterContentDefinition.Empty);
+    }
+
+    private static void AddHeaderFooterContent(WordSection section, WordHeaderFooterType type,
+        HeaderFooterContentDefinition header, HeaderFooterContentDefinition footer)
+    {
+        if (header.Enabled)
+        {
+            var paragraph = section
+                .GetOrCreateHeader(type)
+                .AddParagraph(header.Text);
+            ApplyParagraphStyle(paragraph, header.Paragraph);
+            paragraph.ParagraphAlignment = MapAlignment(header.Alignment);
+        }
+
+        if (footer.Enabled)
+        {
+            var paragraph = section
+                .GetOrCreateFooter(type)
+                .AddParagraph(footer.Text);
+            ApplyParagraphStyle(paragraph, footer.Paragraph);
+            paragraph.ParagraphAlignment = MapAlignment(footer.Alignment);
+        }
+    }
+
+    private static void ApplyPageNumbering(WordSection section, PageNumberingDefinition settings)
+    {
+        if (!settings.Enabled)
+            return;
+
+        section.DifferentFirstPage = section.DifferentFirstPage || !settings.ShowOnFirstPage;
+        section.AddPageNumbering(settings.StartAt, MapPageNumberFormat(settings.Format));
+        var inHeader = settings.Position is PageNumberPosition.TopLeft
+            or PageNumberPosition.TopCenter
+            or PageNumberPosition.TopRight;
+        List<WordHeaderFooterType> types = [WordHeaderFooterType.Default];
+        if (section.DifferentOddAndEvenPages) types.Add(WordHeaderFooterType.Even);
+        if (section.DifferentFirstPage && settings.ShowOnFirstPage) types.Add(WordHeaderFooterType.First);
+        foreach (var type in types)
+        {
+            var container = inHeader
+                ? (WordHeaderFooter)section.GetOrCreateHeader(type)
+                : section.GetOrCreateFooter(type);
+            var pageNumber = container.AddParagraph(settings.Prefix);
+            pageNumber.AddPageNumber();
+            pageNumber.AddText(settings.Suffix);
+            pageNumber.ParagraphAlignment = settings.Position switch
+            {
+                PageNumberPosition.TopLeft or PageNumberPosition.BottomLeft => WordParagraphAlignment.Left,
+                PageNumberPosition.TopRight or PageNumberPosition.BottomRight => WordParagraphAlignment.Right,
+                _ => WordParagraphAlignment.Center
+            };
+        }
     }
 
     private static void ApplyParagraphStyle(
@@ -101,21 +168,22 @@ public sealed class OfficeImoDocumentContentCodec : IDocumentContentCodec
     {
         paragraph.FontFamily = style.FontFamily;
         paragraph.FontSizePoints = (double)style.FontSizePt;
+        paragraph.Spacing = (int)Math.Round(style.CharacterSpacingPt * 20m, MidpointRounding.AwayFromZero);
         paragraph.ColorHex = style.Color.TrimStart('#');
         paragraph.Bold = style.Bold;
         paragraph.Italic = style.Italic;
         paragraph.Underline = style.Underline
             ? WordUnderlineStyle.Single
             : WordUnderlineStyle.None;
-        paragraph.ParagraphAlignment = style.Alignment switch
+        paragraph.Strike = style.StrikeThrough;
+        paragraph.CapsStyle = style.TextTransform switch
         {
-            TextAlignment.Center => WordParagraphAlignment.Center,
-            TextAlignment.Right => WordParagraphAlignment.Right,
-            TextAlignment.Justify => WordParagraphAlignment.Both,
-            _ => WordParagraphAlignment.Left
+            TextTransform.Uppercase => WordCapsStyle.Caps,
+            _ when style.SmallCaps => WordCapsStyle.SmallCaps,
+            _ => WordCapsStyle.None
         };
-        paragraph.LineSpacingRule = WordLineSpacingRule.Auto;
-        paragraph.LineSpacing = (int)(style.LineSpacing * 240m);
+        paragraph.ParagraphAlignment = MapAlignment(style.Alignment);
+        ApplyLineSpacing(paragraph, style.LineSpacing);
         paragraph.IndentationFirstLinePoints = MillimetersToPoints(style.FirstLineIndentMm);
         paragraph.IndentationBeforePoints = MillimetersToPoints(style.LeftIndentMm);
         paragraph.IndentationAfterPoints = MillimetersToPoints(style.RightIndentMm);
@@ -123,8 +191,44 @@ public sealed class OfficeImoDocumentContentCodec : IDocumentContentCodec
         paragraph.LineSpacingAfterPoints = MillimetersToPoints(style.SpaceAfterMm);
         paragraph.PageBreakBefore = style.PageBreakBefore;
         paragraph.KeepWithNext = style.KeepWithNext;
+        paragraph.KeepLinesTogether = style.KeepLinesTogether;
+        paragraph.AvoidWidowAndOrphan = style.WidowControl;
     }
+
+    private static void ApplyLineSpacing(WordParagraph paragraph, LineSpacingDefinition spacing)
+    {
+        paragraph.LineSpacingRule = spacing.Mode switch
+        {
+            LineSpacingMode.Exact => WordLineSpacingRule.Exact,
+            LineSpacingMode.AtLeast => WordLineSpacingRule.AtLeast,
+            _ => WordLineSpacingRule.Auto
+        };
+        if (spacing.Mode == LineSpacingMode.Multiple)
+            paragraph.LineSpacing = (int)(spacing.Value * 240m);
+        else
+            paragraph.LineSpacingPoints = (double)spacing.Value;
+    }
+
+    private static WordParagraphAlignment MapAlignment(TextAlignment alignment) => alignment switch
+    {
+        TextAlignment.Center => WordParagraphAlignment.Center,
+        TextAlignment.Right => WordParagraphAlignment.Right,
+        TextAlignment.Justify => WordParagraphAlignment.Both,
+        _ => WordParagraphAlignment.Left
+    };
+
+    private static WordNumberFormat MapPageNumberFormat(PageNumberFormat format) => format switch
+    {
+        PageNumberFormat.UpperRoman => WordNumberFormat.UpperRoman,
+        PageNumberFormat.LowerRoman => WordNumberFormat.LowerRoman,
+        PageNumberFormat.UpperLetter => WordNumberFormat.UpperLetter,
+        PageNumberFormat.LowerLetter => WordNumberFormat.LowerLetter,
+        _ => WordNumberFormat.Decimal
+    };
 
     private static double MillimetersToPoints(decimal millimeters) =>
         (double)(millimeters * 72m / 25.4m);
+
+    private static int MillimetersToTwips(decimal millimeters) =>
+        (int)Math.Round(millimeters * 1440m / 25.4m, MidpointRounding.AwayFromZero);
 }

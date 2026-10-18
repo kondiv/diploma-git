@@ -56,10 +56,25 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
             .When(request => request.Content is not null);
 
         RuleFor(request => request.Content.Blocks)
-            .Must(blocks => blocks.Sum(block => block.Text?.Length ?? 0)
+            .Must(blocks => blocks.Sum(block => block?.Text?.Length ?? 0)
                 <= DocumentConstraints.ContentMaxCharacters)
             .WithMessage($"Документ может содержать не более {DocumentConstraints.ContentMaxCharacters} символов.")
             .WithErrorCode("Documents.Content.Size")
+            .When(request => request.Content?.Blocks is not null);
+
+        RuleFor(request => request.Content.Blocks)
+            .Must(blocks => blocks.Where(block => block?.Bookmark is not null)
+                .Select(block => block.Bookmark).Distinct(StringComparer.Ordinal).Count()
+                == blocks.Count(block => block?.Bookmark is not null))
+            .WithMessage("Имена закладок не должны повторяться.")
+            .When(request => request.Content?.Blocks is not null);
+
+        RuleFor(request => request.Content.Blocks)
+            .Must(blocks => blocks.Where(block => block?.Runs is not null)
+                .SelectMany(block => block.Runs!)
+                .Where(run => run?.Link?.StartsWith('#') == true)
+                .All(run => blocks.Any(block => block?.Bookmark == run.Link![1..])))
+            .WithMessage("Внутренняя ссылка должна указывать на существующую закладку.")
             .When(request => request.Content?.Blocks is not null);
 
         RuleForEach(request => request.Content.Blocks)
@@ -78,12 +93,38 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
                 .NotNull()
                 .MaximumLength(DocumentConstraints.ContentBlockMaxLength)
                 .WithErrorCode("Documents.Content.BlockText");
+
+            block.RuleFor(item => item.ListLevel).InclusiveBetween(1, 9).When(item => item.ListLevel.HasValue);
+            block.RuleFor(item => item.ListStartAt).InclusiveBetween(1, 999999)
+                .When(item => item.ListStartAt.HasValue);
+            block.RuleFor(item => item.ListId).MaximumLength(100);
+            block.RuleFor(item => item).Must(item => item.Runs is null
+                || item.Runs.Count <= 1000 && item.Runs.All(run => run is not null && run.Text is not null)
+                && string.Concat(item.Runs.Select(run => run.Text)) == item.Text)
+                .WithMessage("Объединённый текст runs должен совпадать с text, максимум 1000 фрагментов.");
+            block.RuleFor(item => item).Must(item => item.Runs is null
+                || item.Runs.All(run => run is not null && IsSafeLink(run.Link)))
+                .WithMessage("Ссылка должна использовать http, https, mailto либо #закладку.");
+            block.RuleFor(item => item).Must(item =>
+                item.Type is Contracts.Documents.Models.DocumentBlockType.UnorderedList
+                    or Contracts.Documents.Models.DocumentBlockType.NumberedList
+                    or Contracts.Documents.Models.DocumentBlockType.LetteredList
+                    or Contracts.Documents.Models.DocumentBlockType.BibliographyItem
+                || item.ListId is null && item.ListLevel is null && item.ListStartAt is null)
+                .WithMessage("Параметры списка допустимы только для элементов списка.");
+            block.RuleFor(item => item.Bookmark).Matches("^[A-Za-z_][A-Za-z0-9_]{0,39}$")
+                .When(item => item.Bookmark is not null);
         }).When(request => request.Content?.Blocks is not null);
     }
 
     private static bool IsValidTitle(string? title) =>
         !string.IsNullOrWhiteSpace(title)
         && title.Trim().Length <= DocumentConstraints.TitleMaxLength;
+
+    private static bool IsSafeLink(string? link) => link is null || link.Length <= 2048
+        && (System.Text.RegularExpressions.Regex.IsMatch(link, "^#[A-Za-z_][A-Za-z0-9_]{0,39}$")
+            || Uri.TryCreate(link, UriKind.Absolute, out var uri)
+                && uri.Scheme is "http" or "https" or "mailto");
 }
 
 public sealed class CreateDocumentShareLinkRequestValidator

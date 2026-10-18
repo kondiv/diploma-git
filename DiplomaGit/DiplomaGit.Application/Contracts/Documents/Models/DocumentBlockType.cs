@@ -2,7 +2,19 @@ namespace DiplomaGit.Application.Contracts.Documents.Models;
 
 public enum DocumentBlockType
 {
-    Paragraph,
-    Heading1,
-    Heading2
+    Paragraph = 0,
+    Heading1 = 1,
+    Heading2 = 2,
+    StructuralHeading = 3,
+    Heading3 = 4,
+    Heading4 = 5,
+    UnorderedList,
+    NumberedList,
+    LetteredList,
+    BibliographyItem,
+    FigureCaption,
+    TableCaption,
+    Note,
+    AppendixLabel,
+    AppendixTitle
 }

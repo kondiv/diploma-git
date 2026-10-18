@@ -181,7 +181,7 @@ public sealed class DocumentService(
 
         var requestedStyleId = request.StyleId ?? context.Value.Document.StyleId;
         DocumentStyle? style;
-        if (request.StyleId is null)
+        if (request.StyleId is null || request.StyleId == context.Value.Document.StyleId)
         {
             // Editors may keep an owner's assigned personal style even though they
             // cannot select that style for another document themselves.
@@ -556,7 +556,7 @@ public sealed class DocumentService(
         CancellationToken cancellationToken)
     {
         var encodedContent = documentContentCodec.Write(
-            new DocumentContent(),
+            DocumentContent.AcademicDraft(),
             style?.Definition);
         if (encodedContent.IsError)
             return encodedContent.Errors;
