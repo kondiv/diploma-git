@@ -13,6 +13,7 @@ interface CommonProps {
   /** Иконка слева от текста. */
   icon?: ReactNode;
   className?: string;
+  'aria-label'?: string;
 }
 
 interface ButtonProps
@@ -36,9 +37,9 @@ function classNames({ variant = 'secondary', size = 'md', className }: CommonPro
 /** Кнопка интерфейса приложения. С `to` становится ссылкой react-router. */
 export function AppButton(props: ButtonProps | LinkProps) {
   if (props.to !== undefined) {
-    const { to, children, icon, title } = props;
+    const { to, children, icon, title, 'aria-label': ariaLabel } = props;
     return (
-      <Link to={to} className={classNames(props)} title={title}>
+      <Link to={to} className={classNames(props)} title={title} aria-label={ariaLabel}>
         {icon}
         {children}
       </Link>

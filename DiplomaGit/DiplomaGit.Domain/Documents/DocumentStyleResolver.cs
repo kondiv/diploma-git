@@ -101,6 +101,7 @@ public static class DocumentStyleResolver
         {
             Enabled = value.ShowNumber ?? value.Enabled ?? pageNumbering.Enabled,
             StartAt = value.StartAt ?? pageNumbering.StartAt,
+            FirstNumberedPage = value.FirstNumberedPage ?? pageNumbering.FirstNumberedPage,
             Format = value.Format ?? pageNumbering.Format,
             Position = value.Position ?? pageNumbering.Position
         };
@@ -134,12 +135,4 @@ public static class DocumentStyleResolver
         WidowControl = value.WidowControl ?? paragraph.WidowControl,
         SuppressHyphenation = value.SuppressHyphenation ?? paragraph.SuppressHyphenation
     };
-}
-
-public sealed record ResolvedSectionStyleDefinition
-{
-    public required DocumentLayoutDefinition Layout { get; init; }
-    public bool FirstBlockStartsOnNewPage { get; init; }
-    public SemanticBlockKind? DefaultHeadingBlock { get; init; }
-    public bool RestartObjectNumbering { get; init; }
 }

@@ -16,5 +16,7 @@ public enum DocumentBlockType
     TableCaption,
     Note,
     AppendixLabel,
-    AppendixTitle
+    AppendixTitle,
+    Heading5, Heading6, Heading7, Heading8, Heading9,
+    Table, Image, Footnote, TableOfContents, PageBreak
 }

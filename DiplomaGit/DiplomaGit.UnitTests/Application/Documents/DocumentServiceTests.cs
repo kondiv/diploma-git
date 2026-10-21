@@ -21,6 +21,7 @@ public sealed class DocumentServiceTests
     private readonly User _recipient = NewUser("recipient");
     private readonly Mock<ICurrentUserProvider> _currentUserProvider = new();
     private readonly Mock<IDocumentRepository> _documentRepository = new();
+    private readonly Mock<IDocumentTemplateRepository> _templates = new();
     private readonly Mock<IGroupRepository> _groupRepository = new();
     private readonly Mock<IDocumentFileStorage> _documentFileStorage = new();
     private readonly Mock<IDocumentContentCodec> _documentContentCodec = new();
@@ -56,7 +57,8 @@ public sealed class DocumentServiceTests
             _groupRepository.Object,
             _documentFileStorage.Object,
             _documentContentCodec.Object,
-            _unitOfWork.Object);
+            _unitOfWork.Object,
+            _templates.Object);
     }
 
     [Fact]
@@ -85,8 +87,8 @@ public sealed class DocumentServiceTests
         _documentContentCodec.Verify(codec => codec.Write(
             It.Is<DocumentContent>(content =>
                 content.Blocks.Count == 1
-                && content.Blocks.Single().Type == DocumentBlockType.StructuralHeading
-                && content.Blocks.Single().Text == "СОДЕРЖАНИЕ"),
+                && content.Blocks.Single().Type == DocumentBlockType.Paragraph
+                && content.Blocks.Single().Text == string.Empty),
             null), Times.Once);
     }
 
@@ -676,6 +678,55 @@ public sealed class DocumentServiceTests
         _documentFileStorage.Verify(storage => storage.DeleteAsync(It.Is<string>(key => key != "documents/original.docx"),
             It.IsAny<CancellationToken>()), Times.Once);
         _unitOfWork.Verify(work => work.ClearTrackedChanges(), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreatingFromTemplateSavesItsStructureAndRejectsForeignTemplates()
+    {
+        var style = DocumentStyle.CreatePersonal("Оформление", _owner.Id, DocumentStyleDefinition.Gost7322017());
+        var template = DocumentTemplate.CreatePersonal("Структура", _owner.Id, style, "{}");
+        template.ReplaceStructure(new() { Sections = [new() { Key = "intro", Title = "ВВЕДЕНИЕ", Kind = DocumentSectionKind.Structural }] });
+        _templates.Setup(repo => repo.GetAsync(template.Id, false, It.IsAny<CancellationToken>())).ReturnsAsync(template);
+        _documentRepository.Setup(repo => repo.GetStyleAsync(style.Id, false, It.IsAny<CancellationToken>())).ReturnsAsync(style);
+        Document? added = null;
+        _documentRepository.Setup(repo => repo.Add(It.IsAny<Document>())).Callback<Document>(document => added = document);
+        ActAs(_owner);
+        var result = await _service.CreateAsync(new() { Title = "Работа", TemplateId = template.Id });
+        Assert.False(result.IsError);
+        Assert.Equal(template.Id, added!.TemplateId);
+        Assert.Equal(style.Id, added.StyleId);
+        _documentContentCodec.Verify(codec => codec.Write(It.Is<DocumentContent>(content => content.Blocks.First().Text == "ВВЕДЕНИЕ"), It.IsAny<DocumentStyleDefinition>()), Times.Once);
+        ActAs(_recipient);
+        Assert.Equal("Documents.TemplateNotFound", (await _service.CreateAsync(new() { Title = "Чужой", TemplateId = template.Id })).FirstError.Code);
+    }
+
+    [Fact]
+    public async Task TemplateStyleCanBeOverriddenWithoutChangingTheTemplateOrAllowingForeignStyles()
+    {
+        var defaultStyle = DocumentStyle.CreatePersonal("По умолчанию", _owner.Id, DocumentStyleDefinition.Gost7322017());
+        var customDefinition = DocumentStyleDefinition.Gost7322017();
+        var selected = DocumentStyle.CreatePersonal("Моё оформление", _owner.Id, customDefinition);
+        var template = DocumentTemplate.CreatePersonal("Структура", _owner.Id, defaultStyle, "{}");
+        template.ReplaceStructure(new() { Sections = [new() { Key = "chapter", Title = "Моя глава", Kind = DocumentSectionKind.Chapter }] });
+        _templates.Setup(repo => repo.GetAsync(template.Id, false, It.IsAny<CancellationToken>())).ReturnsAsync(template);
+        _documentRepository.Setup(repo => repo.GetStyleAsync(selected.Id, false, It.IsAny<CancellationToken>())).ReturnsAsync(selected);
+        Document? added = null;
+        _documentRepository.Setup(repo => repo.Add(It.IsAny<Document>())).Callback<Document>(document => added = document);
+
+        var result = await _service.CreateAsync(new() { Title = "Работа", TemplateId = template.Id, StyleId = selected.Id });
+
+        Assert.False(result.IsError);
+        Assert.Equal(selected.Id, added!.StyleId);
+        Assert.Equal(template.Id, added.TemplateId);
+        Assert.Equal(defaultStyle.Id, template.StyleId);
+        _documentContentCodec.Verify(codec => codec.Write(It.Is<DocumentContent>(content => content.Blocks.First().Text == "Моя глава"),
+            It.Is<DocumentStyleDefinition>(definition => System.Text.Json.JsonSerializer.Serialize(definition, (System.Text.Json.JsonSerializerOptions?)null)
+                == System.Text.Json.JsonSerializer.Serialize(selected.Definition, (System.Text.Json.JsonSerializerOptions?)null))), Times.Once);
+
+        var foreign = DocumentStyle.CreatePersonal("Чужое оформление", _recipient.Id, customDefinition);
+        _documentRepository.Setup(repo => repo.GetStyleAsync(foreign.Id, false, It.IsAny<CancellationToken>())).ReturnsAsync(foreign);
+        Assert.Equal("Documents.StyleNotFound", (await _service.CreateAsync(new() { Title = "Работа", TemplateId = template.Id, StyleId = foreign.Id })).FirstError.Code);
+        _documentFileStorage.Verify(storage => storage.UploadAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private void SetupDocument(Document document, bool trackChanges) =>

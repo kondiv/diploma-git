@@ -7,6 +7,18 @@ namespace DiplomaGit.UnitTests.Domain.Documents;
 public sealed class DocumentModelTests
 {
     [Fact]
+    public void AdditionalHeadingLevelsAreOptionalAndTheirSettingsSurviveSerialization()
+    {
+        var definition = DocumentStyleDefinition.Gost7322017();
+        definition = definition with { BlockStyles = definition.BlockStyles with { Styles = [.. definition.BlockStyles.Styles,
+            definition.BlockStyles.Get(SemanticBlockKind.Heading4) with { Kind = SemanticBlockKind.Heading9,
+                Paragraph = definition.BlockStyles.Get(SemanticBlockKind.Heading4).Paragraph with { FontFamily = "Arial", FontSizePt = 16 } }] } };
+        var stored = DocumentStyle.CreatePersonal("Девять уровней", Guid.CreateVersion7(), definition);
+        var restored = DocumentStyle.CreatePersonal("Копия", Guid.CreateVersion7(), stored.FormattingJson);
+        Assert.Equal("Arial", restored.Definition.BlockStyles.Get(SemanticBlockKind.Heading9).Paragraph.FontFamily);
+        Assert.Equal(16, restored.Definition.BlockStyles.Get(SemanticBlockKind.Heading9).Paragraph.FontSizePt);
+    }
+    [Fact]
     public void ExistingSchemaTwoStylesGetSafeDefaultsWithoutChangingTheirValues()
     {
         var source = DocumentStyle.CreatePersonal("Старый стиль", Guid.CreateVersion7(), DocumentStyleDefinition.Gost7322017());
@@ -235,7 +247,7 @@ public sealed class DocumentModelTests
 
         Assert.Equal(DocumentStyleDefinition.CurrentSchemaVersion, definition.SchemaVersion);
         Assert.Equal(
-            Enum.GetValues<SemanticBlockKind>().Order(),
+            Enum.GetValues<SemanticBlockKind>().Where(kind => kind <= SemanticBlockKind.TitlePage).Order(),
             definition.BlockStyles.Styles.Select(style => style.Kind).Order());
         Assert.Contains(definition.SectionOverrides,
             item => item.SectionKind == DocumentSectionKind.TitlePage

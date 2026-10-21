@@ -5,26 +5,6 @@ using System.Linq.Expressions;
 
 namespace DiplomaGit.Application.Documents.Validation;
 
-public sealed class CreateDocumentRequestValidator : AbstractValidator<CreateDocumentRequest>
-{
-    public CreateDocumentRequestValidator()
-    {
-        RuleFor(request => request.Title)
-            .Must(IsValidTitle)
-            .WithMessage($"Название должно содержать от 1 до {DocumentConstraints.TitleMaxLength} символов.")
-            .WithErrorCode("Documents.Title");
-
-        RuleFor(request => request.StyleId)
-            .Must(styleId => styleId is null || styleId != Guid.Empty)
-            .WithMessage("Идентификатор стиля не может быть пустым.")
-            .WithErrorCode("Documents.StyleId");
-    }
-
-    private static bool IsValidTitle(string title) =>
-        !string.IsNullOrWhiteSpace(title)
-        && title.Trim().Length <= DocumentConstraints.TitleMaxLength;
-}
-
 public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDocumentRequest>
 {
     public UpdateDocumentRequestValidator()
@@ -46,6 +26,16 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
             .WithErrorCode("Documents.Content");
 
         RuleFor(request => request.Content.Blocks)
+            .Must(blocks => blocks.Count(block => block?.Type == Contracts.Documents.Models.DocumentBlockType.TableOfContents) <= 1)
+            .WithMessage("В документе может быть одно автоматическое оглавление.")
+            .When(request => request.Content?.Blocks is not null);
+
+        RuleFor(request => request.Content.Blocks)
+            .Must(blocks => blocks.Sum(block => (long)(block?.Image?.DataBase64?.Length ?? 0)) <= 12_000_000)
+            .WithMessage("Общий размер изображений превышает 9 МБ.")
+            .When(request => request.Content?.Blocks is not null);
+
+        RuleFor(request => request.Content.Blocks)
             .Cascade(CascadeMode.Stop)
             .NotNull()
             .WithMessage("Список блоков документа обязателен.")
@@ -56,7 +46,8 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
             .When(request => request.Content is not null);
 
         RuleFor(request => request.Content.Blocks)
-            .Must(blocks => blocks.Sum(block => block?.Text?.Length ?? 0)
+            .Must(blocks => blocks.Sum(block => (long)(block?.Text?.Length ?? 0)
+                + (block?.Table?.Rows?.Sum(row => row?.Sum(cell => (long)(cell?.Length ?? 0)) ?? 0) ?? 0))
                 <= DocumentConstraints.ContentMaxCharacters)
             .WithMessage($"Документ может содержать не более {DocumentConstraints.ContentMaxCharacters} символов.")
             .WithErrorCode("Documents.Content.Size")
@@ -85,6 +76,8 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
 
         RuleForEach(request => request.Content.Blocks).ChildRules(block =>
         {
+            block.RuleFor(item => item).Must(DocumentObjectValidation.IsValid)
+                .WithMessage("Некорректная таблица или изображение. Таблица: до 100×20 ячеек; PNG/JPEG: до 2 МБ, размеры 1–500 мм.");
             block.RuleFor(item => item.Type)
                 .IsInEnum()
                 .WithErrorCode("Documents.Content.BlockType");
@@ -93,6 +86,11 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
                 .NotNull()
                 .MaximumLength(DocumentConstraints.ContentBlockMaxLength)
                 .WithErrorCode("Documents.Content.BlockText");
+            block.RuleFor(item => item.Caption).MaximumLength(1000);
+            block.RuleFor(item => item.CaptionPrefix).MaximumLength(200);
+            block.RuleFor(item => item).Must(item => item.Caption is null && item.CaptionPrefix is null
+                || item.Type is Contracts.Documents.Models.DocumentBlockType.Table or Contracts.Documents.Models.DocumentBlockType.Image)
+                .WithMessage("Подпись задаётся у таблицы или изображения.");
 
             block.RuleFor(item => item.ListLevel).InclusiveBetween(1, 9).When(item => item.ListLevel.HasValue);
             block.RuleFor(item => item.ListStartAt).InclusiveBetween(1, 999999)
@@ -125,78 +123,4 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
         && (System.Text.RegularExpressions.Regex.IsMatch(link, "^#[A-Za-z_][A-Za-z0-9_]{0,39}$")
             || Uri.TryCreate(link, UriKind.Absolute, out var uri)
                 && uri.Scheme is "http" or "https" or "mailto");
-}
-
-public sealed class CreateDocumentShareLinkRequestValidator
-    : AbstractValidator<CreateDocumentShareLinkRequest>
-{
-    public CreateDocumentShareLinkRequestValidator()
-    {
-        RuleFor(request => request.Permission)
-            .IsInEnum()
-            .WithErrorCode("Documents.Permission");
-    }
-}
-
-public sealed class ApplyDocumentStyleRequestValidator
-    : AbstractValidator<ApplyDocumentStyleRequest>
-{
-    public ApplyDocumentStyleRequestValidator()
-    {
-        RuleFor(request => request.StyleId)
-            .NotEmpty()
-            .WithErrorCode("Documents.StyleId");
-    }
-}
-
-public sealed class CreateDocumentStyleRequestValidator
-    : AbstractValidator<CreateDocumentStyleRequest>
-{
-    public CreateDocumentStyleRequestValidator()
-    {
-        Include(new DocumentStyleRequestValidator<CreateDocumentStyleRequest>(
-            request => request.Name,
-            request => request.Definition));
-    }
-}
-
-public sealed class UpdateDocumentStyleRequestValidator
-    : AbstractValidator<UpdateDocumentStyleRequest>
-{
-    public UpdateDocumentStyleRequestValidator()
-    {
-        Include(new DocumentStyleRequestValidator<UpdateDocumentStyleRequest>(
-            request => request.Name,
-            request => request.Definition));
-    }
-}
-
-internal sealed class DocumentStyleRequestValidator<TRequest> : AbstractValidator<TRequest>
-{
-    public DocumentStyleRequestValidator(
-        Expression<Func<TRequest, string>> name,
-        Expression<Func<TRequest, DocumentStyleDefinition>> definition)
-    {
-        RuleFor(name)
-            .NotEmpty()
-            .MaximumLength(DocumentConstraints.DefinitionNameMaxLength)
-            .WithErrorCode("Documents.StyleName");
-
-        RuleFor(definition)
-            .NotNull()
-            .Custom((value, context) =>
-            {
-                if (value is null)
-                    return;
-
-                try
-                {
-                    DocumentDefinitionValidator.Validate(value);
-                }
-                catch (ArgumentException exception)
-                {
-                    context.AddFailure("Documents.StyleDefinition", exception.Message);
-                }
-            });
-    }
 }

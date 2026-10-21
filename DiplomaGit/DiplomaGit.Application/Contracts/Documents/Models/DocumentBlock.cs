@@ -14,13 +14,9 @@ public sealed record DocumentBlock
     public int? ListLevel { get; init; }
     public int? ListStartAt { get; init; }
     public string? Bookmark { get; init; }
-}
-
-public sealed record DocumentTextRun
-{
-    public required string Text { get; init; }
-    /// <summary>null — начертание стиля; true/false — ручное переопределение, сохраняемое при смене стиля.</summary>
-    public bool? Bold { get; init; }
-    /// <summary>Абсолютная ссылка http, https, mailto либо внутренняя закладка #name.</summary>
-    public string? Link { get; init; }
+    public string? Caption { get; init; }
+    /// <summary>Обозначение с номером, например «Рисунок 1.1»; null включает автоматическую нумерацию.</summary>
+    public string? CaptionPrefix { get; init; }
+    public DocumentTable? Table { get; init; }
+    public DocumentImage? Image { get; init; }
 }

@@ -2,6 +2,7 @@ import {
   useCallback,
   useLayoutEffect,
   useRef,
+  useState,
   type ClipboardEvent,
   type CSSProperties,
   type KeyboardEvent,
@@ -9,10 +10,28 @@ import {
 } from 'react';
 import { elementCss } from '../../demo/styleCss';
 import type { BlockType, DemoStyle, DocumentBlock } from '../../demo/types';
+import { mergeBlockSources, sliceBlockSource, toServerContent } from '../../documents/serverModel';
+import { inlineNodes, readInlineRuns } from './inlineFormatting';
 import { getCaretOffset, hasSelection, setCaretOffset } from './caret';
 import styles from './BlockEditor.module.css';
+import { DocumentObject, OBJECT_TYPES } from './DocumentObject';
+import { addBibliographySource, bibliographySources, insertSourceCitation, synchronizeBibliography } from '../../documents/bibliography';
+import { SourcePicker, type SourcePickerTarget } from './SourcePicker';
 
 const PLACEHOLDERS: Record<BlockType, string> = {
+  'structural-heading': 'ВВЕДЕНИЕ',
+  'heading-4': 'Заголовок подпункта',
+  'heading-5': 'Заголовок 5',
+  'heading-6': 'Заголовок 6',
+  'heading-7': 'Заголовок 7',
+  'heading-8': 'Заголовок 8',
+  'heading-9': 'Заголовок 9',
+  table: '', image: '', footnote: 'Текст сноски', 'table-of-contents': '', 'page-break': '',
+  'lettered-list': 'Пункт перечисления',
+  'table-caption': 'Название таблицы',
+  note: 'Примечание',
+  'appendix-label': 'ПРИЛОЖЕНИЕ А',
+  'appendix-title': 'Название приложения',
   'heading-1': 'Заголовок раздела',
   'heading-2': 'Заголовок подраздела',
   'heading-3': 'Заголовок пункта',
@@ -24,10 +43,11 @@ const PLACEHOLDERS: Record<BlockType, string> = {
 };
 
 /** Блоки, после которых Enter продолжает тот же тип. */
-const CONTINUES_TYPE = new Set<BlockType>(['numbered-list', 'unordered-list', 'bibliography-item']);
+const CONTINUES_TYPE = new Set<BlockType>(['numbered-list', 'unordered-list', 'lettered-list', 'bibliography-item']);
 
 export interface BlockEditorController {
   focusBlock: (id: string, offset?: number) => void;
+  toggleBold?: () => void;
 }
 
 interface BlockEditorProps {
@@ -50,7 +70,7 @@ const newId = () => crypto.randomUUID();
 
 export function BlockEditor({
   blocks,
-  onChange,
+  onChange: commitChange,
   style,
   numbers,
   activeBlockId,
@@ -60,6 +80,8 @@ export function BlockEditor({
   controllerRef,
   readOnly = false,
 }: BlockEditorProps) {
+  const [citation, setCitation] = useState<SourcePickerTarget | null>(null);
+  const onChange = useCallback((next: DocumentBlock[]) => commitChange(synchronizeBibliography(next)), [commitChange]);
   const elements = useRef(new Map<string, HTMLElement>());
   const pendingFocus = useRef<{ id: string; offset: number } | null>(null);
 
@@ -74,8 +96,27 @@ export function BlockEditor({
   }, []);
 
   useLayoutEffect(() => {
-    controllerRef.current = { focusBlock };
-  }, [controllerRef, focusBlock]);
+    controllerRef.current = {
+      focusBlock,
+      toggleBold: () => {
+        if (readOnly) return;
+        const selection = window.getSelection();
+        if (!selection?.rangeCount) return;
+        const range = selection.getRangeAt(0);
+        const contains = (node: Node) => [...elements.current.values()].some((element) => element.contains(node));
+        if (!contains(range.startContainer) || !contains(range.endContainer)) return;
+        document.execCommand('bold');
+        onChange(blocks.map((block) => {
+          const element = elements.current.get(block.id);
+          if (!element) return block;
+          const text = element.textContent ?? '';
+          const runs = readInlineRuns(element);
+          const source = { ...toServerContent([block]).blocks[0], text, runs };
+          return { ...block, text, source };
+        }));
+      },
+    };
+  }, [blocks, controllerRef, focusBlock, onChange, readOnly]);
 
   // Фокус на блок, который только что появился после Enter/слияния.
   useLayoutEffect(() => {
@@ -98,6 +139,12 @@ export function BlockEditor({
     const text = element.textContent ?? '';
     const offset = getCaretOffset(element) ?? text.length;
 
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b') {
+      event.preventDefault();
+      controllerRef.current?.toggleBold?.();
+      return;
+    }
+
     if (event.key === 'Enter') {
       event.preventDefault();
       if (event.shiftKey) return;
@@ -113,9 +160,10 @@ export function BlockEditor({
         id: newId(),
         type: CONTINUES_TYPE.has(block.type) ? block.type : 'body',
         text: text.slice(offset),
+        source: block.source ? { ...sliceBlockSource({ ...block, text }, offset, text.length), listStartAt: null, bookmark: null } : undefined,
       };
       const updated = [...blocks];
-      updated[index] = { ...block, text: text.slice(0, offset) };
+      updated[index] = { ...block, text: text.slice(0, offset), source: block.source ? sliceBlockSource({ ...block, text }, 0, offset) : undefined };
       updated.splice(index + 1, 0, next);
       onChange(updated);
       requestFocus(next.id, 0);
@@ -133,8 +181,10 @@ export function BlockEditor({
       if (index > 0) {
         event.preventDefault();
         const previous = blocks[index - 1];
+        if (OBJECT_TYPES.has(previous.type)) return;
         const updated = blocks.filter((item) => item.id !== block.id);
-        updated[index - 1] = { ...previous, text: previous.text + text };
+        updated[index - 1] = { ...previous, text: previous.text + text, source: previous.source || block.source
+          ? mergeBlockSources(previous, { ...block, text }) : undefined };
         onChange(updated);
         requestFocus(previous.id, previous.text.length);
       }
@@ -144,8 +194,10 @@ export function BlockEditor({
     if (event.key === 'Delete' && offset === text.length && !hasSelection() && index < blocks.length - 1) {
       event.preventDefault();
       const next = blocks[index + 1];
+      if (OBJECT_TYPES.has(next.type)) return;
       const updated = blocks.filter((item) => item.id !== next.id);
-      updated[index] = { ...block, text: text + next.text };
+      updated[index] = { ...block, text: text + next.text, source: block.source || next.source
+        ? mergeBlockSources({ ...block, text }, next) : undefined };
       onChange(updated);
       requestFocus(block.id, text.length);
       return;
@@ -163,11 +215,29 @@ export function BlockEditor({
     }
   };
 
-  const handleInput = (id: string, element: HTMLElement) => {
+  const handleInput = (id: string, element: HTMLElement, insertedText?: string | null) => {
     const text = element.textContent ?? '';
     // Браузеры оставляют <br> в опустевшем блоке — убираем, чтобы работал плейсхолдер.
     if (!text && element.innerHTML) element.innerHTML = '';
-    onChange(blocks.map((item) => (item.id === id ? { ...item, text } : item)));
+    const runs = readInlineRuns(element);
+    onChange(blocks.map((item) => (item.id === id ? {
+      ...item, text, source: { ...toServerContent([item]).blocks[0], text, runs },
+    } : item)));
+    const offset = getCaretOffset(element);
+    if (insertedText === '[' && offset !== null && text[offset - 1] === '[' && blocks.find(block => block.id === id)?.type !== 'bibliography-item') {
+      const selection = window.getSelection();
+      const rect = selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : element.getBoundingClientRect();
+      setCitation({ blockId: id, offset: offset - 1, left: rect.left, top: rect.bottom + 6 });
+    }
+  };
+
+  const chooseSource = (sourceId: string, next = blocks) => {
+    if (!citation || readOnly) return;
+    const number = bibliographySources(next).find(source => source.id === sourceId)?.number;
+    if (!number) return;
+    onChange(insertSourceCitation(next, citation.blockId, citation.offset, sourceId));
+    requestFocus(citation.blockId, citation.offset + `[${number}]`.length);
+    setCitation(null);
   };
 
   // Только простой текст: оформление задаёт стиль, а не вставленная разметка.
@@ -178,8 +248,14 @@ export function BlockEditor({
   };
 
   return (
-    <div className={styles.editor}>
+    <><div className={styles.editor}>
       {blocks.map((block, index) => (
+        OBJECT_TYPES.has(block.type) ? <DocumentObject key={block.id} block={block} blocks={blocks} numbers={numbers} readOnly={readOnly}
+          toc={style.tableOfContents}
+          documentStyle={style}
+          css={elementCss(style.elements[block.type])} onFocus={() => onActiveChange(block.id)}
+          onChange={(next) => onChange(blocks.map((item) => item.id === block.id ? next : item))}
+          onRemove={() => onChange(blocks.filter((item) => item.id !== block.id))} /> :
         <EditableBlock
           key={block.id}
           block={block}
@@ -194,12 +270,22 @@ export function BlockEditor({
             else elements.current.delete(block.id);
           }}
           onFocus={() => onActiveChange(block.id)}
-          onInput={(element) => handleInput(block.id, element)}
+          onInput={(element, insertedText) => handleInput(block.id, element, insertedText)}
+          onCitationClick={href => {
+            const target = blocks.find(item => item.source?.bookmark && href === `#${item.source.bookmark}`);
+            if (!target) return false;
+            focusBlock(target.id, 0);
+            return true;
+          }}
           onKeyDown={(event) => handleKeyDown(event, index)}
           onPaste={handlePaste}
         />
       ))}
     </div>
+    {!readOnly && citation && <SourcePicker target={citation} sources={bibliographySources(blocks)}
+      onChoose={chooseSource} onClose={() => { requestFocus(citation.blockId, citation.offset + 1); setCitation(null); }}
+      onCreate={text => { const next = addBibliographySource(blocks, text); chooseSource(next.sourceId, next.blocks); }} />}
+    </>
   );
 }
 
@@ -213,7 +299,8 @@ interface EditableBlockProps {
   readOnly: boolean;
   register: (element: HTMLElement | null) => void;
   onFocus: () => void;
-  onInput: (element: HTMLElement) => void;
+  onInput: (element: HTMLElement, insertedText?: string | null) => void;
+  onCitationClick: (href: string) => boolean;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   onPaste: (event: ClipboardEvent<HTMLElement>) => void;
 }
@@ -229,6 +316,7 @@ function EditableBlock({
   register,
   onFocus,
   onInput,
+  onCitationClick,
   onKeyDown,
   onPaste,
 }: EditableBlockProps) {
@@ -238,8 +326,18 @@ function EditableBlock({
   // иначе React сбрасывал бы каретку при каждом нажатии.
   useLayoutEffect(() => {
     const element = ref.current;
-    if (element && element.textContent !== block.text) element.textContent = block.text;
-  }, [block.text]);
+    if (!element) return;
+    const runs = toServerContent([block]).blocks[0].runs;
+    const normalize = (items: NonNullable<typeof runs>) => JSON.stringify(items.map((run) => ({
+      text: run.text, link: run.link ?? null, bold: run.bold ?? null,
+    })));
+    const expected = runs ?? (block.text ? [{ text: block.text, link: null, bold: null }] : []);
+    if (normalize(readInlineRuns(element)) !== normalize(expected)) {
+      const offset = getCaretOffset(element);
+      element.replaceChildren(...inlineNodes(expected));
+      if (offset !== null) setCaretOffset(element, offset);
+    }
+  }, [block]);
 
   const className = [
     styles.block,
@@ -253,12 +351,9 @@ function EditableBlock({
 
   return (
     <>
-      {block.type === 'figure-caption' && (
-        <div className={styles.figure} aria-hidden="true">
-          Изображение появится после загрузки файлов через API
-        </div>
-      )}
+
       <div
+        id={`block-${block.id}`}
         ref={(element) => {
           ref.current = element;
           register(element);
@@ -276,7 +371,11 @@ function EditableBlock({
         data-placeholder={PLACEHOLDERS[block.type]}
         spellCheck
         onFocus={onFocus}
-        onInput={(event) => onInput(event.currentTarget)}
+        onInput={(event) => onInput(event.currentTarget, (event.nativeEvent as InputEvent).data)}
+        onClick={event => {
+          const anchor = (event.target as HTMLElement).closest('a');
+          if (anchor && onCitationClick(anchor.getAttribute('href') ?? '')) event.preventDefault();
+        }}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />

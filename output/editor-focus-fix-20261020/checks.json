@@ -1,0 +1,34 @@
+{
+  "templateFocus": [
+    {
+      "block": 5,
+      "stable": true
+    },
+    {
+      "block": 0,
+      "stable": true
+    },
+    {
+      "block": 2,
+      "stable": true
+    },
+    {
+      "block": 1,
+      "stable": true
+    }
+  ],
+  "longDocument": {
+    "length": 16959,
+    "starts": [
+      0,
+      2110,
+      4230,
+      6350,
+      8470,
+      10590,
+      12710,
+      14830,
+      16879
+    ]
+  }
+}

@@ -60,7 +60,7 @@ public sealed class OfficeImoDocumentContentCodecTests
         Assert.Equal("%1.", (string?)LevelFor(3).Element(w + "lvlText")!.Attribute(w + "val"));
         Assert.Equal("space", (string?)LevelFor(3).Element(w + "suff")!.Attribute(w + "val"));
         Assert.Equal("bullet", (string?)LevelFor(5).Element(w + "numFmt")!.Attribute(w + "val"));
-        Assert.Equal(".", (string?)LevelFor(5).Element(w + "lvlText")!.Attribute(w + "val"));
+        Assert.Equal("•", (string?)LevelFor(5).Element(w + "lvlText")!.Attribute(w + "val"));
         var headingFont = paragraphs[1].Elements(w + "r").First().Element(w + "rPr")!;
         Assert.Equal("Times New Roman", (string?)headingFont.Element(w + "rFonts")!.Attribute(w + "ascii"));
         Assert.Equal("28", (string?)headingFont.Element(w + "sz")!.Attribute(w + "val"));
@@ -77,7 +77,9 @@ public sealed class OfficeImoDocumentContentCodecTests
     {
         // Arrange
         var codec = new OfficeImoDocumentContentCodec();
-        var types = new[] { DocumentBlockType.Heading1, DocumentBlockType.Heading2, DocumentBlockType.Heading3, DocumentBlockType.Heading4 };
+        var types = Enumerable.Range(1, 9).Select(level => Enum.Parse<DocumentBlockType>("Heading" + level)).ToArray();
+        var profile = DocumentStyleDefinition.Gost7322017();
+        profile = profile with { Rules = profile.Rules with { HeadingNumbering = profile.Rules.HeadingNumbering with { MaximumDepth = 9 } } };
         var content = new DocumentContent { Blocks = types.Select(type => new DocumentBlock
             { Type = type, Text = "Заголовок", Runs = [new DocumentTextRun { Text = "Заголовок", Bold = true }] }).ToArray() };
         XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -85,7 +87,7 @@ public sealed class OfficeImoDocumentContentCodecTests
         for (var iteration = 0; iteration < 3; iteration++)
         {
             // Act
-            var written = codec.Write(content);
+            var written = codec.Write(content, profile);
             Assert.False(written.IsError);
             var read = codec.Read(written.Value);
 
@@ -102,8 +104,8 @@ public sealed class OfficeImoDocumentContentCodecTests
             Assert.Empty(new OpenXmlValidator(DocumentFormat.OpenXml.FileFormatVersions.Office2013).Validate(word));
             var xml = XDocument.Parse(word.MainDocumentPart!.Document!.OuterXml);
             var paragraphs = xml.Descendants(w + "body").Single().Elements(w + "p").ToArray();
-            Assert.Equal(4, paragraphs.Length);
-            for (var index = 0; index < 4; index++)
+            Assert.Equal(9, paragraphs.Length);
+            for (var index = 0; index < 9; index++)
             {
                 Assert.Equal("Heading" + (index + 1), (string?)paragraphs[index].Element(w + "pPr")!.Element(w + "pStyle")!.Attribute(w + "val"));
                 Assert.Null(paragraphs[index].Element(w + "pPr")!.Element(w + "numPr"));
@@ -208,7 +210,7 @@ public sealed class OfficeImoDocumentContentCodecTests
             },
             PageNumbering = style.Layout.PageNumbering with { ShowOnFirstPage = true, Prefix = "стр. ", Suffix = " /", StartAt = 4 }
         } };
-        var written = new OfficeImoDocumentContentCodec().Write(DocumentContent.AcademicDraft(), style);
+        var written = new OfficeImoDocumentContentCodec().Write(DiplomaGit.Application.Documents.DocumentContentFactory.AcademicDraft(), style);
         Assert.False(written.IsError);
         using var stream = new MemoryStream(written.Value);
         using var word = WordprocessingDocument.Open(stream, false);
@@ -330,24 +332,26 @@ public sealed class OfficeImoDocumentContentCodecTests
     }
 
     [Fact]
-    public void AcademicDraftAppliesGostStructuralHeadingStyle()
+    public void NewDraftContainsOnlyAnEmptyParagraph()
     {
         var codec = new OfficeImoDocumentContentCodec();
 
         var written = codec.Write(
-            DocumentContent.AcademicDraft(),
+            DiplomaGit.Application.Documents.DocumentContentFactory.AcademicDraft(),
             DocumentStyleDefinition.Gost7322017());
 
         Assert.False(written.IsError);
         using var stream = new MemoryStream(written.Value, writable: false);
         using var document = WordDocument.Load(stream);
         var introduction = Assert.Single(document.Paragraphs);
-        Assert.Equal("СОДЕРЖАНИЕ", introduction.Text);
-        Assert.Equal("DiplomaGitStructuralHeading", introduction.StyleId);
-        Assert.Equal(WordParagraphAlignment.Center, introduction.ParagraphAlignment);
-        Assert.Equal(0d, introduction.IndentationFirstLinePoints);
-        Assert.True(introduction.PageBreakBefore);
-        Assert.True(introduction.KeepWithNext);
+        Assert.True(string.IsNullOrEmpty(introduction.Text));
+        Assert.Equal(DocumentBlockType.Paragraph, codec.Read(written.Value).Value.Blocks.Single().Type);
+        using var xmlStream = new MemoryStream(written.Value);
+        using var archive = new ZipArchive(xmlStream);
+        using var documentXml = archive.GetEntry("word/document.xml")!.Open();
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        Assert.All(XDocument.Load(documentXml).Descendants(w + "pageBreakBefore"),
+            element => Assert.Equal("0", (string?)element.Attribute(w + "val")));
     }
 
     [Fact]

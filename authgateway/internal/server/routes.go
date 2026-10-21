@@ -61,6 +61,11 @@ func registerBackendRoutes(r chi.Router, proxy http.Handler) {
 		{"GET", "/v1/document-styles", "user"},
 		{"POST", "/v1/document-styles", "user"},
 		{"PUT", "/v1/document-styles/{styleId}", "user"},
+		{"DELETE", "/v1/document-styles/{styleId}", "user"},
+		{"GET", "/v1/document-templates", "user"},
+		{"POST", "/v1/document-templates", "user"},
+		{"PUT", "/v1/document-templates/{templateId}", "user"},
+		{"POST", "/v1/groups/{groupId}/document-templates", "user"},
 		{"POST", "/v1/groups/{groupId}/document-styles", "user"},
 	}
 	for _, route := range routes {

@@ -10,6 +10,7 @@ namespace DiplomaGit.Application.Documents;
     RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public static partial class DocumentMapper
 {
+    public static partial DocumentTemplateResponse ToTemplateResponse(DocumentTemplate source);
     public static partial DocumentResponse ToResponse(Document source);
 
     public static partial DocumentListItemResponse ToListItemResponse(Document source);

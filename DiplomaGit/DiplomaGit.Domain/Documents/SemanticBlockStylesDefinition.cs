@@ -48,7 +48,7 @@ public sealed record SemanticBlockStylesDefinition
                 Block(SemanticBlockKind.Heading2, heading),
                 Block(SemanticBlockKind.Heading3, heading),
                 Block(SemanticBlockKind.Heading4, heading),
-                List(SemanticBlockKind.UnorderedList, body, ".", ListNumberFormat.Bullet),
+                List(SemanticBlockKind.UnorderedList, body, "•", ListNumberFormat.Bullet),
                 List(SemanticBlockKind.LetteredList, body, "%1)", ListNumberFormat.LowerRussianLetter),
                 List(SemanticBlockKind.NumberedList, body, "%1.", ListNumberFormat.Arabic),
                 Toc(SemanticBlockKind.TocEntry1, toc, 0),
@@ -61,8 +61,8 @@ public sealed record SemanticBlockStylesDefinition
                 Caption(SemanticBlockKind.TableCaption, caption with { Alignment = TextAlignment.Left },
                     CaptionPosition.Above, "Таблица"),
                 Block(SemanticBlockKind.TableHeader,
-                    compact with { Alignment = TextAlignment.Center, KeepWithNext = true }),
-                Block(SemanticBlockKind.TableCell, compact),
+                    compact with { Alignment = TextAlignment.Center, FirstLineIndentMm = 0, KeepWithNext = true }),
+                Block(SemanticBlockKind.TableCell, compact with { FirstLineIndentMm = 0 }),
                 Block(SemanticBlockKind.Formula,
                     body with { Alignment = TextAlignment.Center, FirstLineIndentMm = 0 },
                     formula: FormulaLayoutDefinition.Gost),
@@ -148,172 +148,9 @@ public sealed record SemanticBlockStylesDefinition
             {
                 Position = position,
                 Label = label,
-                Separator = " — ",
+                Separator = " - ",
                 EndPunctuation = string.Empty,
                 Numbering = CounterDefinition.WithinSection
             }
         };
 }
-
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record SemanticBlockStyleDefinition
-{
-    public SemanticBlockKind Kind { get; init; }
-    public required ParagraphStyleDefinition Paragraph { get; init; }
-    public ListLayoutDefinition? List { get; init; }
-    public TocEntryLayoutDefinition? Toc { get; init; }
-    public ObjectLayoutDefinition? ObjectLayout { get; init; }
-    public CaptionLayoutDefinition? Caption { get; init; }
-    public TableLayoutDefinition? Table { get; init; }
-    public FormulaLayoutDefinition? Formula { get; init; }
-    public FootnoteLayoutDefinition? Footnote { get; init; }
-}
-
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ListLayoutDefinition
-{
-    public required string Marker { get; init; }
-    public ListNumberFormat NumberFormat { get; init; }
-    public int Level { get; init; } = 1;
-    public decimal LeftIndentMm { get; init; }
-    public decimal HangingIndentMm { get; init; }
-    public bool RestartAfterHigherLevel { get; init; } = true;
-    public bool IncludeParentNumbers { get; init; }
-}
-
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record TocEntryLayoutDefinition
-{
-    public decimal RightTabStopMm { get; init; }
-    public TabLeader Leader { get; init; }
-    public bool IncludePageNumber { get; init; } = true;
-}
-
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ObjectLayoutDefinition
-{
-    public TextAlignment Alignment { get; init; } = TextAlignment.Center;
-    public decimal MaxWidthPercent { get; init; } = 100;
-    public bool KeepWithCaption { get; init; } = true;
-    public bool AllowA3Section { get; init; } = true;
-
-    public static ObjectLayoutDefinition Centered => new();
-}
-
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CaptionLayoutDefinition
-{
-    public CaptionPosition Position { get; init; }
-    public required string Label { get; init; }
-    public required string Separator { get; init; }
-    public required string EndPunctuation { get; init; }
-    public required CounterDefinition Numbering { get; init; }
-}
-
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record TableLayoutDefinition
-{
-    public decimal BorderWidthPt { get; init; }
-    public string BorderColor { get; init; } = "#000000";
-    public decimal CellPaddingMm { get; init; }
-    public bool RepeatHeaderRow { get; init; }
-    public bool AllowRowBreakAcrossPages { get; init; }
-    public TableWidthMode WidthMode { get; init; }
-    public decimal WidthPercent { get; init; }
-
-    public static TableLayoutDefinition Gost => new()
-    {
-        BorderWidthPt = 0.5m,
-        CellPaddingMm = 1.9m,
-        RepeatHeaderRow = true,
-        AllowRowBreakAcrossPages = true,
-        WidthMode = TableWidthMode.AutoFitWindow,
-        WidthPercent = 100
-    };
-}
-
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record FormulaLayoutDefinition
-{
-    public TextAlignment FormulaAlignment { get; init; } = TextAlignment.Center;
-    public TextAlignment NumberAlignment { get; init; } = TextAlignment.Right;
-    public string NumberTemplate { get; init; } = "({number})";
-    public required CounterDefinition Numbering { get; init; }
-    public int BlankLinesBefore { get; init; } = 1;
-    public int BlankLinesAfter { get; init; } = 1;
-
-    public static FormulaLayoutDefinition Gost => new()
-    {
-        Numbering = CounterDefinition.WithinSection
-    };
-}
-
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record FootnoteLayoutDefinition
-{
-    public FootnoteMarkerFormat MarkerFormat { get; init; }
-    public decimal SeparatorWidthMm { get; init; }
-    public decimal SeparatorThicknessPt { get; init; }
-    public bool RestartEachPage { get; init; }
-
-    public static FootnoteLayoutDefinition Gost => new()
-    {
-        MarkerFormat = FootnoteMarkerFormat.ArabicSuperscript,
-        SeparatorWidthMm = 30,
-        SeparatorThicknessPt = 0.5m,
-        RestartEachPage = false
-    };
-}
-
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CounterDefinition
-{
-    public NumberingScope Scope { get; init; }
-    public string Separator { get; init; } = ".";
-    public int StartAt { get; init; } = 1;
-
-    public static CounterDefinition WithinSection => new() { Scope = NumberingScope.WithinSection };
-}
-
-public enum SemanticBlockKind
-{
-    Body,
-    StructuralHeading,
-    Heading1,
-    Heading2,
-    Heading3,
-    Heading4,
-    UnorderedList,
-    LetteredList,
-    NumberedList,
-    TocEntry1,
-    TocEntry2,
-    TocEntry3,
-    TocEntry4,
-    Figure,
-    FigureCaption,
-    Table,
-    TableCaption,
-    TableHeader,
-    TableCell,
-    Formula,
-    FormulaExplanation,
-    Note,
-    Footnote,
-    BibliographyItem,
-    AppendixLabel,
-    AppendixTitle,
-    TitlePage
-}
-
-public enum ListNumberFormat { Bullet, Arabic, LowerRussianLetter, UpperRussianLetter, LowerLetter, UpperLetter, LowerRoman, UpperRoman, DecimalZero }
-
-public enum TabLeader { None, Dots, Dashes, Line }
-
-public enum CaptionPosition { Above, Below }
-
-public enum TableWidthMode { AutoFitContents, AutoFitWindow, Fixed }
-
-public enum FootnoteMarkerFormat { ArabicSuperscript, Asterisk }
-
-public enum NumberingScope { Continuous, WithinSection, WithinAppendix }

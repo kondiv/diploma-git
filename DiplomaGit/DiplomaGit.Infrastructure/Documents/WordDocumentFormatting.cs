@@ -7,7 +7,7 @@ using DiplomaGit.Domain.Documents;
 namespace DiplomaGit.Infrastructure.Documents;
 
 /// <summary>Native WordprocessingML features missing from the OfficeIMO paragraph facade.</summary>
-internal static class WordDocumentFormatting
+internal static partial class WordDocumentFormatting
 {
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -18,9 +18,18 @@ internal static class WordDocumentFormatting
     private const string HeadingNumberStyle = "DiplomaGitHeadingNumber";
 
     internal static SemanticBlockStyleDefinition GetBlockStyle(DocumentStyleDefinition style, DocumentBlockType type) =>
-        style.BlockStyles.Get(type == DocumentBlockType.Paragraph
-            ? SemanticBlockKind.Body
-            : Enum.Parse<SemanticBlockKind>(type.ToString()));
+        style.BlockStyles.Styles.FirstOrDefault(item => item.Kind.ToString() == type.ToString())
+        ?? style.BlockStyles.Get(type switch
+        {
+            DocumentBlockType.Image => SemanticBlockKind.Figure,
+            DocumentBlockType.TableOfContents => SemanticBlockKind.TocEntry1,
+            _ when HeadingLevel(type) >= 0 => SemanticBlockKind.Heading4,
+            _ => SemanticBlockKind.Body
+        });
+
+    private static int HeadingLevel(DocumentBlockType type) =>
+        type.ToString() is var name && name.StartsWith("Heading", StringComparison.Ordinal)
+        && int.TryParse(name[7..], out var level) ? level - 1 : -1;
 
     internal static byte[] Write(byte[] bytes, DocumentContent content, DocumentStyleDefinition? requestedStyle)
     {
@@ -52,7 +61,7 @@ internal static class WordDocumentFormatting
             var previousList = string.Empty;
             var groupIndex = 0;
             var nextNumberingId = 0;
-            var headingCounters = new int[4];
+            var headingCounters = new int[9];
             var blocks = content.Blocks.ToArray();
             if (paragraphs.Length != blocks.Length)
                 throw new InvalidOperationException("Число абзацев DOCX не совпадает с числом блоков.");
@@ -64,12 +73,8 @@ internal static class WordDocumentFormatting
                 var blockStyle = GetBlockStyle(style, block.Type);
                 var properties = paragraph.Element(W + "pPr") ?? new XElement(W + "pPr");
                 if (properties.Parent is null) paragraph.AddFirst(properties);
-                var headingLevel = block.Type switch
-                {
-                    DocumentBlockType.Heading1 => 0, DocumentBlockType.Heading2 => 1,
-                    DocumentBlockType.Heading3 => 2, DocumentBlockType.Heading4 => 3, _ => -1
-                };
-                var styleId = headingLevel >= 0 ? block.Type.ToString() : StylePrefix + block.Type;
+                var headingLevel = HeadingLevel(block.Type);
+                var styleId = IsContentsTitle(block) ? "DiplomaGitTocTitle" : headingLevel >= 0 ? block.Type.ToString() : StylePrefix + block.Type;
                 Set(properties, "pStyle", styleId);
                 if (!definitions.Root!.Elements(W + "style").Any(item => (string?)item.Attribute(W + "styleId") == styleId))
                 {
@@ -84,7 +89,7 @@ internal static class WordDocumentFormatting
                 if (headingLevel >= 0 || block.Type == DocumentBlockType.StructuralHeading)
                 {
                     properties.Element(W + "numPr")?.Remove();
-                    Set(properties, "outlineLvl", Math.Max(headingLevel, 0));
+                    Set(properties, "outlineLvl", IsContentsTitle(block) ? 9 : Math.Max(headingLevel, 0));
                 }
                 // Runs inherit the already-applied style, so a link cannot reset fonts or spacing.
                 var baseRun = paragraph.Descendants(W + "rPr").FirstOrDefault();
@@ -197,6 +202,7 @@ internal static class WordDocumentFormatting
                 }
             }
 
+            WriteObjects(zip, body, paragraphs, blocks, style, relationships, definitions);
             ApplyLayout(zip, document, style.Layout);
             NormalizeOrder(document);
             NormalizeOrder(definitions);
@@ -228,10 +234,19 @@ internal static class WordDocumentFormatting
         var blocks = new List<DocumentBlock>();
         var seenLists = new HashSet<string>();
         var numbering = zip.GetEntry("word/numbering.xml") is null ? null : Load(zip, "word/numbering.xml");
-        foreach (var paragraph in body.Elements(W + "p"))
+        foreach (var paragraph in body.Elements())
         {
+            if (ReadObject(zip, paragraph, relationships) is { } richBlock)
+            {
+                blocks.Add(richBlock);
+                continue;
+            }
+            if (paragraph.Name != W + "p") continue;
+            if ((string?)paragraph.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val") == "DiplomaGitTableTail") continue;
+
             var styleId = (string?)paragraph.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val");
-            var type = styleId?.StartsWith(StylePrefix, StringComparison.Ordinal) == true
+            var type = styleId == "DiplomaGitTocTitle" ? DocumentBlockType.StructuralHeading
+                : styleId?.StartsWith(StylePrefix, StringComparison.Ordinal) == true
                 && Enum.TryParse<DocumentBlockType>(styleId[StylePrefix.Length..], out var semanticType) && Enum.IsDefined(semanticType)
                     ? semanticType : styleId switch
                     {
@@ -239,6 +254,9 @@ internal static class WordDocumentFormatting
                         "Heading2" => DocumentBlockType.Heading2,
                         "Heading3" => DocumentBlockType.Heading3,
                         "Heading4" => DocumentBlockType.Heading4,
+                        "Heading5" => DocumentBlockType.Heading5, "Heading6" => DocumentBlockType.Heading6,
+                        "Heading7" => DocumentBlockType.Heading7, "Heading8" => DocumentBlockType.Heading8,
+                        "Heading9" => DocumentBlockType.Heading9,
                         _ => DocumentBlockType.Paragraph
                     };
             var runs = new List<DocumentTextRun>();
@@ -256,8 +274,7 @@ internal static class WordDocumentFormatting
                 }
                 var runProperties = child.Element(W + "rPr");
                 var runStyle = (string?)runProperties?.Element(W + "rStyle")?.Attribute(W + "val");
-                if (runStyle == HeadingNumberStyle && type is DocumentBlockType.Heading1 or DocumentBlockType.Heading2
-                    or DocumentBlockType.Heading3 or DocumentBlockType.Heading4)
+                if (runStyle == HeadingNumberStyle && HeadingLevel(type) >= 0)
                     continue;
                 bool? bold = runStyle switch
                 {
@@ -294,7 +311,8 @@ internal static class WordDocumentFormatting
                 Runs = runs.Any(item => item.Link is not null || item.Bold.HasValue) ? runs : null,
                 ListId = numId, ListLevel = level + 1,
                 ListStartAt = start,
-                Bookmark = (string?)paragraph.Element(W + "bookmarkStart")?.Attribute(W + "name")
+                Bookmark = paragraph.Elements(W + "bookmarkStart").Select(e => (string?)e.Attribute(W + "name"))
+                    .FirstOrDefault(name => name is not null && !name.StartsWith("_dg_toc_", StringComparison.Ordinal))
             });
         }
         return new DocumentContent { Blocks = blocks };
@@ -317,8 +335,8 @@ internal static class WordDocumentFormatting
         properties.Element(W + "spacing")?.Remove();
         properties.Add(new XElement(W + "spacing", new XAttribute(W + "before", Twips(style.SpaceBeforeMm)),
             new XAttribute(W + "after", Twips(style.SpaceAfterMm)),
-            new XAttribute(W + "line", Number(style.LineSpacing.Value * (style.LineSpacing.Mode == LineSpacingMode.Multiple ? 240 : 20))),
-            new XAttribute(W + "lineRule", style.LineSpacing.Mode == LineSpacingMode.Multiple ? "auto" : Lower(style.LineSpacing.Mode))));
+            new XAttribute(W + "line", Number(GoogleDocsLineSpacing.AutoUnits(style))),
+            new XAttribute(W + "lineRule", "auto")));
         properties.Element(W + "ind")?.Remove();
         properties.Add(new XElement(W + "ind", new XAttribute(W + "left", Twips(style.LeftIndentMm)),
             new XAttribute(W + "right", Twips(style.RightIndentMm)),
@@ -401,6 +419,7 @@ internal static class WordDocumentFormatting
         }
         var settings = Load(zip, "word/settings.xml");
         Toggle(settings.Root!, "autoHyphenation", layout.AutoHyphenation);
+        Toggle(settings.Root!, "updateFields", true);
         NormalizeOrder(settings);
         Save(zip, "word/settings.xml", settings);
         var relationships = Load(zip, "word/_rels/document.xml.rels");
@@ -426,6 +445,7 @@ internal static class WordDocumentFormatting
             var paragraphStyle = contentStyle.Paragraph;
             foreach (var paragraph in part.Descendants(W + "p"))
             {
+                SetDelayedPageNumber(paragraph, layout.PageNumbering);
                 var properties = paragraph.Element(W + "pPr") ?? new XElement(W + "pPr");
                 if (properties.Parent is null) paragraph.AddFirst(properties);
                 // Keep separately chosen alignment of the page-number paragraph.

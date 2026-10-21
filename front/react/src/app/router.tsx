@@ -31,6 +31,7 @@ export const router = createBrowserRouter([
         ),
         errorElement: <RouteError />,
         children: [
+          { path: 'templates', lazy: page(() => import('../pages/templates/TemplatesPage').then((m) => m.TemplatesPage)) },
           { index: true, lazy: page(() => import('../pages/home/HomePage').then((m) => m.HomePage)) },
           {
             path: 'documents/new',

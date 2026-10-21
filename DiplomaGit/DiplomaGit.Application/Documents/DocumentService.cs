@@ -18,7 +18,8 @@ public sealed class DocumentService(
     IGroupRepository groupRepository,
     IDocumentFileStorage documentFileStorage,
     IDocumentContentCodec documentContentCodec,
-    IUnitOfWork unitOfWork) : IDocumentService
+    IUnitOfWork unitOfWork,
+    IDocumentTemplateRepository templates) : IDocumentService
 {
     private static readonly TimeSpan ShareLinkLifetime = TimeSpan.FromDays(7);
 
@@ -29,6 +30,9 @@ public sealed class DocumentService(
         var currentUser = await currentUserProvider.GetAsync(cancellationToken);
         if (currentUser.IsError)
             return currentUser.Errors;
+
+        if (request.TemplateId is not null)
+            return await CreateFromTemplateAsync(request, currentUser.Value.Id, null, cancellationToken);
 
         var style = await GetAllowedStyleAsync(
             request.StyleId,
@@ -59,6 +63,9 @@ public sealed class DocumentService(
 
         if (groupContext is null || !groupContext.Group.EnsureMember(currentUser.Value.Id))
             return DocumentErrors.GroupNotFound;
+
+        if (request.TemplateId is not null)
+            return await CreateFromTemplateAsync(request, currentUser.Value.Id, groupId, cancellationToken);
 
         var style = await GetAllowedStyleAsync(
             request.StyleId,
@@ -550,13 +557,32 @@ public sealed class DocumentService(
         return saveResult.Errors;
     }
 
+    private async Task<ErrorOr<DocumentResponse>> CreateFromTemplateAsync(
+        CreateDocumentRequest request, Guid userId, Guid? groupId, CancellationToken cancellationToken)
+    {
+        var template = await templates.GetAsync(request.TemplateId!.Value, false, cancellationToken);
+        if (template is null || (groupId is { } group
+            ? template.GroupId != group
+            : !template.IsSystem && (template.GroupId is not null || template.CreatedByUserId != userId)))
+            return DocumentErrors.TemplateNotFound;
+        var styleId = request.StyleId ?? template.StyleId;
+        var style = await GetAllowedStyleAsync(styleId, userId, groupId, cancellationToken);
+        if (style.IsError) return style.Errors;
+        var document = groupId is { } id
+            ? Document.CreateGroupDraft(request.Title, id, userId, styleId)
+            : Document.CreateDraft(request.Title, userId, styleId);
+        document.InitializeTemplate(template);
+        return await CreateDocumentAsync(document, style.Value, cancellationToken, DocumentContentFactory.FromTemplate(template.Structure));
+    }
+
     private async Task<ErrorOr<DocumentResponse>> CreateDocumentAsync(
         Document document,
         DocumentStyle? style,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DocumentContent? initialContent = null)
     {
         var encodedContent = documentContentCodec.Write(
-            DocumentContent.AcademicDraft(),
+            initialContent ?? DiplomaGit.Application.Documents.DocumentContentFactory.AcademicDraft(),
             style?.Definition);
         if (encodedContent.IsError)
             return encodedContent.Errors;
@@ -652,6 +678,6 @@ public sealed class DocumentService(
     private static string HashToken(string token) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
-    private sealed record DocumentContext(Guid CurrentUserId, Document Document);
+
 }
 

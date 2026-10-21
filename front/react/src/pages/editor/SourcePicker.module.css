@@ -1,0 +1,7 @@
+.picker { position: fixed; z-index: 1000; width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 14px; box-sizing: border-box; background: white; border: 1px solid #bfcfc6; border-radius: 10px; box-shadow: 0 8px 32px #0003; color: #20352c; font: 14px sans-serif; }
+.picker header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.picker input, .picker textarea { box-sizing: border-box; width: 100%; margin: 6px 0; padding: 8px; border: 1px solid #c5d2cb; border-radius: 5px; font: inherit; }
+.picker button { padding: 7px 10px; cursor: pointer; color: inherit; background: #edf4ef; border: 1px solid #c5d2cb; border-radius: 5px; }
+.picker button:disabled { opacity: .5; cursor: default; }
+.results { max-height: 130px; overflow: auto; margin: 6px 0 12px; }
+.results button { display: block; width: 100%; text-align: left; margin: 4px 0; overflow-wrap: anywhere; }

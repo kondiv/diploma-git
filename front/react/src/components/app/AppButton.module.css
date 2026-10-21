@@ -42,7 +42,7 @@
 .primary {
   border: none;
   color: var(--text-on-dark);
-  box-shadow: 0 8px 20px rgba(123, 79, 236, 0.28);
+  box-shadow: var(--button-primary-shadow, 0 8px 20px rgba(123, 79, 236, 0.28));
 }
 
 .primary::after {

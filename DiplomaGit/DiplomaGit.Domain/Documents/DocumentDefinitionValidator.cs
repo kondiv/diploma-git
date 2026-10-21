@@ -44,11 +44,18 @@ public static partial class DocumentDefinitionValidator
             throw new ArgumentException("Структура должна содержать хотя бы один раздел.", nameof(definition));
 
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var total = 0;
+        var contents = 0;
         foreach (var section in Flatten(definition.Sections))
         {
             if (section is null)
                 throw new ArgumentException("Раздел структуры не может быть null.", nameof(definition));
             EnsureEnum(section.Kind, nameof(section.Kind));
+            if (++total > 200) throw new ArgumentException("Шаблон может содержать не более 200 разделов.");
+            if (section.Kind == DocumentSectionKind.TableOfContents && ++contents > 1)
+                throw new ArgumentException("В шаблоне может быть одно содержание.");
+            if (section.HeadingLevel is < 1 or > 9 || section.HeadingLevel.HasValue && section.Kind != DocumentSectionKind.Chapter)
+                throw new ArgumentException("Уровень 1–9 задаётся только для заголовков главы.");
             if (string.IsNullOrWhiteSpace(section.Key) || !SectionKeyRegex().IsMatch(section.Key))
                 throw new ArgumentException("Ключ раздела должен иметь kebab-case формат.", nameof(definition));
             if (!keys.Add(section.Key))
@@ -131,7 +138,9 @@ public static partial class DocumentDefinitionValidator
     {
         EnsureEnum(numbering.Format, nameof(numbering.Format));
         EnsureEnum(numbering.Position, nameof(numbering.Position));
-        if (numbering.StartAt is < 1 or > 999999)
+        if (numbering.FirstNumberedPage is < 1 or > 6767)
+            throw new ArgumentException("Первая нумеруемая страница должна быть от 1 до 999999.");
+        if (numbering.StartAt is < 1 or > 6767)
             throw new ArgumentOutOfRangeException(nameof(numbering), "Начальный номер страницы должен быть от 1 до 999999.");
         EnsureTextLength(numbering.Prefix, nameof(numbering.Prefix), allowEmpty: true, maximum: 20);
         EnsureTextLength(numbering.Suffix, nameof(numbering.Suffix), allowEmpty: true, maximum: 20);
@@ -142,7 +151,8 @@ public static partial class DocumentDefinitionValidator
         if (blockStyles.Styles is null)
             throw new ArgumentException("blockStyles.styles обязателен.");
 
-        var expected = Enum.GetValues<SemanticBlockKind>().ToHashSet();
+        // Additional levels are optional in existing schemaVersion 2 profiles.
+        var expected = Enum.GetValues<SemanticBlockKind>().Where(kind => kind <= SemanticBlockKind.TitlePage).ToHashSet();
         var actual = new HashSet<SemanticBlockKind>();
         foreach (var style in blockStyles.Styles)
         {
@@ -156,7 +166,7 @@ public static partial class DocumentDefinitionValidator
             ValidateSpecializedBlockStyle(style);
         }
 
-        if (!actual.SetEquals(expected))
+        if (!expected.IsSubsetOf(actual))
         {
             var missing = string.Join(", ", expected.Except(actual));
             throw new ArgumentException($"Не заданы обязательные стили семантических блоков: {missing}.");
@@ -468,6 +478,8 @@ public static partial class DocumentDefinitionValidator
     {
         if (value is null)
             return;
+        if (value.FirstNumberedPage is < 1 or > 999999)
+            throw new ArgumentException("Первая нумеруемая страница должна быть от 1 до 999999.");
         if (value.StartAt is < 1 or > 999999)
             throw new ArgumentOutOfRangeException(nameof(value));
         if (value.Format is { } format) EnsureEnum(format, nameof(value.Format));

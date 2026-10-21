@@ -118,6 +118,15 @@ public sealed class Document : Entity
         UpdatedAtUtc = DateTime.UtcNow;
     }
 
+    public void InitializeTemplate(DocumentTemplate template)
+    {
+        if (StorageKey is not null || TemplateId is not null)
+            throw new InvalidOperationException("Шаблон выбирается при создании документа.");
+        EnsureTemplateScope(template);
+        TemplateId = template.Id;
+        StyleId ??= template.StyleId;
+    }
+
     public void Rename(string title)
     {
         Title = DocumentRules.Name(title, DocumentConstraints.TitleMaxLength, nameof(title));

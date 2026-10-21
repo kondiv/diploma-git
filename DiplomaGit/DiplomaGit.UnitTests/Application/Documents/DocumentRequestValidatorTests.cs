@@ -7,6 +7,19 @@ namespace DiplomaGit.UnitTests.Application.Documents;
 
 public sealed class DocumentRequestValidatorTests
 {
+    [Fact]
+    public async Task ObjectsRejectMissingPayloadsRaggedTablesAndInvalidImageBytes()
+    {
+        DocumentBlock[] invalid = [
+            new() { Type = DocumentBlockType.Table, Text = "" },
+            new() { Type = DocumentBlockType.Table, Text = "", Table = new() { Rows = [new List<string> { "A" }, new List<string> { "B", "C" }] } },
+            new() { Type = DocumentBlockType.Image, Text = "", Image = new() { DataBase64 = "invalid!", ContentType = "image/png" } },
+            new() { Type = DocumentBlockType.TableOfContents, Text = "Unexpected text" }
+        ];
+        foreach (var block in invalid)
+            Assert.False((await new UpdateDocumentRequestValidator().ValidateAsync(new UpdateDocumentRequest { Content = new() { Blocks = [block] } })).IsValid);
+        Assert.True((await new UpdateDocumentRequestValidator().ValidateAsync(new UpdateDocumentRequest { Content = new() { Blocks = [new() { Type = DocumentBlockType.Table, Text = "", Table = new() { Rows = [new List<string> { "A" }] } }] } })).IsValid);
+    }
     [Theory]
     [InlineData("https://example.org/path?x=1&y=2", true)]
     [InlineData("mailto:student@example.org", true)]

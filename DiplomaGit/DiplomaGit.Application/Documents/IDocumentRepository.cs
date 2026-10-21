@@ -57,6 +57,8 @@ public interface IDocumentRepository
     void Add(Document document);
 
     void AddStyle(DocumentStyle style);
+    Task<bool> IsStyleInUseAsync(Guid styleId, CancellationToken cancellationToken = default);
+    void RemoveStyle(DocumentStyle style);
 
     void AddUserAccess(DocumentUserAccess userAccess);
 

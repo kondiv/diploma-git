@@ -14,6 +14,8 @@
 - [development.md](development.md) — запуск, проверки и соглашения разработки.
 - [realtime-state-sync.md](realtime-state-sync.md) — контракт SignalR для состояния групп, работ, приглашений и передачи администрирования; очередь доставки и восстановление.
 - [documents-and-styles.md](documents-and-styles.md) — сущности документа, шаблона структуры и стиля, JSON-форматы, инварианты и границы реализации.
+- [document-formatting.md](document-formatting.md) — реализованные настройки оформления, списки, ссылки, закладки, браузерная форма стилей и границы совместимости с Word.
+- [document-templates.md](document-templates.md) — API и интерфейс шаблонов структуры, создание документов по шаблону, удаление стилей и разделение типов по слоям.
 - [document-versioning.md](document-versioning.md) — принятая архитектура хранения, Git-версий, черновиков, merge и проекций для чтения.
 - [style-profile-gost-7-32-2017.md](style-profile-gost-7-32-2017.md) — принятая конфигурация системного профиля оформления по ГОСТ 7.32-2017.
 - [`authgateway/internal/docs/keycloak-integration.md`](../authgateway/internal/docs/keycloak-integration.md) — подробности текущей интеграции Gateway и Keycloak.
