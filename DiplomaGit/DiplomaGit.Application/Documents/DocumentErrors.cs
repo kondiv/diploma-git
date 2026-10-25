@@ -4,6 +4,8 @@ namespace DiplomaGit.Application.Documents;
 
 public static class DocumentErrors
 {
+    public static Error TemplateNotFound => Error.NotFound("Documents.TemplateNotFound", "Шаблон не найден или недоступен.");
+    public static Error StyleInUse => Error.Conflict("Documents.StyleInUse", "Стиль используется документом или шаблоном. Сначала назначьте другой стиль.");
     public static Error NotFound => Error.NotFound(
         "Documents.NotFound",
         "Документ не найден.");

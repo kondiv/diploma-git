@@ -1,93 +1,77 @@
 using System.Text.Json.Serialization;
 
+using System.Text.Json;
+
 namespace DiplomaGit.Domain.Documents;
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record DocumentStyleDefinition
 {
-    public int SchemaVersion { get; init; } = 1;
+    public const int CurrentSchemaVersion = 2;
 
-    public required PageLayoutDefinition Page { get; init; }
+    public int SchemaVersion { get; init; } = CurrentSchemaVersion;
+    public required DocumentLayoutDefinition Layout { get; init; }
+    public required SemanticBlockStylesDefinition BlockStyles { get; init; }
+    public required DocumentRulesDefinition Rules { get; init; }
+    public InlineStylesDefinition InlineStyles { get; init; } = new();
+    public IReadOnlyCollection<SectionStyleOverrideDefinition> SectionOverrides { get; init; } = [];
 
-    public required ParagraphStyleDefinition Body { get; init; }
+    /// <summary>Полный снимок schemaVersion 1, сохранённый миграцией без потери пользовательских полей.</summary>
+    public JsonElement? LegacyConfiguration { get; init; }
 
-    public required ParagraphStyleDefinition Heading1 { get; init; }
-
-    public required ParagraphStyleDefinition Heading2 { get; init; }
-
-    public static DocumentStyleDefinition Gost7322017() => new()
+    public static DocumentStyleDefinition Gost7322017()
     {
-        Page = new PageLayoutDefinition
+        var body = ParagraphStyleDefinition.Body();
+        var heading = ParagraphStyleDefinition.Heading(pageBreakBefore: false);
+        var compact = body with
         {
-            Size = PageSize.A4,
-            Orientation = PageOrientation.Portrait,
-            MarginLeftMm = 30,
-            MarginRightMm = 15,
-            MarginTopMm = 20,
-            MarginBottomMm = 20
-        },
-        Body = ParagraphStyleDefinition.Body(),
-        Heading1 = ParagraphStyleDefinition.Heading(pageBreakBefore: true),
-        Heading2 = ParagraphStyleDefinition.Heading(pageBreakBefore: false)
-    };
+            FontSizePt = 12,
+            LineSpacing = LineSpacingDefinition.SingleLine
+        };
+
+        return new DocumentStyleDefinition
+        {
+            Layout = DocumentLayoutDefinition.Gost7322017(),
+            BlockStyles = SemanticBlockStylesDefinition.Gost7322017(body, heading, compact),
+            Rules = DocumentRulesDefinition.Gost7322017(),
+            SectionOverrides =
+            [
+                new SectionStyleOverrideDefinition
+                {
+                    SectionKind = DocumentSectionKind.TitlePage,
+                    PageNumbering = new PageNumberingOverrideDefinition { ShowNumber = false }
+                },
+                new SectionStyleOverrideDefinition
+                {
+                    SectionKind = DocumentSectionKind.TableOfContents,
+                    FirstBlockStartsOnNewPage = true
+                },
+                new SectionStyleOverrideDefinition
+                {
+                    SectionKind = DocumentSectionKind.Structural,
+                    FirstBlockStartsOnNewPage = true,
+                    DefaultHeadingBlock = SemanticBlockKind.StructuralHeading
+                },
+                new SectionStyleOverrideDefinition
+                {
+                    SectionKind = DocumentSectionKind.Chapter,
+                    FirstBlockStartsOnNewPage = true,
+                    DefaultHeadingBlock = SemanticBlockKind.Heading1
+                },
+                new SectionStyleOverrideDefinition
+                {
+                    SectionKind = DocumentSectionKind.Bibliography,
+                    FirstBlockStartsOnNewPage = true,
+                    DefaultHeadingBlock = SemanticBlockKind.StructuralHeading
+                },
+                new SectionStyleOverrideDefinition
+                {
+                    SectionKind = DocumentSectionKind.Appendix,
+                    FirstBlockStartsOnNewPage = true,
+                    DefaultHeadingBlock = SemanticBlockKind.AppendixLabel,
+                    RestartObjectNumbering = true
+                }
+            ]
+        };
+    }
 }
-
-public sealed record PageLayoutDefinition
-{
-    public PageSize Size { get; init; } = PageSize.A4;
-    public PageOrientation Orientation { get; init; } = PageOrientation.Portrait;
-    public decimal MarginLeftMm { get; init; }
-    public decimal MarginRightMm { get; init; }
-    public decimal MarginTopMm { get; init; }
-    public decimal MarginBottomMm { get; init; }
-}
-
-public sealed record ParagraphStyleDefinition
-{
-    public required string FontFamily { get; init; }
-    public decimal FontSizePt { get; init; }
-    public required string Color { get; init; }
-    public bool Bold { get; init; }
-    public bool Italic { get; init; }
-    public bool Underline { get; init; }
-    public TextAlignment Alignment { get; init; }
-    public decimal LineSpacing { get; init; }
-    public decimal FirstLineIndentMm { get; init; }
-    public decimal LeftIndentMm { get; init; }
-    public decimal RightIndentMm { get; init; }
-    public decimal SpaceBeforeMm { get; init; }
-    public decimal SpaceAfterMm { get; init; }
-    public bool PageBreakBefore { get; init; }
-    public bool KeepWithNext { get; init; }
-
-    public static ParagraphStyleDefinition Body() => new()
-    {
-        FontFamily = "Times New Roman",
-        FontSizePt = 14,
-        Color = "#000000",
-        Alignment = TextAlignment.Justify,
-        LineSpacing = 1.5m,
-        FirstLineIndentMm = 12.5m
-    };
-
-    public static ParagraphStyleDefinition Heading(bool pageBreakBefore) => new()
-    {
-        FontFamily = "Times New Roman",
-        FontSizePt = 14,
-        Color = "#000000",
-        Bold = true,
-        Alignment = TextAlignment.Left,
-        LineSpacing = 1.5m,
-        FirstLineIndentMm = 12.5m,
-        PageBreakBefore = pageBreakBefore,
-        KeepWithNext = true
-    };
-}
-
-[JsonConverter(typeof(JsonStringEnumConverter<PageSize>))]
-public enum PageSize { A4 }
-
-[JsonConverter(typeof(JsonStringEnumConverter<PageOrientation>))]
-public enum PageOrientation { Portrait, Landscape }
-
-[JsonConverter(typeof(JsonStringEnumConverter<TextAlignment>))]
-public enum TextAlignment { Left, Center, Right, Justify }

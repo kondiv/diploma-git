@@ -1,10 +1,38 @@
 using DiplomaGit.Domain.Documents;
+using System.Text.Json;
 using Xunit;
 
 namespace DiplomaGit.UnitTests.Domain.Documents;
 
 public sealed class DocumentModelTests
 {
+    [Fact]
+    public void AdditionalHeadingLevelsAreOptionalAndTheirSettingsSurviveSerialization()
+    {
+        var definition = DocumentStyleDefinition.Gost7322017();
+        definition = definition with { BlockStyles = definition.BlockStyles with { Styles = [.. definition.BlockStyles.Styles,
+            definition.BlockStyles.Get(SemanticBlockKind.Heading4) with { Kind = SemanticBlockKind.Heading9,
+                Paragraph = definition.BlockStyles.Get(SemanticBlockKind.Heading4).Paragraph with { FontFamily = "Arial", FontSizePt = 16 } }] } };
+        var stored = DocumentStyle.CreatePersonal("Девять уровней", Guid.CreateVersion7(), definition);
+        var restored = DocumentStyle.CreatePersonal("Копия", Guid.CreateVersion7(), stored.FormattingJson);
+        Assert.Equal("Arial", restored.Definition.BlockStyles.Get(SemanticBlockKind.Heading9).Paragraph.FontFamily);
+        Assert.Equal(16, restored.Definition.BlockStyles.Get(SemanticBlockKind.Heading9).Paragraph.FontSizePt);
+    }
+    [Fact]
+    public void ExistingSchemaTwoStylesGetSafeDefaultsWithoutChangingTheirValues()
+    {
+        var source = DocumentStyle.CreatePersonal("Старый стиль", Guid.CreateVersion7(), DocumentStyleDefinition.Gost7322017());
+        var json = System.Text.Json.Nodes.JsonNode.Parse(source.FormattingJson)!.AsObject();
+        json.Remove("inlineStyles");
+        foreach (var block in json["blockStyles"]!["styles"]!.AsArray()) block!["paragraph"]!.AsObject().Remove("advanced");
+        var restored = DocumentStyle.CreatePersonal("Обновлённый", Guid.CreateVersion7(), json.ToJsonString()).Definition;
+        Assert.Equal(source.Definition.Layout.Page.MarginLeftMm, restored.Layout.Page.MarginLeftMm);
+        Assert.Equal(source.Definition.BlockStyles.Get(SemanticBlockKind.Body).Paragraph.FontSizePt,
+            restored.BlockStyles.Get(SemanticBlockKind.Body).Paragraph.FontSizePt);
+        Assert.Equal("#0563C1", restored.InlineStyles.HyperlinkColor);
+        Assert.Equal(12.5m, restored.BlockStyles.Get(SemanticBlockKind.Body).Paragraph.Advanced.DefaultTabStopMm);
+    }
+
     private const string Configuration = "{\"schemaVersion\":1}";
 
     [Fact]
@@ -140,17 +168,31 @@ public sealed class DocumentModelTests
     public void TypedStyleIsSerializedAndDeserializedWithoutLosingValues()
     {
         var gost = DocumentStyleDefinition.Gost7322017();
+        var body = gost.BlockStyles.Get(SemanticBlockKind.Body);
         var definition = gost with
         {
-            Page = gost.Page with
+            Layout = gost.Layout with
             {
-                MarginLeftMm = 25,
-                MarginRightMm = 10
+                Page = gost.Layout.Page with
+                {
+                    MarginLeftMm = 25,
+                    MarginRightMm = 10
+                }
             },
-            Body = gost.Body with
+            BlockStyles = gost.BlockStyles with
             {
-                LineSpacing = 2,
-                FirstLineIndentMm = 10
+                Styles =
+                [
+                    .. gost.BlockStyles.Styles.Where(item => item.Kind != SemanticBlockKind.Body),
+                    body with
+                    {
+                        Paragraph = body.Paragraph with
+                        {
+                            LineSpacing = new LineSpacingDefinition { Value = 2 },
+                            FirstLineIndentMm = 10
+                        }
+                    }
+                ]
             }
         };
 
@@ -159,10 +201,196 @@ public sealed class DocumentModelTests
             Guid.CreateVersion7(),
             definition);
 
-        Assert.Equal(25, style.Definition.Page.MarginLeftMm);
-        Assert.Equal(10, style.Definition.Page.MarginRightMm);
-        Assert.Equal(2, style.Definition.Body.LineSpacing);
-        Assert.Equal(10, style.Definition.Body.FirstLineIndentMm);
+        Assert.Equal(25, style.Definition.Layout.Page.MarginLeftMm);
+        Assert.Equal(10, style.Definition.Layout.Page.MarginRightMm);
+        Assert.Equal(2, style.Definition.BlockStyles.Get(SemanticBlockKind.Body).Paragraph.LineSpacing.Value);
+        Assert.Equal(10, style.Definition.BlockStyles.Get(SemanticBlockKind.Body).Paragraph.FirstLineIndentMm);
+    }
+
+    [Fact]
+    public void PersonalStylePreservesReusableHeadingSettings()
+    {
+        var definition = DocumentStyleDefinition.Gost7322017();
+        var heading = definition.BlockStyles.Get(SemanticBlockKind.Heading3);
+        definition = definition with
+        {
+            BlockStyles = definition.BlockStyles with
+            {
+                Styles =
+                [
+                    .. definition.BlockStyles.Styles.Where(item => item.Kind != SemanticBlockKind.Heading3),
+                    heading with
+                    {
+                        Paragraph = heading.Paragraph with
+                        {
+                            FontSizePt = 13,
+                            Italic = true,
+                            SpaceBeforeMm = 6
+                        }
+                    }
+                ]
+            }
+        };
+
+        var style = DocumentStyle.CreatePersonal("Мои заголовки", Guid.CreateVersion7(), definition);
+        var restoredHeading = style.Definition.BlockStyles.Get(SemanticBlockKind.Heading3).Paragraph;
+
+        Assert.Equal(13, restoredHeading.FontSizePt);
+        Assert.True(restoredHeading.Italic);
+        Assert.Equal(6, restoredHeading.SpaceBeforeMm);
+    }
+
+    [Fact]
+    public void GostStyleContainsEverySupportedSemanticBlockAndSectionOverride()
+    {
+        var definition = DocumentStyleDefinition.Gost7322017();
+
+        Assert.Equal(DocumentStyleDefinition.CurrentSchemaVersion, definition.SchemaVersion);
+        Assert.Equal(
+            Enum.GetValues<SemanticBlockKind>().Where(kind => kind <= SemanticBlockKind.TitlePage).Order(),
+            definition.BlockStyles.Styles.Select(style => style.Kind).Order());
+        Assert.Contains(definition.SectionOverrides,
+            item => item.SectionKind == DocumentSectionKind.TitlePage
+                && item.PageNumbering?.ShowNumber == false);
+        Assert.Contains(definition.SectionOverrides,
+            item => item.SectionKind == DocumentSectionKind.Appendix
+                && item.RestartObjectNumbering == true);
+    }
+
+    [Fact]
+    public void TypedStyleRejectsUnsupportedSchemaVersion()
+    {
+        var definition = DocumentStyleDefinition.Gost7322017() with { SchemaVersion = 1 };
+
+        var exception = Record.Exception(() => DocumentStyle.CreatePersonal(
+            "Устаревший стиль",
+            Guid.CreateVersion7(),
+            definition));
+
+        Assert.IsType<ArgumentException>(exception);
+    }
+
+    [Fact]
+    public void TypedStyleRejectsNumericEnumValues()
+    {
+        var json = DocumentStyle.CreatePersonal(
+                "Корректный стиль",
+                Guid.CreateVersion7(),
+                DocumentStyleDefinition.Gost7322017())
+            .FormattingJson
+            .Replace("\"size\":\"A4\"", "\"size\":0", StringComparison.Ordinal);
+
+        var style = DocumentStyle.CreatePersonal("Некорректный enum", Guid.CreateVersion7(), json);
+        var exception = Record.Exception(() => _ = style.Definition);
+
+        Assert.IsType<InvalidOperationException>(exception);
+    }
+
+    [Fact]
+    public void TypedStyleRejectsUnknownSchemaFields()
+    {
+        var json = DocumentStyle.CreatePersonal(
+                "Корректный стиль",
+                Guid.CreateVersion7(),
+                DocumentStyleDefinition.Gost7322017())
+            .FormattingJson
+            .Replace("\"schemaVersion\":2", "\"schemaVersion\":2,\"unknownField\":true",
+                StringComparison.Ordinal);
+
+        var style = DocumentStyle.CreatePersonal("Неизвестное поле", Guid.CreateVersion7(), json);
+        var exception = Record.Exception(() => _ = style.Definition);
+
+        Assert.IsType<InvalidOperationException>(exception);
+    }
+
+    [Fact]
+    public void TypedStyleRejectsLineSpacingWithIncompatibleUnit()
+    {
+        var definition = DocumentStyleDefinition.Gost7322017();
+        var body = definition.BlockStyles.Get(SemanticBlockKind.Body);
+        definition = definition with
+        {
+            BlockStyles = definition.BlockStyles with
+            {
+                Styles =
+                [
+                    .. definition.BlockStyles.Styles.Where(style => style.Kind != SemanticBlockKind.Body),
+                    body with
+                    {
+                        Paragraph = body.Paragraph with
+                        {
+                            LineSpacing = new LineSpacingDefinition
+                            {
+                                Mode = LineSpacingMode.Exact,
+                                Value = 18,
+                                Unit = MeasurementUnit.Multiplier
+                            }
+                        }
+                    }
+                ]
+            }
+        };
+
+        var exception = Record.Exception(() => DocumentStyle.CreatePersonal(
+            "Некорректный интервал",
+            Guid.CreateVersion7(),
+            definition));
+
+        Assert.IsType<ArgumentException>(exception);
+    }
+
+    [Fact]
+    public void TypedStylePreservesLegacyConfigurationSnapshot()
+    {
+        using var legacyDocument = JsonDocument.Parse("""{"schemaVersion":1,"customUniversityOption":42}""");
+        var definition = DocumentStyleDefinition.Gost7322017() with
+        {
+            LegacyConfiguration = legacyDocument.RootElement.Clone()
+        };
+
+        var style = DocumentStyle.CreatePersonal("Мигрированный", Guid.CreateVersion7(), definition);
+
+        Assert.Equal(42, style.Definition.LegacyConfiguration?.GetProperty("customUniversityOption").GetInt32());
+    }
+
+    [Fact]
+    public void SectionResolverAppliesOnlySpecifiedOverrides()
+    {
+        var definition = DocumentStyleDefinition.Gost7322017();
+        var body = definition.BlockStyles.Get(SemanticBlockKind.Body);
+        var chapterOverride = definition.SectionOverrides.Single(item => item.SectionKind == DocumentSectionKind.Chapter);
+        definition = definition with
+        {
+            SectionOverrides =
+            [
+                .. definition.SectionOverrides.Where(item => item.SectionKind != DocumentSectionKind.Chapter),
+                chapterOverride with
+                {
+                    Page = new PageLayoutOverrideDefinition { Orientation = PageOrientation.Landscape },
+                    HeaderFooter = new HeaderFooterOverrideDefinition { HeaderText = "Введение" },
+                    BlockStyles =
+                    [
+                        new SemanticBlockStyleOverrideDefinition
+                        {
+                            Kind = SemanticBlockKind.Body,
+                            Paragraph = new ParagraphStyleOverrideDefinition { FontSizePt = 12 }
+                        }
+                    ]
+                }
+            ]
+        };
+
+        var section = DocumentStyleResolver.Resolve(definition, DocumentSectionKind.Chapter);
+        var paragraph = DocumentStyleResolver.ResolveParagraph(
+            definition,
+            SemanticBlockKind.Body,
+            DocumentSectionKind.Chapter);
+
+        Assert.Equal(PageOrientation.Landscape, section.Layout.Page.Orientation);
+        Assert.Equal(definition.Layout.Page.MarginLeftMm, section.Layout.Page.MarginLeftMm);
+        Assert.Equal("Введение", section.Layout.HeaderFooter.Header.Text);
+        Assert.Equal(12, paragraph.FontSizePt);
+        Assert.Equal(body.Paragraph.LineSpacing, paragraph.LineSpacing);
     }
 
     [Fact]

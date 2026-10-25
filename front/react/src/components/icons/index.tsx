@@ -39,7 +39,7 @@ interface IconBaseProps extends IconProps {
 
 function IconBase({
   size = 18,
-  stroke = brandGradientUrl,
+  stroke = `var(--brand-icon-paint, ${brandGradientUrl})`,
   strokeWidth = 2,
   children,
   ...rest

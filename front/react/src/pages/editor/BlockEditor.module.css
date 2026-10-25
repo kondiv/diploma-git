@@ -6,9 +6,9 @@
 
 .block {
   position: relative;
-  min-height: 1.5em;
+  min-height: 1lh;
   /* Горизонтальные отступы задаёт стиль элемента (inline), поэтому здесь только вертикальный зазор */
-  padding: 1px 0;
+  padding: 0;
   border-radius: 4px;
   outline: none;
   white-space: pre-wrap;
@@ -38,12 +38,12 @@
 }
 
 .block:hover {
-  background: rgba(139, 92, 246, 0.04);
+  background: rgb(var(--editor-active-rgb, 139 92 246) / 0.04);
 }
 
 .active,
 .active:hover {
-  background: rgba(139, 92, 246, 0.07);
+  background: rgb(var(--editor-active-rgb, 139 92 246) / 0.07);
 }
 
 /* Фрагмент с открытым комментарием — подчёркнут, как на макете */

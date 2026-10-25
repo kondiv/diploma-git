@@ -46,6 +46,12 @@ public sealed class DocumentTemplate : Entity
         return new DocumentTemplate(name, userId, null, style, structureJson);
     }
 
+    public static DocumentTemplate CreatePersonal(string name, Guid userId, DocumentStyle style, DocumentStructureDefinition structure) =>
+        CreatePersonal(name, userId, style, DocumentDefinitionJson.Serialize(structure));
+
+    public static DocumentTemplate CreateForGroup(string name, Guid groupId, Guid createdByUserId, DocumentStyle style, DocumentStructureDefinition structure) =>
+        CreateForGroup(name, groupId, createdByUserId, style, DocumentDefinitionJson.Serialize(structure));
+
     public static DocumentTemplate CreateForGroup(string name, Guid groupId, Guid createdByUserId,
         DocumentStyle style, string structureJson)
     {

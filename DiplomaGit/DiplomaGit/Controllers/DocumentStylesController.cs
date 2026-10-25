@@ -13,6 +13,16 @@ namespace DiplomaGit.Controllers;
 [Route("api/v1/document-styles")]
 public sealed class DocumentStylesController(IDocumentStyleService styles) : ControllerBase
 {
+    [HttpDelete("{styleId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> Delete(Guid styleId, CancellationToken cancellationToken)
+    {
+        var result = await styles.DeleteAsync(styleId, cancellationToken);
+        return result.IsError ? this.Problem(result.Errors) : NoContent();
+    }
     /// <summary>Возвращает системные и доступные пользователю стили.</summary>
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyCollection<DocumentStyleResponse>), StatusCodes.Status200OK)]

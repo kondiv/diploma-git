@@ -1,3 +1,5 @@
+import type { ServerBlock, SemanticBlockStyle } from '../api/documents';
+
 /**
  * Модели разделов, которые пока работают на локальных данных: документы, стили, комментарии.
  * Форма данных следует принятым требованиям (`docs/product-requirements.md`,
@@ -6,19 +8,33 @@
 
 /** Семантические блоки редактора: тип определяет оформление, а не ручное форматирование. */
 export type BlockType =
+  | 'structural-heading'
   | 'heading-1'
   | 'heading-2'
   | 'heading-3'
+  | 'heading-4'
+  | 'heading-5'
+  | 'heading-6'
+  | 'heading-7'
+  | 'heading-8'
+  | 'heading-9'
+  | 'table' | 'image' | 'footnote' | 'table-of-contents' | 'page-break'
   | 'body'
   | 'numbered-list'
   | 'unordered-list'
   | 'bibliography-item'
-  | 'figure-caption';
+  | 'figure-caption'
+  | 'table-caption'
+  | 'lettered-list'
+  | 'note'
+  | 'appendix-label'
+  | 'appendix-title';
 
 export interface DocumentBlock {
   id: string;
   type: BlockType;
   text: string;
+  source?: ServerBlock;
 }
 
 export interface DocumentComment {
@@ -49,19 +65,23 @@ export interface DemoDocument {
 
 // ---------- Стили ----------
 
-export type StyleElementKey =
-  | 'heading-1'
-  | 'heading-2'
-  | 'heading-3'
-  | 'body'
-  | 'numbered-list'
-  | 'unordered-list'
-  | 'bibliography-item'
-  | 'figure-caption';
+export type StyleElementKey = BlockType;
 
 export type Alignment = 'left' | 'center' | 'right' | 'justify';
 
 export interface ElementFormat {
+  keepWithNext?: boolean;
+  keepLinesTogether?: boolean;
+  widowControl?: boolean;
+  color?: string;
+  indentRight?: number;
+  strikeThrough?: boolean;
+  characterSpacingPt?: number;
+  characterScalePercent?: number;
+  lineHeightPt?: number;
+  listMarker?: string;
+  listNumberFormat?: string;
+  includeParentNumbers?: boolean;
   fontFamily: string;
   /** Кегль, pt. */
   fontSize: number;
@@ -91,6 +111,16 @@ export interface DemoStyle {
   /** Системный стиль нельзя изменять — только дублировать. */
   isSystem: boolean;
   elements: Record<StyleElementKey, ElementFormat>;
+  captions?: { table?: SemanticBlockStyle['caption']; image?: SemanticBlockStyle['caption'] };
+  table?: { cell: ElementFormat; header: ElementFormat; borderWidthPt: number; borderColor: string; cellPaddingMm: number; widthPercent: number };
+  headingNumbering?: {
+    enabled: boolean;
+    maximumDepth: number;
+    separator: string;
+    trailingPeriod: boolean;
+    numberSuffix: string;
+  };
+  tableOfContents?: { minimumHeadingLevel: number; maximumHeadingLevel: number; includeStructuralHeadings: boolean };
   updatedAt: string;
 }
 

@@ -6,6 +6,7 @@ namespace DiplomaGit.Application.Documents;
 
 public interface IDocumentStyleService
 {
+    Task<ErrorOr<Success>> DeleteAsync(Guid styleId, CancellationToken cancellationToken = default);
     Task<ErrorOr<IReadOnlyCollection<DocumentStyleResponse>>> ListAsync(
         Guid? groupId,
         CancellationToken cancellationToken = default);
