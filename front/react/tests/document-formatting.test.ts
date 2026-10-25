@@ -8,6 +8,33 @@ import { documentLineHeightPt, googleDocsLineHeightPt } from '../src/documents/l
 import { elementCss } from '../src/demo/styleCss';
 import { addBibliographySource, bibliographySources, insertSourceCitation, synchronizeBibliography } from '../src/documents/bibliography';
 import { objectCaptionSeparator } from '../src/documents/objectCaptions';
+import { isSupportedLink, replaceBlockLink } from '../src/pages/editor/linkEditing';
+
+test('editing a link across runs preserves surrounding links, text and manual bold', () => {
+  const block = toEditorBlocks({ blocks: [{ type: 'Paragraph', text: 'До ссылка после', runs: [
+    { text: 'До ', link: 'https://before.example', bold: false },
+    { text: 'ссыл', link: null, bold: true },
+    { text: 'ка после', link: 'https://after.example', bold: null },
+  ] }] })[0];
+  const changed = replaceBlockLink(block, 3, 6, '#target');
+  assert.equal(changed.text, block.text);
+  assert.equal(changed.source!.runs!.map(run => run.text).join(''), block.text);
+  assert.deepEqual(changed.source!.runs!.map(run => [run.text, run.link, run.bold]), [
+    ['До ', 'https://before.example', false], ['ссыл', '#target', true],
+    ['ка', '#target', null], [' после', 'https://after.example', null],
+  ]);
+  const removed = replaceBlockLink(changed, 3, 6, null);
+  assert.ok(removed.source!.runs!.slice(1, 3).every(run => run.link === null));
+});
+
+test('link editing retains the supported schemes and bookmark restrictions', () => {
+  for (const link of ['https://example.org', 'http://example.org', 'mailto:test@example.org', '#source_1']) {
+    assert.equal(isSupportedLink(link), true);
+  }
+  for (const link of ['javascript:alert(1)', 'data:text/plain,test', '/relative', '#invalid bookmark']) {
+    assert.equal(isSupportedLink(link), false);
+  }
+});
 
 test('repeated citations share a bookmark and retain formatting after serialization', () => {
   const base = toEditorBlocks({ blocks: [{ type: 'Paragraph', text: 'Текст [ после', runs: [{ text: 'Текст [ после', bold: true }] }] });

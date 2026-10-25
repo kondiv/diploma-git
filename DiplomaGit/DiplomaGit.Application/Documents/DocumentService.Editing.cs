@@ -1,0 +1,173 @@
+using DiplomaGit.Application.Common.Interfaces;
+using DiplomaGit.Application.Contracts.Documents.Models;
+using DiplomaGit.Application.Contracts.Documents.Requests;
+using DiplomaGit.Application.Contracts.Documents.Responses;
+using DiplomaGit.Application.Groups;
+using DiplomaGit.Application.Users.Interfaces;
+using DiplomaGit.Domain.Documents;
+using DiplomaGit.Domain.Groups;
+using ErrorOr;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace DiplomaGit.Application.Documents;
+
+public sealed partial class DocumentService
+{
+    public async Task<ErrorOr<UpdateDocumentResponse>> UpdateAsync(
+        Guid documentId,
+        UpdateDocumentRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var context = await GetDocumentContextAsync(documentId, trackChanges: true, cancellationToken);
+        if (context.IsError)
+            return context.Errors;
+
+        if (!await CanViewAsync(context.Value, cancellationToken))
+            return DocumentErrors.NotFound;
+        if (!await CanEditAsync(context.Value, cancellationToken))
+            return DocumentErrors.Forbidden;
+
+        var requestedStyleId = request.StyleId ?? context.Value.Document.StyleId;
+        DocumentStyle? style;
+        if (request.StyleId is null || request.StyleId == context.Value.Document.StyleId)
+        {
+            style = await GetDocumentStyleAsync(context.Value.Document, cancellationToken);
+        }
+        else
+        {
+            var styleResult = await GetAllowedStyleAsync(
+                request.StyleId,
+                context.Value.CurrentUserId,
+                context.Value.Document.GroupId,
+                cancellationToken);
+            if (styleResult.IsError)
+                return styleResult.Errors;
+            style = styleResult.Value;
+        }
+
+        var encodedContent = documentContentCodec.Write(request.Content, style?.Definition);
+        if (encodedContent.IsError)
+            return encodedContent.Errors;
+
+        var newStorageKey = CreateStorageKey(context.Value.Document.Id);
+        var uploadResult = await documentFileStorage.UploadAsync(
+            newStorageKey,
+            encodedContent.Value,
+            cancellationToken);
+        if (uploadResult.IsError)
+            return uploadResult.Errors;
+
+        var previousStorageKey = context.Value.Document.StorageKey;
+        var requestedTitle = request.Title ?? context.Value.Document.Title;
+        context.Value.Document.Update(requestedTitle, requestedStyleId, newStorageKey);
+
+        var saveResult = await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (saveResult.IsError)
+        {
+            unitOfWork.ClearTrackedChanges();
+            await documentFileStorage.DeleteAsync(newStorageKey, cancellationToken);
+            return saveResult.Errors;
+        }
+
+        if (previousStorageKey is not null)
+            await documentFileStorage.DeleteAsync(previousStorageKey, cancellationToken);
+
+        return new UpdateDocumentResponse
+        {
+            UpdatedAtUtc = context.Value.Document.UpdatedAtUtc
+        };
+    }
+
+    public async Task<ErrorOr<DocumentDetailsResponse>> ApplyStyleAsync(
+        Guid documentId,
+        ApplyDocumentStyleRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var context = await GetDocumentContextAsync(documentId, trackChanges: true, cancellationToken);
+        if (context.IsError)
+            return context.Errors;
+        if (!await CanViewAsync(context.Value, cancellationToken))
+            return DocumentErrors.NotFound;
+        if (!await CanEditAsync(context.Value, cancellationToken))
+            return DocumentErrors.Forbidden;
+
+        var style = await GetAllowedStyleAsync(
+            request.StyleId,
+            context.Value.CurrentUserId,
+            context.Value.Document.GroupId,
+            cancellationToken);
+        if (style.IsError || style.Value is null)
+            return DocumentErrors.StyleNotFound;
+
+        var content = await ReadContentAsync(context.Value.Document, cancellationToken);
+        if (content.IsError)
+            return content.Errors;
+
+        var encoded = documentContentCodec.Write(content.Value, style.Value.Definition);
+        if (encoded.IsError)
+            return encoded.Errors;
+
+        var newStorageKey = CreateStorageKey(context.Value.Document.Id);
+        var uploaded = await documentFileStorage.UploadAsync(
+            newStorageKey,
+            encoded.Value,
+            cancellationToken);
+        if (uploaded.IsError)
+            return uploaded.Errors;
+
+        var previousStorageKey = context.Value.Document.StorageKey;
+        context.Value.Document.Update(
+            context.Value.Document.Title,
+            style.Value.Id,
+            newStorageKey);
+
+        var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (saved.IsError)
+        {
+            unitOfWork.ClearTrackedChanges();
+            await documentFileStorage.DeleteAsync(newStorageKey, cancellationToken);
+            return saved.Errors;
+        }
+
+        if (previousStorageKey is not null)
+            await documentFileStorage.DeleteAsync(previousStorageKey, cancellationToken);
+
+        return DocumentMapper.ToDetailsResponse(
+            context.Value.Document,
+            content.Value,
+            DocumentMapper.ToStyleResponse(style.Value));
+    }
+
+    private async Task<DocumentStyle?> GetDocumentStyleAsync(
+        Document document,
+        CancellationToken cancellationToken) =>
+        document.StyleId is { } styleId
+            ? await documentRepository.GetStyleAsync(styleId, trackChanges: false, cancellationToken)
+            : null;
+
+    private async Task<ErrorOr<DocumentStyle?>> GetAllowedStyleAsync(
+        Guid? styleId,
+        Guid currentUserId,
+        Guid? groupId,
+        CancellationToken cancellationToken)
+    {
+        if (styleId is null)
+            return (DocumentStyle?)null;
+
+        var style = await documentRepository.GetStyleAsync(
+            styleId.Value,
+            trackChanges: false,
+            cancellationToken);
+        if (style is null)
+            return DocumentErrors.StyleNotFound;
+
+        var allowed = style.IsSystem
+            || groupId is { } selectedGroupId && style.GroupId == selectedGroupId
+            || groupId is null
+                && style.GroupId is null
+                && style.CreatedByUserId == currentUserId;
+
+        return allowed ? style : DocumentErrors.StyleNotFound;
+    }
+}
