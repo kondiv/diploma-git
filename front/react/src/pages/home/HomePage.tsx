@@ -1,3 +1,4 @@
+// Показывает документы пользователя и вход в сценарий загрузки личного DOCX.
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { errorMessage } from '../../api/client';
@@ -26,6 +27,7 @@ import {
 } from '../../documents/operations';
 import { formatDate } from '../../utils/format';
 import styles from './HomePage.module.css';
+import { ImportDocumentPanel } from '../documents/ImportDocumentPanel';
 
 const PREVIEW_LINE_WIDTHS = ['92%', '84%', '96%', '70%', '88%', '60%'];
 
@@ -190,6 +192,7 @@ export function HomePage() {
         description="Ваши работы: личные, созданные в группах и доступные вам в группах."
       />
 
+      <ImportDocumentPanel />
       <div className={styles.toolbar}>
         <h2 className={styles.sectionTitle}>Мои файлы</h2>
         <label className={styles.search}>

@@ -1,3 +1,4 @@
+// Проверяет сценарии документов, сохранение файлов и ограничения доступа.
 using DiplomaGit.Application.Common.Interfaces;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Application.Contracts.Documents.Requests;
@@ -27,6 +28,70 @@ public sealed class DocumentServiceTests
     private readonly Mock<IDocumentContentCodec> _documentContentCodec = new();
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
     private readonly DocumentService _service;
+
+    [Fact]
+    public async Task ImportCreatesOnlyPersonalDocumentAndStoresPreparedPackage()
+    {
+        // Arrange
+        Document? created = null;
+        byte[] source = [1, 2, 3];
+        byte[] prepared = [4, 5, 6];
+        _documentContentCodec.Setup(codec => codec.Import(source))
+            .Returns((ErrorOr<ImportedDocument>)new ImportedDocument(prepared));
+        _documentRepository.Setup(repository => repository.Add(It.IsAny<Document>()))
+            .Callback<Document>(document => created = document);
+
+        // Act
+        var result = await _service.ImportPersonalAsync("Личная работа.docx", source);
+
+        // Assert
+        Assert.False(result.IsError);
+        Assert.NotNull(created);
+        Assert.Null(created.GroupId);
+        Assert.NotNull(created.StyleId);
+        _documentRepository.Verify(repository => repository.AddStyle(It.Is<DocumentStyle>(style => style.Id == created.StyleId
+            && style.CreatedByUserId == _owner.Id && style.GroupId == null && style.Name.StartsWith("Личная работа_"))), Times.Once);
+        Assert.Equal(_owner.Id, created.CreatedByUserId);
+        Assert.Equal("Личная работа", created.Title);
+        Assert.Contains("/imported/", created.StorageKey);
+        _documentFileStorage.Verify(storage => storage.UploadAsync(created.StorageKey!, prepared, It.IsAny<CancellationToken>()), Times.Once);
+        _groupRepository.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task FailedImportSaveRemovesUploadedFileAndTrackedDocument()
+    {
+        // Arrange
+        _documentContentCodec.Setup(codec => codec.Import(It.IsAny<byte[]>()))
+            .Returns((ErrorOr<ImportedDocument>)new ImportedDocument([4, 5, 6]));
+        _unitOfWork.Setup(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ErrorOr<Success>)Error.Failure("Test.Save", "Failure"));
+
+        // Act
+        var result = await _service.ImportPersonalAsync("Личная работа.docx", [1, 2, 3]);
+
+        // Assert
+        Assert.True(result.IsError);
+        _unitOfWork.Verify(work => work.ClearTrackedChanges(), Times.Once);
+        _documentFileStorage.Verify(storage => storage.DeleteAsync(It.Is<string>(key => key.Contains("/imported/")), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("file.doc")]
+    [InlineData("file.pdf")]
+    public async Task ImportRejectsOtherFormatsBeforeStorage(string fileName)
+    {
+        // Arrange
+        byte[] bytes = [1, 2, 3];
+
+        // Act
+        var result = await _service.ImportPersonalAsync(fileName, bytes);
+
+        // Assert
+        Assert.True(result.IsError);
+        _documentContentCodec.Verify(codec => codec.Import(It.IsAny<byte[]>()), Times.Never);
+        _documentFileStorage.Verify(storage => storage.UploadAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 
     public DocumentServiceTests()
     {
@@ -258,9 +323,9 @@ public sealed class DocumentServiceTests
     public static IEnumerable<object[]> GroupEditCases()
     {
         foreach (var actor in new[] { "author", "reviewerAuthor", "reviewer", "member", "manager", "admin", "transferredAdmin", "outsider", "formerAuthor" })
-        foreach (var applyStyle in new[] { false, true })
-        foreach (var visible in new[] { false, true })
-            yield return [actor, applyStyle, visible];
+            foreach (var applyStyle in new[] { false, true })
+                foreach (var visible in new[] { false, true })
+                    yield return [actor, applyStyle, visible];
     }
 
     [Theory]
@@ -657,11 +722,14 @@ public sealed class DocumentServiceTests
         var style = DocumentStyle.CreatePersonal("Мой стиль", _owner.Id, DocumentStyleDefinition.Gost7322017());
         _documentRepository.Setup(repository => repository.GetStyleAsync(style.Id, false, It.IsAny<CancellationToken>()))
             .ReturnsAsync(style);
-        var content = new DocumentContent { Blocks = [new DocumentBlock
+        var content = new DocumentContent
+        {
+            Blocks = [new DocumentBlock
         {
             Type = DocumentBlockType.Paragraph, Text = "Выделено",
             Runs = [new DocumentTextRun { Text = "Выделено", Bold = true }]
-        }] };
+        }]
+        };
         _documentFileStorage.Setup(storage => storage.DownloadAsync("documents/original.docx", It.IsAny<CancellationToken>()))
             .ReturnsAsync((ErrorOr<StoredDocumentFile>)new StoredDocumentFile([1, 2, 3], "application/docx"));
         _documentContentCodec.Setup(codec => codec.Read(It.IsAny<byte[]>())).Returns((ErrorOr<DocumentContent>)content);
@@ -685,19 +753,30 @@ public sealed class DocumentServiceTests
     {
         var style = DocumentStyle.CreatePersonal("Оформление", _owner.Id, DocumentStyleDefinition.Gost7322017());
         var template = DocumentTemplate.CreatePersonal("Структура", _owner.Id, style, "{}");
-        template.ReplaceStructure(new() { Sections = [new() { Key = "intro", Title = "ВВЕДЕНИЕ", Kind = DocumentSectionKind.Structural }] });
+        template.ReplaceStructure(new()
+        {
+            Sections = [new() { Key = "intro", Title = "ВВЕДЕНИЕ", Kind = DocumentSectionKind.Structural }]
+        });
         _templates.Setup(repo => repo.GetAsync(template.Id, false, It.IsAny<CancellationToken>())).ReturnsAsync(template);
         _documentRepository.Setup(repo => repo.GetStyleAsync(style.Id, false, It.IsAny<CancellationToken>())).ReturnsAsync(style);
         Document? added = null;
         _documentRepository.Setup(repo => repo.Add(It.IsAny<Document>())).Callback<Document>(document => added = document);
         ActAs(_owner);
-        var result = await _service.CreateAsync(new() { Title = "Работа", TemplateId = template.Id });
+        var result = await _service.CreateAsync(new()
+        {
+            Title = "Работа",
+            TemplateId = template.Id
+        });
         Assert.False(result.IsError);
         Assert.Equal(template.Id, added!.TemplateId);
         Assert.Equal(style.Id, added.StyleId);
         _documentContentCodec.Verify(codec => codec.Write(It.Is<DocumentContent>(content => content.Blocks.First().Text == "ВВЕДЕНИЕ"), It.IsAny<DocumentStyleDefinition>()), Times.Once);
         ActAs(_recipient);
-        Assert.Equal("Documents.TemplateNotFound", (await _service.CreateAsync(new() { Title = "Чужой", TemplateId = template.Id })).FirstError.Code);
+        Assert.Equal("Documents.TemplateNotFound", (await _service.CreateAsync(new()
+        {
+            Title = "Чужой",
+            TemplateId = template.Id
+        })).FirstError.Code);
     }
 
     [Fact]
@@ -707,13 +786,21 @@ public sealed class DocumentServiceTests
         var customDefinition = DocumentStyleDefinition.Gost7322017();
         var selected = DocumentStyle.CreatePersonal("Моё оформление", _owner.Id, customDefinition);
         var template = DocumentTemplate.CreatePersonal("Структура", _owner.Id, defaultStyle, "{}");
-        template.ReplaceStructure(new() { Sections = [new() { Key = "chapter", Title = "Моя глава", Kind = DocumentSectionKind.Chapter }] });
+        template.ReplaceStructure(new()
+        {
+            Sections = [new() { Key = "chapter", Title = "Моя глава", Kind = DocumentSectionKind.Chapter }]
+        });
         _templates.Setup(repo => repo.GetAsync(template.Id, false, It.IsAny<CancellationToken>())).ReturnsAsync(template);
         _documentRepository.Setup(repo => repo.GetStyleAsync(selected.Id, false, It.IsAny<CancellationToken>())).ReturnsAsync(selected);
         Document? added = null;
         _documentRepository.Setup(repo => repo.Add(It.IsAny<Document>())).Callback<Document>(document => added = document);
 
-        var result = await _service.CreateAsync(new() { Title = "Работа", TemplateId = template.Id, StyleId = selected.Id });
+        var result = await _service.CreateAsync(new()
+        {
+            Title = "Работа",
+            TemplateId = template.Id,
+            StyleId = selected.Id
+        });
 
         Assert.False(result.IsError);
         Assert.Equal(selected.Id, added!.StyleId);
@@ -725,7 +812,12 @@ public sealed class DocumentServiceTests
 
         var foreign = DocumentStyle.CreatePersonal("Чужое оформление", _recipient.Id, customDefinition);
         _documentRepository.Setup(repo => repo.GetStyleAsync(foreign.Id, false, It.IsAny<CancellationToken>())).ReturnsAsync(foreign);
-        Assert.Equal("Documents.StyleNotFound", (await _service.CreateAsync(new() { Title = "Работа", TemplateId = template.Id, StyleId = foreign.Id })).FirstError.Code);
+        Assert.Equal("Documents.StyleNotFound", (await _service.CreateAsync(new()
+        {
+            Title = "Работа",
+            TemplateId = template.Id,
+            StyleId = foreign.Id
+        })).FirstError.Code);
         _documentFileStorage.Verify(storage => storage.UploadAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 

@@ -74,6 +74,7 @@ func TestBackendContracts(t *testing.T) {
 		{"GET", users + "/me", "", 200},
 		{"PATCH", users + "/me", `{"displayName":"Новое имя"}`, 200},
 		{"PUT", users + "/me/avatar", multipartBody, 200},
+		{"POST", "/api/v1/documents/import", multipartBody, 201},
 		{"DELETE", users + "/me/avatar", "", 204},
 		{"GET", users + "/" + user, "", 200},
 		{"GET", users + "/" + user + "/avatar?v=abc", "", 200},

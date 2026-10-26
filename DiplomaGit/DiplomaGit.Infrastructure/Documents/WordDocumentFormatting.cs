@@ -1,3 +1,4 @@
+// Применяет профиль оформления и записывает объекты редактора в пакет DOCX.
 using System.IO.Compression;
 using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
@@ -62,6 +63,7 @@ internal static partial class WordDocumentFormatting
             ApplyLayout(zip, document, style.Layout);
             NormalizeOrder(document);
             NormalizeOrder(definitions);
+            NativeDocumentProfile.Store(document, definitions, style);
             WriteXmlPart(zip, "word/document.xml", document);
             WriteXmlPart(zip, "word/styles.xml", definitions);
             WriteXmlPart(zip, "word/_rels/document.xml.rels", relationships);

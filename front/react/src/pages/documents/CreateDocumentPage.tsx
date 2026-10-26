@@ -1,3 +1,4 @@
+// Показывает создание документа и загрузку личного DOCX.
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { errorMessage } from '../../api/client';
@@ -14,6 +15,7 @@ import { Panel } from '../../components/app/Panel';
 import { useToast } from '../../components/app/toastContext';
 import { PenIcon, PlusIcon } from '../../components/icons';
 import styles from './CreateDocumentPage.module.css';
+import { ImportDocumentPanel } from './ImportDocumentPanel';
 
 const TITLE_MAX_LENGTH = DOCUMENT_TITLE_MAX_LENGTH;
 const PERSONAL = 'personal';
@@ -29,11 +31,21 @@ export function CreateDocumentPage() {
   const [title, setTitle] = useState('');
   const [touched, setTouched] = useState(false);
   const [space, setSpace] = useState(searchParams.get('group') ?? PERSONAL);
-  const styleList = useApiQuery((signal) => space === PERSONAL ? stylesApi.list(signal) : stylesApi.listForGroup(space, signal), [space]);
+  const styleList = useApiQuery(
+    (signal) => (space === PERSONAL ? stylesApi.list(signal) : stylesApi.listForGroup(space, signal)),
+    [space],
+  );
   // Без явного выбора используем стиль шаблона или системный профиль.
-  const templates = useApiQuery((signal) => templatesApi.list(space === PERSONAL ? null : space, signal), [space]);
+  const templates = useApiQuery(
+    (signal) => templatesApi.list(space === PERSONAL ? null : space, signal),
+    [space],
+  );
   const [templateId, setTemplateId] = useState('');
-  const selectedTemplate = templates.data?.find((template) => template.id === templateId && (space === PERSONAL ? template.groupId === null : template.groupId === space));
+  const selectedTemplate = templates.data?.find(
+    (template) =>
+      template.id === templateId &&
+      (space === PERSONAL ? template.groupId === null : template.groupId === space),
+  );
   const [styleId, setStyleId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -47,11 +59,14 @@ export function CreateDocumentPage() {
   const selectedGroup = groups.data?.find((group) => group.groupId === space);
   // Групповой документ использует системный профиль или независимый стиль этой группы.
   const availableStyles = (styleList.data ?? []).filter(
-    (style) => style.isSystem || (space === PERSONAL ? style.groupId === null : style.groupId === selectedGroup?.groupId),
+    (style) =>
+      style.isSystem ||
+      (space === PERSONAL ? style.groupId === null : style.groupId === selectedGroup?.groupId),
   );
   const defaultStyleId = availableStyles.find((style) => style.isSystem)?.id ?? null;
   const effectiveStyleId = availableStyles.some((style) => style.id === styleId)
-    ? styleId : selectedTemplate?.styleId ?? defaultStyleId;
+    ? styleId
+    : (selectedTemplate?.styleId ?? defaultStyleId);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -62,7 +77,12 @@ export function CreateDocumentPage() {
     setSubmitError(null);
     try {
       const document = selectedGroup
-        ? await documentsApi.createForGroup(selectedGroup.groupId, trimmed, effectiveStyleId, selectedTemplate?.id ?? null)
+        ? await documentsApi.createForGroup(
+            selectedGroup.groupId,
+            trimmed,
+            effectiveStyleId,
+            selectedTemplate?.id ?? null,
+          )
         : await documentsApi.create(trimmed, effectiveStyleId, selectedTemplate?.id ?? null);
       toast.show(`Файл «${document.title}» создан.`);
       navigate(`/app/documents/${document.id}`);
@@ -81,6 +101,7 @@ export function CreateDocumentPage() {
         description="Документ сохраняется на сервере в формате DOCX. Выберите сохранённую структуру или начните с пустой работы."
       />
 
+      {space === PERSONAL && <ImportDocumentPanel />}
       <div className={styles.layout}>
         <Panel title="Документ">
           <Field
@@ -115,7 +136,11 @@ export function CreateDocumentPage() {
                 id={id}
                 aria-describedby={describedBy}
                 value={space}
-                onChange={(event) => { setSpace(event.target.value); setStyleId(null); setTemplateId(''); }}
+                onChange={(event) => {
+                  setSpace(event.target.value);
+                  setStyleId(null);
+                  setTemplateId('');
+                }}
               >
                 <option value={PERSONAL}>Личное пространство</option>
                 {(groups.data ?? []).map((group) => (
@@ -128,14 +153,47 @@ export function CreateDocumentPage() {
           </Field>
         </Panel>
 
-        <Panel title="Шаблон структуры" actions={<AppButton to="/app/templates" size="sm">Настроить шаблоны</AppButton>}>
+        <Panel
+          title="Шаблон структуры"
+          actions={
+            <AppButton to="/app/templates" size="sm">
+              Настроить шаблоны
+            </AppButton>
+          }
+        >
           {templates.error != null && <p role="alert">{errorMessage(templates.error)}</p>}
-          <Field label="Начальная структура">{(id) => <Select id={id} value={selectedTemplate?.id ?? ''} onChange={(event) => setTemplateId(event.target.value)}>
-            <option value="">Без шаблона</option>{templates.data?.filter((template) => space === PERSONAL ? template.groupId === null : template.groupId === space)
-              .map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
-          </Select>}</Field>
-          {selectedTemplate && <><p>Шаблон задаёт структуру. Стиль оформления можно выбрать ниже.</p><ol>{selectedTemplate.structure.sections.filter((section) => section.kind !== 'TitlePage')
-            .map((section) => <li key={section.key}>{section.title}</li>)}</ol></>}
+          <Field label="Начальная структура">
+            {(id) => (
+              <Select
+                id={id}
+                value={selectedTemplate?.id ?? ''}
+                onChange={(event) => setTemplateId(event.target.value)}
+              >
+                <option value="">Без шаблона</option>
+                {templates.data
+                  ?.filter((template) =>
+                    space === PERSONAL ? template.groupId === null : template.groupId === space,
+                  )
+                  .map((template) => (
+                    <option key={template.id} value={template.id}>
+                      {template.name}
+                    </option>
+                  ))}
+              </Select>
+            )}
+          </Field>
+          {selectedTemplate && (
+            <>
+              <p>Шаблон задаёт структуру. Стиль оформления можно выбрать ниже.</p>
+              <ol>
+                {selectedTemplate.structure.sections
+                  .filter((section) => section.kind !== 'TitlePage')
+                  .map((section) => (
+                    <li key={section.key}>{section.title}</li>
+                  ))}
+              </ol>
+            </>
+          )}
         </Panel>
         <Panel
           title="Стиль оформления"

@@ -1,3 +1,4 @@
+// Проверяет запрос изменения документа перед выполнением сценария.
 using DiplomaGit.Application.Contracts.Documents.Requests;
 using DiplomaGit.Domain.Documents;
 using FluentValidation;
@@ -31,7 +32,8 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
             .When(request => request.Content?.Blocks is not null);
 
         RuleFor(request => request.Content.Blocks)
-            .Must(blocks => blocks.Sum(block => (long)(block?.Image?.DataBase64?.Length ?? 0)) <= 12_000_000)
+            .Must(blocks => blocks.Where(block => block?.SourceId is null || !block.IsReadOnly)
+                .Sum(block => (long)(block?.Image?.DataBase64?.Length ?? 0)) <= 12_000_000)
             .WithMessage("Общий размер изображений превышает 9 МБ.")
             .When(request => request.Content?.Blocks is not null);
 
@@ -61,10 +63,11 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
             .When(request => request.Content?.Blocks is not null);
 
         RuleFor(request => request.Content.Blocks)
-            .Must(blocks => blocks.Where(block => block?.Runs is not null)
+            .Must(blocks => blocks.Where(block => block?.Runs is not null && block.SourceId is null)
                 .SelectMany(block => block.Runs!)
                 .Where(run => run?.Link?.StartsWith('#') == true)
-                .All(run => blocks.Any(block => block?.Bookmark == run.Link![1..])))
+                .All(run => blocks.Any(block => block?.Bookmark == run.Link![1..]
+                    || block?.SourceBookmarks.Contains(run.Link![1..]) == true)))
             .WithMessage("Внутренняя ссылка должна указывать на существующую закладку.")
             .When(request => request.Content?.Blocks is not null);
 
@@ -101,7 +104,8 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
                 && string.Concat(item.Runs.Select(run => run.Text)) == item.Text)
                 .WithMessage("Объединённый текст runs должен совпадать с text, максимум 1000 фрагментов.");
             block.RuleFor(item => item).Must(item => item.Runs is null
-                || item.Runs.All(run => run is not null && IsSafeLink(run.Link)))
+                || item.Runs.All(run => run is not null && (IsSafeLink(run.Link)
+                    || item.SourceId is not null && run.Link?.StartsWith('#') == true && run.Link.Length <= 2048)))
                 .WithMessage("Ссылка должна использовать http, https, mailto либо #закладку.");
             block.RuleFor(item => item).Must(item =>
                 item.Type is Contracts.Documents.Models.DocumentBlockType.UnorderedList
@@ -112,6 +116,8 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
                 .WithMessage("Параметры списка допустимы только для элементов списка.");
             block.RuleFor(item => item.Bookmark).Matches("^[A-Za-z_][A-Za-z0-9_]{0,39}$")
                 .When(item => item.Bookmark is not null);
+            block.RuleFor(item => item.SourceId).Matches("^[a-f0-9]{32}$").When(item => item.SourceId is not null);
+            block.RuleFor(item => item.FormattingSourceId).Matches("^[a-f0-9]{32}$").When(item => item.FormattingSourceId is not null);
         }).When(request => request.Content?.Blocks is not null);
     }
 

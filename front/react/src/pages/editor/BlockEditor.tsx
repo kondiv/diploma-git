@@ -1,4 +1,6 @@
+// Отображает и редактирует текстовый блок документа с его форматированием.
 import {
+  Fragment,
   useCallback,
   useLayoutEffect,
   useRef,
@@ -9,13 +11,19 @@ import {
   type RefObject,
 } from 'react';
 import { elementCss } from '../../demo/styleCss';
+import { formatFromServer } from '../../documents/styleMapping';
 import type { BlockType, DemoStyle, DocumentBlock } from '../../demo/types';
 import { mergeBlockSources, sliceBlockSource, toServerContent } from '../../documents/serverModel';
 import { inlineNodes, readInlineRuns } from './inlineFormatting';
 import { getCaretOffset, hasSelection, setCaretOffset } from './caret';
 import styles from './BlockEditor.module.css';
 import { DocumentObject, OBJECT_TYPES } from './DocumentObject';
-import { addBibliographySource, bibliographySources, insertSourceCitation, synchronizeBibliography } from '../../documents/bibliography';
+import {
+  addBibliographySource,
+  bibliographySources,
+  insertSourceCitation,
+  synchronizeBibliography,
+} from '../../documents/bibliography';
 import { SourcePicker, type SourcePickerTarget } from './SourcePicker';
 
 const PLACEHOLDERS: Record<BlockType, string> = {
@@ -26,7 +34,11 @@ const PLACEHOLDERS: Record<BlockType, string> = {
   'heading-7': 'Заголовок 7',
   'heading-8': 'Заголовок 8',
   'heading-9': 'Заголовок 9',
-  table: '', image: '', footnote: 'Текст сноски', 'table-of-contents': '', 'page-break': '',
+  table: '',
+  image: '',
+  footnote: 'Текст сноски',
+  'table-of-contents': '',
+  'page-break': '',
   'lettered-list': 'Пункт перечисления',
   'table-caption': 'Название таблицы',
   note: 'Примечание',
@@ -43,7 +55,12 @@ const PLACEHOLDERS: Record<BlockType, string> = {
 };
 
 /** Блоки, после которых Enter продолжает тот же тип. */
-const CONTINUES_TYPE = new Set<BlockType>(['numbered-list', 'unordered-list', 'lettered-list', 'bibliography-item']);
+const CONTINUES_TYPE = new Set<BlockType>([
+  'numbered-list',
+  'unordered-list',
+  'lettered-list',
+  'bibliography-item',
+]);
 
 export interface BlockEditorController {
   focusBlock: (id: string, offset?: number) => void;
@@ -81,7 +98,10 @@ export function BlockEditor({
   readOnly = false,
 }: BlockEditorProps) {
   const [citation, setCitation] = useState<SourcePickerTarget | null>(null);
-  const onChange = useCallback((next: DocumentBlock[]) => commitChange(synchronizeBibliography(next)), [commitChange]);
+  const onChange = useCallback(
+    (next: DocumentBlock[]) => commitChange(synchronizeBibliography(next)),
+    [commitChange],
+  );
   const elements = useRef(new Map<string, HTMLElement>());
   const pendingFocus = useRef<{ id: string; offset: number } | null>(null);
 
@@ -103,17 +123,20 @@ export function BlockEditor({
         const selection = window.getSelection();
         if (!selection?.rangeCount) return;
         const range = selection.getRangeAt(0);
-        const contains = (node: Node) => [...elements.current.values()].some((element) => element.contains(node));
+        const contains = (node: Node) =>
+          [...elements.current.values()].some((element) => element.contains(node));
         if (!contains(range.startContainer) || !contains(range.endContainer)) return;
         document.execCommand('bold');
-        onChange(blocks.map((block) => {
-          const element = elements.current.get(block.id);
-          if (!element) return block;
-          const text = element.textContent ?? '';
-          const runs = readInlineRuns(element);
-          const source = { ...toServerContent([block]).blocks[0], text, runs };
-          return { ...block, text, source };
-        }));
+        onChange(
+          blocks.map((block) => {
+            const element = elements.current.get(block.id);
+            if (!element) return block;
+            const text = element.textContent ?? '';
+            const runs = readInlineRuns(element);
+            const source = { ...toServerContent([block]).blocks[0], text, runs };
+            return { ...block, text, source };
+          }),
+        );
       },
     };
   }, [blocks, controllerRef, focusBlock, onChange, readOnly]);
@@ -131,6 +154,15 @@ export function BlockEditor({
 
   const requestFocus = (id: string, offset: number) => {
     pendingFocus.current = { id, offset };
+  };
+
+  const blockCss = (block: DocumentBlock): CSSProperties => {
+    const base = style.elements[block.type];
+    const format = block.source?.formatting ? formatFromServer(block.source.formatting, base) : base;
+    const css = elementCss(format);
+    // Imported chapter headings start a page even if the source relies on natural
+    // pagination. The source DOCX itself is retained without a formatting rewrite.
+    return block.source?.sourceId && block.type === 'heading-1' ? { ...css, breakBefore: 'column' } : css;
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>, index: number) => {
@@ -160,10 +192,24 @@ export function BlockEditor({
         id: newId(),
         type: CONTINUES_TYPE.has(block.type) ? block.type : 'body',
         text: text.slice(offset),
-        source: block.source ? { ...sliceBlockSource({ ...block, text }, offset, text.length), listStartAt: null, bookmark: null } : undefined,
+        source: block.source
+          ? {
+              ...sliceBlockSource({ ...block, text }, offset, text.length),
+              listStartAt: null,
+              bookmark: null,
+              sourceBookmarks: [],
+              displayNumber: null,
+              formattingSourceId: block.source.sourceId ?? block.source.formattingSourceId,
+              sourceId: null,
+            }
+          : undefined,
       };
       const updated = [...blocks];
-      updated[index] = { ...block, text: text.slice(0, offset), source: block.source ? sliceBlockSource({ ...block, text }, 0, offset) : undefined };
+      updated[index] = {
+        ...block,
+        text: text.slice(0, offset),
+        source: block.source ? sliceBlockSource({ ...block, text }, 0, offset) : undefined,
+      };
       updated.splice(index + 1, 0, next);
       onChange(updated);
       requestFocus(next.id, 0);
@@ -181,10 +227,19 @@ export function BlockEditor({
       if (index > 0) {
         event.preventDefault();
         const previous = blocks[index - 1];
-        if (OBJECT_TYPES.has(previous.type)) return;
+        if (
+          OBJECT_TYPES.has(previous.type) ||
+          previous.source?.isReadOnly ||
+          block.source?.sourceBookmarks?.length
+        )
+          return;
         const updated = blocks.filter((item) => item.id !== block.id);
-        updated[index - 1] = { ...previous, text: previous.text + text, source: previous.source || block.source
-          ? mergeBlockSources(previous, { ...block, text }) : undefined };
+        updated[index - 1] = {
+          ...previous,
+          text: previous.text + text,
+          source:
+            previous.source || block.source ? mergeBlockSources(previous, { ...block, text }) : undefined,
+        };
         onChange(updated);
         requestFocus(previous.id, previous.text.length);
       }
@@ -194,10 +249,14 @@ export function BlockEditor({
     if (event.key === 'Delete' && offset === text.length && !hasSelection() && index < blocks.length - 1) {
       event.preventDefault();
       const next = blocks[index + 1];
-      if (OBJECT_TYPES.has(next.type)) return;
+      if (OBJECT_TYPES.has(next.type) || next.source?.isReadOnly || next.source?.sourceBookmarks?.length)
+        return;
       const updated = blocks.filter((item) => item.id !== next.id);
-      updated[index] = { ...block, text: text + next.text, source: block.source || next.source
-        ? mergeBlockSources({ ...block, text }, next) : undefined };
+      updated[index] = {
+        ...block,
+        text: text + next.text,
+        source: block.source || next.source ? mergeBlockSources({ ...block, text }, next) : undefined,
+      };
       onChange(updated);
       requestFocus(block.id, text.length);
       return;
@@ -220,20 +279,35 @@ export function BlockEditor({
     // Браузеры оставляют <br> в опустевшем блоке — убираем, чтобы работал плейсхолдер.
     if (!text && element.innerHTML) element.innerHTML = '';
     const runs = readInlineRuns(element);
-    onChange(blocks.map((item) => (item.id === id ? {
-      ...item, text, source: { ...toServerContent([item]).blocks[0], text, runs },
-    } : item)));
+    onChange(
+      blocks.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              text,
+              source: { ...toServerContent([item]).blocks[0], text, runs },
+            }
+          : item,
+      ),
+    );
     const offset = getCaretOffset(element);
-    if (insertedText === '[' && offset !== null && text[offset - 1] === '[' && blocks.find(block => block.id === id)?.type !== 'bibliography-item') {
+    if (
+      insertedText === '[' &&
+      offset !== null &&
+      text[offset - 1] === '[' &&
+      blocks.find((block) => block.id === id)?.type !== 'bibliography-item'
+    ) {
       const selection = window.getSelection();
-      const rect = selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : element.getBoundingClientRect();
+      const rect = selection?.rangeCount
+        ? selection.getRangeAt(0).getBoundingClientRect()
+        : element.getBoundingClientRect();
       setCitation({ blockId: id, offset: offset - 1, left: rect.left, top: rect.bottom + 6 });
     }
   };
 
   const chooseSource = (sourceId: string, next = blocks) => {
     if (!citation || readOnly) return;
-    const number = bibliographySources(next).find(source => source.id === sourceId)?.number;
+    const number = bibliographySources(next).find((source) => source.id === sourceId)?.number;
     if (!number) return;
     onChange(insertSourceCitation(next, citation.blockId, citation.offset, sourceId));
     requestFocus(citation.blockId, citation.offset + `[${number}]`.length);
@@ -248,43 +322,75 @@ export function BlockEditor({
   };
 
   return (
-    <><div className={styles.editor}>
-      {blocks.map((block, index) => (
-        OBJECT_TYPES.has(block.type) ? <DocumentObject key={block.id} block={block} blocks={blocks} numbers={numbers} readOnly={readOnly}
-          toc={style.tableOfContents}
-          documentStyle={style}
-          css={elementCss(style.elements[block.type])} onFocus={() => onActiveChange(block.id)}
-          onChange={(next) => onChange(blocks.map((item) => item.id === block.id ? next : item))}
-          onRemove={() => onChange(blocks.filter((item) => item.id !== block.id))} /> :
-        <EditableBlock
-          key={block.id}
-          block={block}
-          number={numbers.get(block.id)}
-          css={elementCss(style.elements[block.type])}
-          isActive={block.id === activeBlockId}
-          hasComment={commentedIds.has(block.id)}
-          isHighlighted={block.id === highlightedId}
-          readOnly={readOnly}
-          register={(element) => {
-            if (element) elements.current.set(block.id, element);
-            else elements.current.delete(block.id);
+    <>
+      <div className={styles.editor}>
+        {blocks.map((block, index) => (
+          <Fragment key={block.id}>
+            {OBJECT_TYPES.has(block.type) ? (
+              <DocumentObject
+                key={block.id}
+                block={block}
+                blocks={blocks}
+                numbers={numbers}
+                readOnly={readOnly || Boolean(block.source?.isReadOnly)}
+                toc={style.tableOfContents}
+                documentStyle={style}
+                css={blockCss(block)}
+                onFocus={() => onActiveChange(block.id)}
+                onChange={(next) => onChange(blocks.map((item) => (item.id === block.id ? next : item)))}
+                onRemove={() => onChange(blocks.filter((item) => item.id !== block.id))}
+              />
+            ) : (
+              <EditableBlock
+                key={block.id}
+                block={block}
+                number={numbers.get(block.id)}
+                css={blockCss(block)}
+                isActive={block.id === activeBlockId}
+                hasComment={commentedIds.has(block.id)}
+                isHighlighted={block.id === highlightedId}
+                readOnly={readOnly || Boolean(block.source?.isReadOnly)}
+                register={(element) => {
+                  if (element) elements.current.set(block.id, element);
+                  else elements.current.delete(block.id);
+                }}
+                onFocus={() => onActiveChange(block.id)}
+                onInput={(element, insertedText) => handleInput(block.id, element, insertedText)}
+                onCitationClick={(href) => {
+                  const target = blocks.find(
+                    (item) =>
+                      (item.source?.bookmark && href === `#${item.source.bookmark}`) ||
+                      item.source?.sourceBookmarks?.some((bookmark) => href === `#${bookmark}`),
+                  );
+                  if (!target) return false;
+                  focusBlock(target.id, 0);
+                  return true;
+                }}
+                onKeyDown={(event) => handleKeyDown(event, index)}
+                onPaste={handlePaste}
+              />
+            )}
+            {block.source?.pageBreakAfter && (
+              <section data-document-object="page-break" aria-label="Разрыв страницы исходного DOCX" />
+            )}
+          </Fragment>
+        ))}
+      </div>
+      {!readOnly && citation && (
+        <SourcePicker
+          target={citation}
+          sources={bibliographySources(blocks)}
+          onChoose={chooseSource}
+          onClose={() => {
+            requestFocus(citation.blockId, citation.offset + 1);
+            setCitation(null);
           }}
-          onFocus={() => onActiveChange(block.id)}
-          onInput={(element, insertedText) => handleInput(block.id, element, insertedText)}
-          onCitationClick={href => {
-            const target = blocks.find(item => item.source?.bookmark && href === `#${item.source.bookmark}`);
-            if (!target) return false;
-            focusBlock(target.id, 0);
-            return true;
+          onCreate={(text) => {
+            const next = addBibliographySource(blocks, text);
+            chooseSource(next.sourceId, next.blocks);
           }}
-          onKeyDown={(event) => handleKeyDown(event, index)}
-          onPaste={handlePaste}
         />
-      ))}
-    </div>
-    {!readOnly && citation && <SourcePicker target={citation} sources={bibliographySources(blocks)}
-      onChoose={chooseSource} onClose={() => { requestFocus(citation.blockId, citation.offset + 1); setCitation(null); }}
-      onCreate={text => { const next = addBibliographySource(blocks, text); chooseSource(next.sourceId, next.blocks); }} />}
+      )}
     </>
   );
 }
@@ -328,9 +434,16 @@ function EditableBlock({
     const element = ref.current;
     if (!element) return;
     const runs = toServerContent([block]).blocks[0].runs;
-    const normalize = (items: NonNullable<typeof runs>) => JSON.stringify(items.map((run) => ({
-      text: run.text, link: run.link ?? null, bold: run.bold ?? null,
-    })));
+    const normalize = (items: NonNullable<typeof runs>) =>
+      JSON.stringify(
+        items.map((run) => ({
+          text: run.text,
+          link: run.link ?? null,
+          bold: run.bold ?? null,
+          formatting: run.formatting,
+          sourceRunId: run.sourceRunId,
+        })),
+      );
     const expected = runs ?? (block.text ? [{ text: block.text, link: null, bold: null }] : []);
     if (normalize(readInlineRuns(element)) !== normalize(expected)) {
       const offset = getCaretOffset(element);
@@ -351,7 +464,6 @@ function EditableBlock({
 
   return (
     <>
-
       <div
         id={`block-${block.id}`}
         ref={(element) => {
@@ -368,11 +480,12 @@ function EditableBlock({
         tabIndex={readOnly ? 0 : undefined}
         aria-label={PLACEHOLDERS[block.type]}
         data-number={number}
+        data-keep-with-next={block.source?.keepWithNextBlock || undefined}
         data-placeholder={PLACEHOLDERS[block.type]}
         spellCheck
         onFocus={onFocus}
         onInput={(event) => onInput(event.currentTarget, (event.nativeEvent as InputEvent).data)}
-        onClick={event => {
+        onClick={(event) => {
           const anchor = (event.target as HTMLElement).closest('a');
           if (anchor && onCitationClick(anchor.getAttribute('href') ?? '')) event.preventDefault();
         }}

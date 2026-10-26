@@ -1,5 +1,13 @@
+// Отправляет запросы создания, редактирования, импорта и скачивания документов и управления стилями.
 import { apiDownload, apiRequest } from './client';
-import type { DocumentContent, DocumentListItem, DocumentSummary, DocumentStyleDefinition, DocumentStyle, DocumentDetails } from './models/documents';
+import type {
+  DocumentContent,
+  DocumentListItem,
+  DocumentSummary,
+  DocumentStyleDefinition,
+  DocumentStyle,
+  DocumentDetails,
+} from './models/documents';
 export type * from './models/documents';
 export { DOCUMENT_TITLE_MAX_LENGTH } from './models/documents';
 
@@ -7,6 +15,11 @@ const documentPath = (documentId: string) => `/api/v1/documents/${documentId}`;
 
 /** `/api/v1/documents`, `/api/v1/groups/{id}/documents` — документы и их DOCX-файлы. */
 export const documentsApi = {
+  importPersonal: (file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiRequest<DocumentSummary>('/api/v1/documents/import', { method: 'POST', body });
+  },
   /** Документы, созданные текущим пользователем: личные и групповые. */
   listCreated: (signal?: AbortSignal) => apiRequest<DocumentListItem[]>('/api/v1/documents', { signal }),
 
@@ -15,9 +28,17 @@ export const documentsApi = {
     apiRequest<DocumentListItem[]>(`/api/v1/groups/${groupId}/documents`, { signal }),
 
   create: (title: string, styleId: string | null, templateId: string | null = null) =>
-    apiRequest<DocumentSummary>('/api/v1/documents', { method: 'POST', body: { title, styleId, templateId } }),
+    apiRequest<DocumentSummary>('/api/v1/documents', {
+      method: 'POST',
+      body: { title, styleId, templateId },
+    }),
 
-  createForGroup: (groupId: string, title: string, styleId: string | null, templateId: string | null = null) =>
+  createForGroup: (
+    groupId: string,
+    title: string,
+    styleId: string | null,
+    templateId: string | null = null,
+  ) =>
     apiRequest<DocumentSummary>(`/api/v1/groups/${groupId}/documents`, {
       method: 'POST',
       body: { title, styleId, templateId },
@@ -49,7 +70,8 @@ export const documentsApi = {
 /** `/api/v1/document-styles` — системные, личные и групповые стили. */
 export const stylesApi = {
   remove: (styleId: string) => apiRequest<void>(`/api/v1/document-styles/${styleId}`, { method: 'DELETE' }),
-  listForGroup: (groupId: string, signal?: AbortSignal) => apiRequest<DocumentStyle[]>(`/api/v1/document-styles?groupId=${encodeURIComponent(groupId)}`, { signal }),
+  listForGroup: (groupId: string, signal?: AbortSignal) =>
+    apiRequest<DocumentStyle[]>(`/api/v1/document-styles?groupId=${encodeURIComponent(groupId)}`, { signal }),
   list: (signal?: AbortSignal) => apiRequest<DocumentStyle[]>('/api/v1/document-styles', { signal }),
 
   create: (name: string, definition: DocumentStyleDefinition) =>

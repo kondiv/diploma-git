@@ -1,3 +1,4 @@
+// Преобразует содержимое редактора в DOCX и обратно, выбирая режим импорта.
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Application.Documents;
 using DiplomaGit.Domain.Documents;
@@ -9,6 +10,30 @@ namespace DiplomaGit.Infrastructure.Documents;
 
 public sealed class OfficeImoDocumentContentCodec : IDocumentContentCodec
 {
+    public ErrorOr<ImportedDocument> Import(byte[] content)
+    {
+        try
+        {
+            return ImportedDocx.Prepare(content);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return DocumentErrors.InvalidImport;
+        }
+    }
+
+    public ErrorOr<byte[]> UpdateImported(byte[] original, DocumentContent content)
+    {
+        try
+        {
+            return ImportedDocx.Update(original, content);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return DocumentErrors.UnsupportedImportedEdit;
+        }
+    }
+
     public ErrorOr<byte[]> Write(
         DocumentContent content,
         DocumentStyleDefinition? style = null)
@@ -54,7 +79,9 @@ public sealed class OfficeImoDocumentContentCodec : IDocumentContentCodec
     {
         try
         {
-            return WordDocumentFormatting.Read(content);
+            return ImportedDocx.IsImported(content)
+                ? ImportedDocx.Read(content)
+                : WordDocumentFormatting.Read(content);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -143,8 +170,10 @@ public sealed class OfficeImoDocumentContentCodec : IDocumentContentCodec
             or PageNumberPosition.TopCenter
             or PageNumberPosition.TopRight;
         List<WordHeaderFooterType> types = [WordHeaderFooterType.Default];
-        if (section.DifferentOddAndEvenPages) types.Add(WordHeaderFooterType.Even);
-        if (section.DifferentFirstPage && settings.ShowOnFirstPage) types.Add(WordHeaderFooterType.First);
+        if (section.DifferentOddAndEvenPages)
+            types.Add(WordHeaderFooterType.Even);
+        if (section.DifferentFirstPage && settings.ShowOnFirstPage)
+            types.Add(WordHeaderFooterType.First);
         foreach (var type in types)
         {
             var container = inHeader

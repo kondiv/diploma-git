@@ -47,6 +47,7 @@ func registerBackendRoutes(r chi.Router, proxy http.Handler) {
 		// DocumentStylesController, GroupDocumentStylesController and DocumentShareLinksController.
 		{"GET", "/v1/documents", "user"},
 		{"POST", "/v1/documents", "user"},
+		{"POST", "/v1/documents/import", "user"},
 		{"GET", "/v1/documents/{documentId}", "user"},
 		{"PUT", "/v1/documents/{documentId}", "user"},
 		{"DELETE", "/v1/documents/{documentId}", "user"},

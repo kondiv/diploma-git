@@ -1,9 +1,17 @@
+// Показывает настройки выбранного блока и документа.
 import { AppButton } from '../../components/app/AppButton';
 import { ExportIcon, SendIcon, TrashIcon, UploadIcon, WandIcon } from '../../components/icons';
 import styles from './ServerEditorPage.module.css';
 
-export function DocumentInspector({ inspectorOpen, readOnly, onClose, onDelete }: {
+export function DocumentInspector({
+  inspectorOpen,
+  readOnly,
+  onClose,
+  onDelete,
+  allowImport,
+}: {
   inspectorOpen: boolean;
+  allowImport: boolean;
   readOnly: boolean;
   onClose: () => void;
   onDelete: () => void;
@@ -12,7 +20,9 @@ export function DocumentInspector({ inspectorOpen, readOnly, onClose, onDelete }
     <aside className={`${styles.side} ${inspectorOpen ? styles.sideOpen : styles.sideClosed}`}>
       <div className={styles.inspectorHeader}>
         <strong>Панель документа</strong>
-        <button type="button" aria-label="Закрыть панель документа" onClick={onClose}>×</button>
+        <button type="button" aria-label="Закрыть панель документа" onClick={onClose}>
+          ×
+        </button>
       </div>
       <div className={styles.actions}>
         <span className={styles.sideTitle}>Обсуждения</span>
@@ -39,14 +49,16 @@ export function DocumentInspector({ inspectorOpen, readOnly, onClose, onDelete }
         >
           Автоформатирование
         </AppButton>
-        <AppButton
-          size="sm"
-          disabled
-          icon={<UploadIcon size={15} stroke="currentColor" />}
-          title="Импорт DOCX с отчётом — DOC-8 #62"
-        >
-          Импорт DOCX
-        </AppButton>
+        {allowImport && (
+          <AppButton
+            size="sm"
+            to="/app/documents/new"
+            icon={<UploadIcon size={15} stroke="currentColor" />}
+            title="Загрузить новый DOCX в личное пространство"
+          >
+            Импорт DOCX
+          </AppButton>
+        )}
         <AppButton
           size="sm"
           disabled
