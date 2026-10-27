@@ -262,6 +262,8 @@ export function BlockEditor({
           number={numbers.get(block.id)}
           css={elementCss(style.elements[block.type])}
           isActive={block.id === activeBlockId}
+          // Приглашение «Начните писать…» — только в пустом документе; у заголовков и списков подсказки остаются.
+          placeholder={block.type !== 'body' || blocks.length === 1 ? PLACEHOLDERS[block.type] : undefined}
           hasComment={commentedIds.has(block.id)}
           isHighlighted={block.id === highlightedId}
           readOnly={readOnly}
@@ -294,6 +296,7 @@ interface EditableBlockProps {
   number: string | undefined;
   css: CSSProperties;
   isActive: boolean;
+  placeholder: string | undefined;
   hasComment: boolean;
   isHighlighted: boolean;
   readOnly: boolean;
@@ -310,6 +313,7 @@ function EditableBlock({
   number,
   css,
   isActive,
+  placeholder,
   hasComment,
   isHighlighted,
   readOnly,
@@ -368,7 +372,7 @@ function EditableBlock({
         tabIndex={readOnly ? 0 : undefined}
         aria-label={PLACEHOLDERS[block.type]}
         data-number={number}
-        data-placeholder={PLACEHOLDERS[block.type]}
+        data-placeholder={placeholder}
         spellCheck
         onFocus={onFocus}
         onInput={(event) => onInput(event.currentTarget, (event.nativeEvent as InputEvent).data)}

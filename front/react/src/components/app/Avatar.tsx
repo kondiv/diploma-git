@@ -11,12 +11,13 @@ interface AvatarProps {
   className?: string;
 }
 
+// Оттенки строятся от токенов темы: на лендинге — фиолетово-синие, в приложении — зелёные.
 const PALETTE = [
-  ['#8B5CF6', '#3B82F6'],
-  ['#7B4FEC', '#C084FC'],
-  ['#3B82F6', '#22D3EE'],
-  ['#6366F1', '#8B5CF6'],
-  ['#0EA5E9', '#6366F1'],
+  ['var(--brand-violet)', 'var(--brand-blue)'],
+  ['var(--brand-primary)', 'color-mix(in srgb, var(--brand-violet) 55%, white)'],
+  ['var(--brand-blue)', 'color-mix(in srgb, var(--brand-blue) 55%, white)'],
+  ['color-mix(in srgb, var(--brand-primary) 70%, black)', 'var(--brand-violet)'],
+  ['color-mix(in srgb, var(--brand-blue) 80%, black)', 'var(--brand-primary)'],
 ];
 
 function initials(name: string) {

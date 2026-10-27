@@ -16,13 +16,13 @@
 .glowLeft {
   top: 20%;
   left: -10%;
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.16), transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-violet) 16%, transparent), transparent 70%);
 }
 
 .glowRight {
   bottom: 0;
   right: -8%;
-  background: radial-gradient(circle, rgba(59, 130, 246, 0.16), transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-blue) 16%, transparent), transparent 70%);
   animation-delay: -8s;
 }
 

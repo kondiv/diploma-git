@@ -22,7 +22,6 @@ import { ObjectCaptionDialog } from './ObjectCaptionDialog';
 import { PagedDocument } from './PagedDocument';
 import { computeNumbers } from './numbering';
 import styles from './ServerEditorPage.module.css';
-import { WorkspaceOutline } from './WorkspaceOutline';
 import { OBJECT_TYPES } from './DocumentObject';
 import type { ServerBlock } from '../../api/documents';
 
@@ -31,7 +30,7 @@ import { readImageBlock } from './imageImport';
 import { DocumentInspector } from './DocumentInspector';
 import type { SaveStatus } from './SaveStatus';
 import { DocumentToolbar } from './DocumentToolbar';
-import { BlockPropertiesToolbar } from './BlockPropertiesToolbar';
+import { BlockPropertiesPanel } from './BlockPropertiesPanel';
 
 // Сохранение рабочего DOCX ограничено паузой, чтобы не исчерпывать лимит gateway.
 const AUTOSAVE_DELAY_MS = 1500;
@@ -52,6 +51,8 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.matchMedia('(min-width: 1051px)').matches);
+  // Панель документа (доступ, обсуждения, действия) свёрнута: в правой колонке по умолчанию видна структура.
+  const [panelOpen, setPanelOpen] = useState(false);
   const [linkText, setLinkText] = useState('');
   const [pendingObject, setPendingObject] = useState<ServerBlock | null>(null);
   const [linkUrl, setLinkUrl] = useState('');
@@ -303,7 +304,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
             {access.groupName && <Badge tone="blue">{access.groupName}</Badge>}
             {readOnly && <Badge tone="neutral">Только чтение</Badge>}
             {statusText && (
-              <span className={styles.saved} aria-live="polite">
+              <span className={styles.saved} aria-live="polite" title={statusText}>
                 {statusText}
               </span>
             )}
@@ -321,7 +322,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         </div>
         <div className={styles.fileActions}>
           <AppButton size="sm" variant="ghost" aria-expanded={inspectorOpen} onClick={() => setInspectorOpen(!inspectorOpen)}>
-            Обсуждение и действия
+            {inspectorOpen ? 'Скрыть структуру' : 'Структура и действия'}
           </AppButton>
           <AppButton
             size="sm"
@@ -358,6 +359,17 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         assignedStyle={assignedStyle}
         availableStyles={availableStyles.data}
         hasStylesError={availableStyles.error != null}
+        blockProperties={!readOnly && activeBlock && !OBJECT_TYPES.has(activeBlock.type) ? (
+          <BlockPropertiesPanel
+            block={activeBlock}
+            linkText={linkText}
+            linkUrl={linkUrl}
+            onLinkTextChange={setLinkText}
+            onLinkUrlChange={setLinkUrl}
+            onSetLink={setLink}
+            onUpdateSource={updateActiveSource}
+          />
+        ) : null}
         onReloadStyles={availableStyles.reload}
         onApplyStyle={(id) => void applyStyle(id)}
         onSetType={setActiveType}
@@ -370,41 +382,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         onUpdateContents={updateContents}
       />
 
-      {!readOnly && activeBlock && !OBJECT_TYPES.has(activeBlock.type) && (
-        <BlockPropertiesToolbar
-          block={activeBlock}
-          linkText={linkText}
-          linkUrl={linkUrl}
-          onLinkTextChange={setLinkText}
-          onLinkUrlChange={setLinkUrl}
-          onSetLink={setLink}
-          onUpdateSource={updateActiveSource}
-        />
-      )}
-
       <div className={`${styles.workspace} ${inspectorOpen ? '' : styles.workspaceWide}`}>
-        <WorkspaceOutline><aside className={styles.outline} aria-label="Структура работы">
-          <span className={styles.sideTitle}>Структура работы</span>
-          {headings.length === 0 ? (
-            <p className={styles.outlineEmpty}>Добавьте заголовки — они появятся здесь.</p>
-          ) : (
-            <ul className={styles.outlineList}>
-              {headings.map((heading) => (
-                <li key={heading.id}>
-                  <button
-                    type="button"
-                    className={heading.id === activeBlockId ? styles.outlineItemActive : styles.outlineItem}
-                    data-level={heading.type.slice(-1)}
-                    onClick={() => controllerRef.current?.focusBlock(heading.id)}
-                  >
-                    <span className={styles.outlineText}>{heading.text || 'Без названия'}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </aside></WorkspaceOutline>
-
         <PagedDocument definition={assignedStyle?.definition}>
           {blocks.length === 0 && readOnly ? (
             <p className={styles.outlineEmpty}>Документ пуст.</p>
@@ -425,10 +403,34 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         </PagedDocument>
 
         <DocumentInspector
+          documentId={details.id}
+          canShare={access.own && !access.groupId}
           inspectorOpen={inspectorOpen}
+          panelOpen={panelOpen}
           readOnly={readOnly}
           onClose={() => setInspectorOpen(false)}
+          onTogglePanel={() => setPanelOpen(!panelOpen)}
           onDelete={() => setConfirmDelete(true)}
+          outline={<nav className={styles.outline} aria-label="Структура работы">
+          {headings.length === 0 ? (
+            <p className={styles.outlineEmpty}>Добавьте заголовки — они появятся здесь.</p>
+          ) : (
+            <ul className={styles.outlineList}>
+              {headings.map((heading) => (
+                <li key={heading.id}>
+                  <button
+                    type="button"
+                    className={heading.id === activeBlockId ? styles.outlineItemActive : styles.outlineItem}
+                    data-level={heading.type.slice(-1)}
+                    onClick={() => controllerRef.current?.focusBlock(heading.id)}
+                  >
+                    <span className={styles.outlineText}>{heading.text || 'Без названия'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </nav>}
         />
       </div>
 

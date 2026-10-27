@@ -35,12 +35,12 @@
 }
 
 .cardLight:hover {
-  box-shadow: 0 24px 48px rgba(32, 35, 58, 0.1);
-  border-color: rgba(139, 92, 246, 0.35);
+  box-shadow: 0 24px 48px rgba(32, 46, 44, 0.1);
+  border-color: color-mix(in srgb, var(--brand-violet) 35%, transparent);
 }
 
 .cardDark:hover {
-  box-shadow: 0 24px 48px rgba(20, 23, 42, 0.45);
+  box-shadow: 0 24px 48px rgba(22, 33, 30, 0.45);
 }
 
 .cardLight {
@@ -69,11 +69,11 @@
 }
 
 .glowViolet {
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.14), transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-violet) 14%, transparent), transparent 70%);
 }
 
 .glowBlue {
-  background: radial-gradient(circle, rgba(59, 130, 246, 0.22), transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-blue) 22%, transparent), transparent 70%);
 }
 
 .icon {

@@ -54,13 +54,13 @@
 
 .card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 12px 24px rgba(20, 23, 42, 0.25);
+  box-shadow: 0 12px 24px rgba(22, 33, 30, 0.25);
 }
 
 .cardSelected {
   box-shadow:
     0 0 0 2px var(--brand-violet),
-    0 12px 24px rgba(20, 23, 42, 0.25);
+    0 12px 24px rgba(22, 33, 30, 0.25);
 }
 
 .cardResolved {
