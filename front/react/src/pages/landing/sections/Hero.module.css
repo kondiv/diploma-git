@@ -13,8 +13,8 @@
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    rgba(139, 92, 246, 0.16) 0%,
-    rgba(59, 130, 246, 0.05) 55%,
+    color-mix(in srgb, var(--brand-violet) 16%, transparent) 0%,
+    color-mix(in srgb, var(--brand-blue) 5%, transparent) 55%,
     transparent 75%
   );
   filter: blur(6px);
@@ -176,7 +176,7 @@
   width: 340px;
   background: var(--surface-white);
   border-radius: var(--radius-lg);
-  box-shadow: 0 24px 48px rgba(32, 35, 58, 0.16);
+  box-shadow: 0 24px 48px rgba(32, 46, 44, 0.16);
   transform: rotate(-4deg);
   padding: 26px;
   animation: doc-float 7s ease-in-out infinite;
@@ -198,7 +198,7 @@
 .mock:hover .mockDoc {
   animation-play-state: paused;
   transform: rotate(0deg) translateY(-6px) scale(1.02);
-  box-shadow: 0 32px 60px rgba(32, 35, 58, 0.22);
+  box-shadow: 0 32px 60px rgba(32, 46, 44, 0.22);
 }
 
 .mockDocHeader {
@@ -255,7 +255,7 @@
   background: var(--surface-ink);
   border-radius: var(--radius-md);
   padding: 14px 16px;
-  box-shadow: 0 16px 32px rgba(20, 23, 42, 0.35);
+  box-shadow: 0 16px 32px rgba(22, 33, 30, 0.35);
   display: flex;
   gap: 10px;
   align-items: flex-start;
@@ -296,7 +296,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  box-shadow: 0 16px 32px rgba(32, 35, 58, 0.12);
+  box-shadow: 0 16px 32px rgba(32, 46, 44, 0.12);
   color: var(--text-primary);
   font-size: 12.5px;
   font-weight: 600;

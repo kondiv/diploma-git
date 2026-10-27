@@ -19,7 +19,9 @@ export function hasSelection() {
 
 /** Ставит каретку на смещение `offset` в тексте элемента. */
 export function setCaretOffset(element: HTMLElement, offset: number) {
-  element.focus();
+  // Прокрутку к каретке выполняют вызывающий код и пагинатор: фокус длинного абзаца
+  // иначе выравнивал бы страницу по его верхнему краю.
+  element.focus({ preventScroll: true });
   const selection = window.getSelection();
   if (!selection) return;
 

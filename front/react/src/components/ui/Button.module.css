@@ -28,7 +28,7 @@
 .button:hover {
   color: var(--text-on-dark);
   transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 16px 36px rgba(123, 79, 236, 0.45);
+  box-shadow: 0 16px 36px color-mix(in srgb, var(--brand-primary) 45%, transparent);
   filter: saturate(1.15);
 }
 
@@ -54,7 +54,7 @@
   font-size: 15px;
   padding: 13px 24px;
   border-radius: var(--radius-sm);
-  box-shadow: 0 8px 20px rgba(123, 79, 236, 0.28);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--brand-primary) 28%, transparent);
 }
 
 .md {
@@ -65,5 +65,5 @@
 .lg {
   font-size: 16px;
   padding: 17px 32px;
-  box-shadow: 0 14px 32px rgba(123, 79, 236, 0.35);
+  box-shadow: 0 14px 32px color-mix(in srgb, var(--brand-primary) 35%, transparent);
 }

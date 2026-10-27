@@ -1,5 +1,16 @@
 import { apiDownload, apiRequest } from './client';
-import type { DocumentContent, DocumentListItem, DocumentSummary, DocumentStyleDefinition, DocumentStyle, DocumentDetails } from './models/documents';
+import type {
+  DocumentAccessLevel,
+  DocumentContent,
+  DocumentDetails,
+  DocumentListItem,
+  DocumentShareLink,
+  DocumentShareLinkClaim,
+  DocumentStyle,
+  DocumentStyleDefinition,
+  DocumentSummary,
+  DocumentUserAccess,
+} from './models/documents';
 export type * from './models/documents';
 export { DOCUMENT_TITLE_MAX_LENGTH } from './models/documents';
 
@@ -44,7 +55,31 @@ export const documentsApi = {
   /** Скачивает сохранённый на сервере DOCX. */
   download: (documentId: string, title: string) =>
     apiDownload(`${documentPath(documentId)}/file`, `${title || 'document'}.docx`),
+
+  /** Владелец и пользователи с персональным доступом. Только владельцу личного документа. */
+  listUsers: (documentId: string, signal?: AbortSignal) =>
+    apiRequest<DocumentUserAccess[]>(`${documentPath(documentId)}/users`, { signal }),
+
+  /** Одноразовая ссылка доступа к личному документу на 7 дней. */
+  createShareLink: (documentId: string, permission: DocumentAccessLevel) =>
+    apiRequest<DocumentShareLink>(`${documentPath(documentId)}/share-links`, {
+      method: 'POST',
+      body: { permission },
+    }),
+
+  /** Активирует ссылку: текущий пользователь получает доступ, ссылка становится использованной. */
+  claimShareLink: (token: string) =>
+    apiRequest<DocumentShareLinkClaim>(`/api/v1/document-share-links/${encodeURIComponent(token)}/claim`),
 };
+
+/** Токен из API-адреса `.../document-share-links/{token}/claim`. */
+export function shareLinkToken(link: string) {
+  const match = /\/document-share-links\/([^/?#]+)\/claim/.exec(link);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+/** Адрес страницы фронтенда, через которую получатель активирует ссылку после входа. */
+export const shareLinkUrl = (token: string) => `${window.location.origin}/share/${encodeURIComponent(token)}`;
 
 /** `/api/v1/document-styles` — системные, личные и групповые стили. */
 export const stylesApi = {

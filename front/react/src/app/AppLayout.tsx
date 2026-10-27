@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { AppButton } from '../components/app/AppButton';
 import { NotificationsMenu } from '../components/app/NotificationsMenu';
@@ -7,7 +7,6 @@ import { BookmarkIcon, BranchIcon, FilePlusIcon, PlusIcon, WandIcon } from '../c
 import { useCurrentUser } from '../auth/currentUserContext';
 import { legalDocuments } from '../content/legal/documents';
 import { useLegalDialog } from '../features/legal-consent/legalDialogContext';
-import { WorkspaceSidebarContext } from './WorkspaceSidebarContext';
 import styles from './AppLayout.module.css';
 
 const NAV = [
@@ -22,11 +21,16 @@ export function AppLayout() {
   const { user } = useCurrentUser();
   const { pathname } = useLocation();
   const editor = /^\/app\/documents\/[^/]+$/.test(pathname) && !pathname.endsWith('/new');
-  const [sidebarHost, setSidebarHost] = useState<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // Окна согласия, тосты и порталы рендерятся вне .shell — тема включается на весь документ.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.workspaceTheme = '';
+    return () => { delete document.documentElement.dataset.workspaceTheme; };
+  }, []);
   const section = NAV.find((item) => item.end ? pathname === item.to : pathname.startsWith(item.to))?.label ?? (editor ? 'Редактор документа' : 'Рабочее пространство');
 
-  return <WorkspaceSidebarContext value={sidebarHost}>
+  return <>
     <div className={`${styles.shell} ${editor ? styles.editorShell : ''}`}>
       {menuOpen && <button type="button" className={styles.backdrop} aria-label="Закрыть меню" onClick={() => setMenuOpen(false)} />}
       <aside id="workspace-sidebar" className={`${styles.sidebar} ${menuOpen ? styles.sidebarOpen : ''}`} aria-label="Рабочее пространство">
@@ -42,7 +46,6 @@ export function AppLayout() {
             <item.icon size={18} stroke="currentColor" />{item.label}
           </NavLink>)}
         </nav>
-        <div className={styles.outlineSlot} ref={setSidebarHost} />
         <div className={styles.sidebarBottom}>
           <div className={styles.tip}><strong>Сосредоточьтесь на мысли</strong><p>Оформление — по выбранному стилю.<br />Ваша задача — исследовать.</p></div>
           <Link to="/app/profile" className={styles.profile} onClick={() => setMenuOpen(false)}><span className={styles.workspaceIcon}>{user.displayName.slice(0, 1)}</span><span><strong>{user.displayName}</strong><small>Личный профиль</small></span></Link>
@@ -64,5 +67,5 @@ export function AppLayout() {
         </nav></footer>}
       </div>
     </div>
-  </WorkspaceSidebarContext>;
+  </>;
 }

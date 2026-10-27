@@ -17,7 +17,8 @@
 
 .blue {
   background: var(--surface-blue-soft);
-  color: #1d4ed8;
+  /* Тёмный оттенок акцентного синего — подстраивается под тему через токены */
+  color: color-mix(in srgb, var(--brand-blue) 70%, var(--text-primary));
 }
 
 .neutral {

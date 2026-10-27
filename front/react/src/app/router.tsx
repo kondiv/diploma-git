@@ -93,6 +93,23 @@ export const router = createBrowserRouter([
         ],
       },
       {
+        // Одноразовая ссылка доступа к личному документу. Активация — только по явной кнопке:
+        // повторный запрос использованной ссылки завершился бы ошибкой.
+        path: '/share/:token',
+        element: (
+          <RequireAuth>
+            <AppLayout />
+          </RequireAuth>
+        ),
+        errorElement: <RouteError />,
+        children: [
+          {
+            index: true,
+            lazy: page(() => import('../pages/share/ShareLinkPage').then((m) => m.ShareLinkPage)),
+          },
+        ],
+      },
+      {
         path: '*',
         element: (
           <FullPageMessage

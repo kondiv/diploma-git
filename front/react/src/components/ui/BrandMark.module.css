@@ -1,0 +1,18 @@
+.mark,
+.markDark {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid color-mix(in srgb, var(--brand-primary) 55%, transparent);
+  border-radius: var(--radius-lg);
+  color: var(--brand-primary);
+  background: var(--surface-violet-soft);
+  transform: rotate(-7deg);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.markDark {
+  border-color: #6b8b7d;
+  background: transparent;
+  color: #b5d4b6;
+}

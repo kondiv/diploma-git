@@ -125,3 +125,33 @@ export interface DocumentDetails {
 
 export const DOCUMENT_TITLE_MAX_LENGTH = 200;
 
+/** Уровень персонального доступа к личному документу (`DocumentAccessLevel`). */
+export type DocumentAccessLevel = 'View' | 'Comment' | 'Edit' | 'ManageGit';
+
+/** `GET /documents/{id}/users` — владелец и пользователи с выданными правами. */
+export interface DocumentUserAccess {
+  userId: string;
+  name: string;
+  isOwner: boolean;
+  canView: boolean;
+  canComment: boolean;
+  canEdit: boolean;
+  canManageGit: boolean;
+}
+
+/** `POST /documents/{id}/share-links`. `link` указывает на API-адрес активации, а не на страницу фронтенда. */
+export interface DocumentShareLink {
+  id: string;
+  documentId: string;
+  permission: DocumentAccessLevel;
+  link: string;
+  expiresAtUtc: string;
+}
+
+/** `GET /document-share-links/{token}/claim`. */
+export interface DocumentShareLinkClaim {
+  documentId: string;
+  permission: DocumentAccessLevel;
+  claimedAtUtc: string;
+}
+
