@@ -1,3 +1,4 @@
+// Проверяет описание перечислений и контрактов документов в OpenAPI.
 using DiplomaGit.Application.Contracts.Invitations.Requests;
 using System.Text.Json;
 using DiplomaGit.Application.Collaboration;
@@ -56,6 +57,8 @@ public sealed class EnumSchemaTests
 
         // Assert
         Assert.False(schemas.ContainsKey("InvitationLifetime"));
+        Assert.Contains("/api/v1/documents/import", document.Paths.Keys);
+        Assert.DoesNotContain("/api/v1/groups/{groupId}/documents/import", document.Paths.Keys);
         AssertEnumValues(schemas[nameof(InvitationStatus)], Enum.GetNames<InvitationStatus>());
         AssertEnumValues(schemas[nameof(GroupRole)], Enum.GetNames<GroupRole>());
 

@@ -17,6 +17,16 @@ internal static partial class WordDocumentFormatting
         var body = document.Root?.Element(W + "body")
             ?? throw new InvalidDataException("DOCX body отсутствует.");
         var numbering = ReadOptionalXmlPart(archive, "word/numbering.xml");
+        foreach (var continuation in body.Elements().Where(item => item.Attribute(Pagination + "continuation") is not null).ToArray())
+        {
+            if (continuation.PreviousNode is XElement previous)
+            {
+                previous.Element(W + "pPr")?.Element(W + "sectPr")?.Remove();
+                previous.Add(continuation.Elements().Where(item => item.Name != W + "pPr").ToArray());
+                continuation.Remove();
+            }
+        }
+        body.Elements().Where(item => item.Attribute(Pagination + "sectionBoundary") is not null).Remove();
 
         var blocks = ReadBodyBlocks(archive, body, relationships, hyperlinkTargets, numbering);
         return new DocumentContent { Blocks = blocks };

@@ -1,3 +1,4 @@
+// Проверяет права и сохраняет изменения документа или применяет выбранный стиль.
 using DiplomaGit.Application.Common.Interfaces;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Application.Contracts.Documents.Requests;
@@ -46,11 +47,30 @@ public sealed partial class DocumentService
             style = styleResult.Value;
         }
 
-        var encodedContent = documentContentCodec.Write(request.Content, style?.Definition);
+        ErrorOr<byte[]> encodedContent;
+        var imported = IsImportedDocument(context.Value.Document);
+        if (imported)
+        {
+            if (request.StyleId is not null && request.StyleId != context.Value.Document.StyleId)
+                return DocumentErrors.UnsupportedImportedEdit;
+            var original = await documentFileStorage.DownloadAsync(context.Value.Document.StorageKey!, cancellationToken);
+            if (original.IsError)
+                return original.Errors;
+            encodedContent = documentContentCodec.UpdateImported(original.Value.Content, request.Content);
+        }
+        else
+        {
+            if (request.Content.Blocks.Any(block => block.SourceId is not null || block.FormattingSourceId is not null
+                || block.IsReadOnly || block.SourceBookmarks.Count > 0))
+                return DocumentErrors.UnsupportedImportedEdit;
+            encodedContent = documentContentCodec.Write(request.Content, style?.Definition);
+        }
         if (encodedContent.IsError)
             return encodedContent.Errors;
 
-        var newStorageKey = CreateStorageKey(context.Value.Document.Id);
+        var newStorageKey = imported
+            ? CreateImportedStorageKey(context.Value.Document.Id)
+            : CreateStorageKey(context.Value.Document.Id);
         var uploadResult = await documentFileStorage.UploadAsync(
             newStorageKey,
             encodedContent.Value,
@@ -91,6 +111,9 @@ public sealed partial class DocumentService
             return DocumentErrors.NotFound;
         if (!await CanEditAsync(context.Value, cancellationToken))
             return DocumentErrors.Forbidden;
+
+        if (IsImportedDocument(context.Value.Document))
+            return DocumentErrors.UnsupportedImportedEdit;
 
         var style = await GetAllowedStyleAsync(
             request.StyleId,

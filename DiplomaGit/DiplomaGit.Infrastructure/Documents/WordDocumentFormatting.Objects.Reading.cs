@@ -1,3 +1,4 @@
+// Восстанавливает объекты документа из OOXML без преобразования серверных разрывов в пользовательские блоки.
 using System.IO.Compression;
 using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
@@ -21,7 +22,8 @@ internal static partial class WordDocumentFormatting
         if (element.Descendants(W + "footnoteReference").FirstOrDefault() is { } reference)
             return ReadFootnoteObject(archive, reference);
 
-        if (element.Descendants(W + "br").Any(lineBreak => (string?)lineBreak.Attribute(W + "type") == "page"))
+        if (element.Descendants(W + "br").Any(lineBreak => (string?)lineBreak.Attribute(W + "type") == "page"
+            && lineBreak.Attribute(Pagination + "generated") is null))
             return new DocumentBlock { Type = DocumentBlockType.PageBreak, Text = string.Empty };
 
         if (element.Descendants(A + "blip").FirstOrDefault() is { } imageReference)

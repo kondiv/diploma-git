@@ -1,3 +1,4 @@
+// Применяет профиль оформления и записывает объекты редактора в пакет DOCX.
 using System.IO.Compression;
 using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
@@ -59,9 +60,14 @@ internal static partial class WordDocumentFormatting
             var nextNumberingId = WriteParagraphs(paragraphs, blocks, style, definitions, relationships, numbering);
 
             WriteObjects(zip, body, paragraphs, blocks, style, relationships, definitions);
-            ApplyLayout(zip, document, style.Layout);
+            ApplyLayout(zip, document, style.Layout,
+                style.BlockStyles.Get(SemanticBlockKind.Body).Paragraph.Advanced.DefaultTabStopMm);
+            var pagination = new ServerDocumentPaginator().Calculate(content, style);
+            ApplyServerPagination(document, content, pagination);
+            ApplyNumberedSection(zip, document, relationships, pagination, style.Layout.PageNumbering);
             NormalizeOrder(document);
             NormalizeOrder(definitions);
+            NativeDocumentProfile.Store(document, definitions, style);
             WriteXmlPart(zip, "word/document.xml", document);
             WriteXmlPart(zip, "word/styles.xml", definitions);
             WriteXmlPart(zip, "word/_rels/document.xml.rels", relationships);

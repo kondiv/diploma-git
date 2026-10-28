@@ -19,7 +19,8 @@ public sealed partial class DocumentService(
     IDocumentFileStorage documentFileStorage,
     IDocumentContentCodec documentContentCodec,
     IUnitOfWork unitOfWork,
-    IDocumentTemplateRepository templates) : IDocumentService
+    IDocumentTemplateRepository templates,
+    IDocumentPaginator? paginator = null) : IDocumentService
 {
     private static readonly TimeSpan ShareLinkLifetime = TimeSpan.FromDays(7);
 
