@@ -61,6 +61,9 @@ internal static partial class WordDocumentFormatting
 
             WriteObjects(zip, body, paragraphs, blocks, style, relationships, definitions);
             ApplyLayout(zip, document, style.Layout);
+            var pagination = new ServerDocumentPaginator().Calculate(content, style);
+            ApplyServerPagination(document, content, pagination);
+            ApplyNumberedSection(zip, document, relationships, pagination, style.Layout.PageNumbering);
             NormalizeOrder(document);
             NormalizeOrder(definitions);
             NativeDocumentProfile.Store(document, definitions, style);

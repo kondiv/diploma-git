@@ -111,6 +111,8 @@ func TestBackendContracts(t *testing.T) {
 		{"PUT", document, `{"title":"Курсовая","content":{"blocks":[{"type":"Heading1","text":"Введение"}]}}`, 200},
 		{"DELETE", document, "", 204},
 		{"GET", document + "/file", "", 200},
+		{"GET", document + "/layout", "", 200},
+		{"POST", document + "/layout", `{"content":{"blocks":[{"type":"Paragraph","text":"Черновик"}]}}`, 200},
 		{"PUT", document + "/style", `{"styleId":"01900000-0000-7000-8000-000000000004"}`, 200},
 		{"GET", document + "/users", "", 200},
 		{"POST", document + "/share-links", `{"permission":"Comment"}`, 201},

@@ -1,0 +1,449 @@
+// Распределяет измеренные сервером строки, таблицы и изображения по страницам заданного размера.
+using DiplomaGit.Application.Contracts.Documents.Models;
+using DiplomaGit.Application.Documents;
+using DiplomaGit.Domain.Documents;
+
+namespace DiplomaGit.Infrastructure.Documents;
+
+public sealed class ServerDocumentPaginator : IDocumentPaginator
+{
+    public DocumentLayout Calculate(
+        DocumentContent content,
+        DocumentStyleDefinition style,
+        CancellationToken cancellationToken = default)
+    {
+        var page = style.Layout.Page;
+        var shortSide = page.Size == PageSize.A3 ? 297d : 210d;
+        var longSide = page.Size == PageSize.A3 ? 420d : 297d;
+        var width = (double?)page.WidthMm
+            ?? (page.Orientation == PageOrientation.Landscape ? longSide : shortSide);
+        var height = (double?)page.HeightMm
+            ?? (page.Orientation == PageOrientation.Landscape ? shortSide : longSide);
+        var left = (double)(page.MarginLeftMm + page.GutterMm);
+        var right = (double)page.MarginRightMm;
+        var top = (double)page.MarginTopMm;
+        var bottom = height - (double)page.MarginBottomMm;
+        var bodyHeight = bottom - top;
+        var bodyWidth = width - left - right;
+        if (bodyHeight <= 0 || bodyWidth <= 0)
+        {
+            throw new ArgumentException("Поля не оставляют места для содержимого документа.", nameof(style));
+        }
+
+        var blocks = content.Blocks.ToArray();
+        var measured = new List<MeasuredDocumentBlock>();
+        var numbering = new DocumentLayoutNumbering();
+        var markers = blocks.Select(block => numbering.Next(block, style)).ToArray();
+        var contentsText = ContentsText(blocks, markers, style);
+        for (var index = 0; index < blocks.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            measured.Add(MeasureBlock(blocks[index], style, bodyWidth, markers[index], contentsText));
+        }
+
+        var result = new List<DocumentBlockLayout>();
+        var warnings = new HashSet<string>();
+        var pageIndex = 0;
+        var y = top;
+        var previousAfter = 0d;
+
+        void NextPage()
+        {
+            pageIndex++;
+            y = top;
+            previousAfter = 0;
+            if (pageIndex >= 2000)
+            {
+                throw new ArgumentException("Документ превышает ограничение 2000 страниц.", nameof(content));
+            }
+        }
+
+        for (var index = 0; index < blocks.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var block = blocks[index];
+            var item = measured[index];
+            if (block.Type == DocumentBlockType.PageBreak)
+            {
+                result.Add(CreateBlockLayout(index, pageIndex, y, item, [], [], false));
+                NextPage();
+                continue;
+            }
+
+            var importedChapter = block.SourceId is not null && block.Type == DocumentBlockType.Heading1;
+            var sectionKind = block.Type switch
+            {
+                DocumentBlockType.Heading1 => DocumentSectionKind.Chapter,
+                DocumentBlockType.StructuralHeading => DocumentSectionKind.Structural,
+                DocumentBlockType.TableOfContents => DocumentSectionKind.TableOfContents,
+                DocumentBlockType.AppendixLabel => DocumentSectionKind.Appendix,
+                _ => (DocumentSectionKind?)null
+            };
+            var sectionStartsPage = sectionKind is not null && style.SectionOverrides
+                .LastOrDefault(section => section.SectionKind == sectionKind)?.FirstBlockStartsOnNewPage == true;
+            if ((item.Style.PageBreakBefore || importedChapter || sectionStartsPage) && y > top + 0.01)
+            {
+                NextPage();
+            }
+
+            var spacing = Math.Max(previousAfter, (double)item.Style.SpaceBeforeMm);
+            var keepTable = item.TableRows.Count > 0 && item.HeightMm <= bodyHeight;
+            var atomic = keepTable || block.Image is not null || item.Style.KeepLinesTogether
+                || block.Type == DocumentBlockType.TableOfContents;
+            var needed = item.HeightMm;
+            if (!atomic && item.TableRows.Count > 0)
+            {
+                needed = item.TableRows[0].HeightMm;
+                if (item.CaptionAbove)
+                {
+                    needed += item.CaptionHeightMm;
+                }
+            }
+            else if (!atomic && item.Lines.Count > 0)
+            {
+                needed = item.Lines[0].HeightMm;
+            }
+            if ((item.Style.KeepWithNext || block.KeepWithNextBlock) && index + 1 < blocks.Length)
+            {
+                var next = measured[index + 1];
+                needed = item.HeightMm + Math.Max((double)item.Style.SpaceAfterMm, (double)next.Style.SpaceBeforeMm)
+                    + (next.TableRows.Count > 0 ? next.CaptionHeightMm + next.TableRows[0].HeightMm
+                        : next.Lines.Count > 0 ? next.Lines[0].HeightMm : next.HeightMm);
+            }
+
+            if (y > top + 0.01 && y + spacing + Math.Min(needed, bodyHeight) > bottom + 0.01)
+            {
+                NextPage();
+                spacing = 0;
+            }
+
+            y += spacing;
+            var firstPage = pageIndex;
+            var firstTop = y;
+            var lines = new List<DocumentLineLayout>();
+            var rows = new List<DocumentTableRowLayout>();
+
+            for (var lineIndex = 0; lineIndex < item.Lines.Count; lineIndex++)
+            {
+                var line = item.Lines[lineIndex];
+                if (line.HeightMm > bodyHeight)
+                {
+                    throw new ArgumentException("Строка текста не помещается между полями страницы.", nameof(style));
+                }
+
+                var remaining = item.Lines.Count - lineIndex;
+                var minimum = item.Style.WidowControl && remaining > 1 ? line.HeightMm * 2 : line.HeightMm;
+                if (y > top + 0.01 && y + minimum > bottom + 0.01)
+                {
+                    NextPage();
+                }
+
+                lines.Add(new DocumentLineLayout(line.Offset, line.Length, pageIndex, y, line.HeightMm));
+                y += line.HeightMm;
+            }
+
+            if (item.CaptionAbove)
+            {
+                y += item.CaptionHeightMm;
+            }
+
+            for (var rowIndex = 0; rowIndex < item.TableRows.Count; rowIndex++)
+            {
+                var row = item.TableRows[rowIndex];
+                var rowHeight = row.HeightMm;
+                double? headerTop = null;
+                if (y > top + 0.01 && y + rowHeight > bottom + 0.01)
+                {
+                    NextPage();
+                    if (rowIndex > 0 && block.Table?.HeaderRow == true
+                        && style.BlockStyles.Get(SemanticBlockKind.Table).Table?.RepeatHeaderRow == true)
+                    {
+                        headerTop = y;
+                        y += item.TableRows[0].HeightMm;
+                    }
+                }
+
+                var placed = PlaceTableCells(row, pageIndex, y, top, bottom, cancellationToken);
+                var physicalHeight = (placed.EndPageIndex - pageIndex) * height + placed.EndTopMm - y;
+                rows.Add(new DocumentTableRowLayout(rowIndex, pageIndex, y, physicalHeight)
+                {
+                    Cells = placed.Cells,
+                    RepeatedHeaderTopMm = headerTop,
+                    EndPageIndex = placed.EndPageIndex
+                });
+                y = placed.EndTopMm;
+                pageIndex = placed.EndPageIndex;
+                if (placed.EndPageIndex > rows[^1].PageIndex)
+                {
+                    warnings.Add("Высокая строка таблицы перенесена по строкам текста; повтор заголовка внутри неё во внешнем DOCX может отличаться.");
+                }
+            }
+
+            y += item.ObjectHeightMm;
+            if (!item.CaptionAbove)
+            {
+                y += item.CaptionHeightMm;
+            }
+
+            if (item.HeightMm > bodyHeight && block.Image is not null)
+            {
+                warnings.Add("Изображение с подписью выше рабочей области страницы. Уменьшите размер изображения.");
+            }
+
+            var resolved = DocumentTextMeasurer.ResolvedFamily(item.Style);
+            if (!string.Equals(resolved, item.Style.FontFamily, StringComparison.OrdinalIgnoreCase))
+            {
+                warnings.Add($"Шрифт «{item.Style.FontFamily}» измерен серверной заменой «{resolved}».");
+            }
+
+            result.Add(CreateBlockLayout(index, firstPage, firstTop, item, lines, rows, keepTable));
+            previousAfter = (double)item.Style.SpaceAfterMm;
+            if (block.PageBreakAfter)
+            {
+                NextPage();
+            }
+        }
+
+        if (page.Columns.Count > 1)
+        {
+            warnings.Add("Многоколоночная вёрстка отображается в одной колонке; исходные настройки DOCX сохраняются.");
+        }
+
+        if (blocks.Any(block => block.Type is DocumentBlockType.Footnote or DocumentBlockType.TableOfContents))
+        {
+            warnings.Add("Поля оглавления и размещение сносок могут быть пересчитаны внешним редактором DOCX.");
+        }
+
+        return new DocumentLayout
+        {
+            PageWidthMm = width,
+            PageHeightMm = height,
+            MarginTopMm = top,
+            MarginBottomMm = height - bottom,
+            MarginLeftMm = left,
+            MarginRightMm = right,
+            PageCount = pageIndex + 1,
+            Blocks = result,
+            Warnings = warnings.ToArray()
+        };
+    }
+
+    private static MeasuredDocumentBlock MeasureBlock(
+        DocumentBlock block,
+        DocumentStyleDefinition style,
+        double bodyWidth,
+        string? marker,
+        IReadOnlyList<string> contentsText)
+    {
+        var definition = WordDocumentFormatting.GetBlockStyle(style, block.Type);
+        var paragraph = block.Formatting ?? definition.Paragraph;
+        if (block.Formatting is null && definition.List is { } list)
+        {
+            paragraph = paragraph with
+            {
+                LeftIndentMm = list.LeftIndentMm + ((block.ListLevel ?? list.Level) - 1) * 12.5m,
+                FirstLineIndentMm = -list.HangingIndentMm
+            };
+        }
+        var width = bodyWidth - (double)(paragraph.LeftIndentMm + paragraph.RightIndentMm);
+        var item = new MeasuredDocumentBlock { Style = paragraph, WidthMm = width, Marker = marker };
+
+        if (block.Table is { } table)
+        {
+            var settings = style.BlockStyles.Get(SemanticBlockKind.Table).Table ?? TableLayoutDefinition.Gost;
+            var tableWidth = bodyWidth * (double)settings.WidthPercent / 100;
+            var measuredRows = new List<MeasuredTableRow>();
+            for (var row = 0; row < table.Rows.Count; row++)
+            {
+                var maxHeight = 0d;
+                var measuredCells = new List<MeasuredTableCell>();
+                for (var column = 0; column < table.Rows[row].Count; column++)
+                {
+                    var kind = row == 0 && table.HeaderRow ? SemanticBlockKind.TableHeader : SemanticBlockKind.TableCell;
+                    var imported = table.CellFormatting is not null && row < table.CellFormatting.Count
+                        && table.CellFormatting[row] is { } formats && column < formats.Count
+                        ? formats[column] : null;
+                    var cellStyle = imported ?? style.BlockStyles.Get(kind).Paragraph;
+                    var cellWidth = tableWidth / table.Rows[row].Count - (double)settings.CellPaddingMm * 2
+                        - (double)(cellStyle.LeftIndentMm + cellStyle.RightIndentMm);
+                    var cellLines = DocumentTextMeasurer.Lines(table.Rows[row][column], cellStyle, cellWidth);
+                    measuredCells.Add(new MeasuredTableCell(
+                        column,
+                        (double)(settings.CellPaddingMm + cellStyle.SpaceBeforeMm),
+                        (double)(settings.CellPaddingMm + cellStyle.SpaceAfterMm)
+                            + (double)settings.BorderWidthPt * 25.4 / 72,
+                        cellLines));
+                    maxHeight = Math.Max(maxHeight, cellLines.Sum(line => line.HeightMm)
+                        + (double)(cellStyle.SpaceBeforeMm + cellStyle.SpaceAfterMm));
+                }
+
+                var rowHeight = maxHeight + (double)settings.CellPaddingMm * 2
+                    + (double)settings.BorderWidthPt * 25.4 / 72;
+                measuredRows.Add(new MeasuredTableRow(rowHeight, measuredCells));
+            }
+
+            item = item with { WidthMm = tableWidth, TableRows = measuredRows };
+        }
+        else if (block.Image is { } image)
+        {
+            var maxWidth = bodyWidth * (double)(definition.ObjectLayout?.MaxWidthPercent ?? 100) / 100;
+            var scale = Math.Min(1, maxWidth / (double)image.WidthMm);
+            item = item with
+            {
+                ObjectWidthMm = (double)image.WidthMm * scale,
+                ObjectHeightMm = (double)image.HeightMm * scale
+            };
+        }
+        else if (block.Type == DocumentBlockType.TableOfContents)
+        {
+            item = item with
+            {
+                ObjectHeightMm = contentsText.Sum(text =>
+                    DocumentTextMeasurer.Lines(text, paragraph, width).Sum(line => line.HeightMm))
+            };
+        }
+        else if (block.Type != DocumentBlockType.PageBreak)
+        {
+            var markerWidth = marker is null ? 0 : DocumentTextMeasurer.PrefixWidth(marker + " ", paragraph);
+            item = item with
+            {
+                Lines = DocumentTextMeasurer.Lines(block.Text, paragraph, width, block.Runs, markerWidth)
+            };
+        }
+
+        if (block.Table is not null || block.Image is not null)
+        {
+            var captionKind = block.Table is not null ? SemanticBlockKind.TableCaption : SemanticBlockKind.FigureCaption;
+            var caption = style.BlockStyles.Get(captionKind);
+            var captionText = string.IsNullOrWhiteSpace(block.Caption) && string.IsNullOrWhiteSpace(block.CaptionPrefix)
+                ? null : $"{block.CaptionPrefix ?? caption.Caption?.Label + " 1"} - {block.Caption}";
+            if (captionText is not null)
+            {
+                var captionLines = DocumentTextMeasurer.Lines(captionText, caption.Paragraph, bodyWidth);
+                item = item with
+                {
+                    CaptionAbove = caption.Caption?.Position == CaptionPosition.Above,
+                    CaptionHeightMm = captionLines.Sum(line => line.HeightMm)
+                        + (double)(caption.Paragraph.SpaceBeforeMm + caption.Paragraph.SpaceAfterMm)
+                };
+            }
+            else if (block.ImportedImageCaption is { } importedCaption)
+            {
+                var captionLines = DocumentTextMeasurer.Lines(importedCaption.Text,
+                    importedCaption.Formatting, bodyWidth, importedCaption.Runs);
+                item = item with
+                {
+                    CaptionAbove = importedCaption.BeforeImage,
+                    CaptionHeightMm = captionLines.Sum(line => line.HeightMm)
+                        + (double)(importedCaption.Formatting.SpaceBeforeMm + importedCaption.Formatting.SpaceAfterMm)
+                };
+            }
+        }
+
+        return item;
+    }
+
+    private static List<string> ContentsText(
+        DocumentBlock[] blocks,
+        string?[] markers,
+        DocumentStyleDefinition style)
+    {
+        var rules = style.Rules.TableOfContents;
+        var entries = new List<string>();
+        for (var index = 0; index < blocks.Length; index++)
+        {
+            var block = blocks[index];
+            var structural = block.Type == DocumentBlockType.StructuralHeading
+                && rules.IncludeStructuralHeadings
+                && block.Text.Trim().ToUpperInvariant() is not ("СОДЕРЖАНИЕ" or "ОГЛАВЛЕНИЕ");
+            var name = block.Type.ToString();
+            var heading = name.StartsWith("Heading", StringComparison.Ordinal)
+                && int.TryParse(name[7..], out var level)
+                && level >= rules.MinimumHeadingLevel && level <= rules.MaximumHeadingLevel;
+            if (structural || heading)
+            {
+                entries.Add($"{markers[index]?.TrimEnd()} {block.Text}");
+            }
+        }
+
+        return entries;
+    }
+
+    private static PlacedTableCells PlaceTableCells(
+        MeasuredTableRow row,
+        int firstPage,
+        double firstTop,
+        double pageTop,
+        double pageBottom,
+        CancellationToken cancellationToken)
+    {
+        var cells = new List<DocumentTableCellLayout>();
+        var endPage = firstPage;
+        var endTop = firstTop;
+        foreach (var cell in row.Cells)
+        {
+            var page = firstPage;
+            var top = firstTop + cell.InsetTopMm;
+            var lines = new List<DocumentLineLayout>();
+            foreach (var line in cell.Lines)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (line.HeightMm + cell.InsetTopMm + cell.InsetBottomMm > pageBottom - pageTop)
+                {
+                    throw new ArgumentException("Строка текста ячейки не помещается между полями страницы.");
+                }
+
+                if (top + line.HeightMm + cell.InsetBottomMm > pageBottom + 0.01)
+                {
+                    page++;
+                    top = pageTop + cell.InsetTopMm;
+                    if (page >= 2000)
+                    {
+                        throw new ArgumentException("Документ превышает ограничение 2000 страниц.");
+                    }
+                }
+
+                lines.Add(new DocumentLineLayout(line.Offset, line.Length, page, top, line.HeightMm));
+                top += line.HeightMm;
+            }
+
+            top += cell.InsetBottomMm;
+            if (page > endPage || page == endPage && top > endTop)
+            {
+                endPage = page;
+                endTop = top;
+            }
+
+            cells.Add(new DocumentTableCellLayout(cell.ColumnIndex, lines));
+        }
+
+        return new PlacedTableCells(cells, endPage, endTop);
+    }
+
+    private static DocumentBlockLayout CreateBlockLayout(
+        int index,
+        int pageIndex,
+        double top,
+        MeasuredDocumentBlock item,
+        IReadOnlyList<DocumentLineLayout> lines,
+        IReadOnlyList<DocumentTableRowLayout> rows,
+        bool keepTable)
+    {
+        return new DocumentBlockLayout
+        {
+            BlockIndex = index,
+            PageIndex = pageIndex,
+            TopMm = top,
+            HeightMm = item.HeightMm,
+            WidthMm = item.WidthMm,
+            LineHeightMm = DocumentTextMeasurer.Height(item.Style),
+            FontFamily = item.Style.FontFamily,
+            Lines = lines,
+            Rows = rows,
+            KeepTableTogether = keepTable,
+            Marker = item.Marker,
+            ObjectWidthMm = item.ObjectWidthMm,
+            ObjectHeightMm = item.ObjectHeightMm
+        };
+    }
+}

@@ -5,7 +5,7 @@ namespace DiplomaGit.Application.Documents.Validation;
 
 internal static class DocumentObjectValidation
 {
-    internal static bool IsValid(DocumentBlock block)
+    internal static bool IsValid(DocumentBlock block, bool validateImageData = true)
     {
         if (block is null)
             return true; // NotNull has its own diagnostic.
@@ -28,8 +28,12 @@ internal static class DocumentObjectValidation
             if (block.Table is not null || block.Text != string.Empty || block.Runs is not null
                 || block.Image is not { } image || image.WidthMm is < 1 or > 500 || image.HeightMm is < 1 or > 500
                 || image.AltText is null || image.AltText.Length > 1000
-                || image.DataBase64 is null || image.DataBase64.Length > 2_800_000)
+                || validateImageData && (image.DataBase64 is null || image.DataBase64.Length > 2_800_000))
                 return false;
+            if (!validateImageData)
+            {
+                return image.ContentType is "image/png" or "image/jpeg";
+            }
             try
             {
                 var bytes = Convert.FromBase64String(image.DataBase64);

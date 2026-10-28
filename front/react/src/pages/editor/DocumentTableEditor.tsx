@@ -2,7 +2,7 @@
 import type { CSSProperties } from 'react';
 import { elementCss } from '../../demo/styleCss';
 import { formatFromServer } from '../../documents/styleMapping';
-import { AutoSizeTextarea } from './AutoSizeTextarea';
+import { EditableTableCell } from './EditableTableCell';
 import type { DocumentObjectEditorProps } from './DocumentObjectEditorProps';
 
 const CELL_INPUT_STYLE: CSSProperties = {
@@ -73,17 +73,14 @@ export function DocumentTableEditor({ block, documentStyle, readOnly, onChange }
               {row.map((cell, columnIndex) => (
                 <td key={columnIndex} style={cellStyle}>
                   <div style={getParagraphStyle(rowIndex, columnIndex)}>
-                    {readOnly ? (
-                      <span style={{ whiteSpace: 'pre-wrap' }}>{cell}</span>
-                    ) : (
-                      <AutoSizeTextarea
-                        aria-label={`Строка ${rowIndex + 1}, столбец ${columnIndex + 1}`}
-                        value={cell}
-                        maxLength={10000}
-                        style={{ ...CELL_INPUT_STYLE }}
-                        onChange={(event) => changeCell(rowIndex, columnIndex, event.target.value)}
-                      />
-                    )}
+                    <EditableTableCell
+                      label={`Строка ${rowIndex + 1}, столбец ${columnIndex + 1}`}
+                      value={cell}
+                      style={CELL_INPUT_STYLE}
+                      columnIndex={columnIndex}
+                      readOnly={readOnly}
+                      onChange={(text) => changeCell(rowIndex, columnIndex, text)}
+                    />
                   </div>
                 </td>
               ))}

@@ -1,17 +1,137 @@
-.container { min-width: 0; background: var(--surface-app, #f0f2ed); overflow-anchor: none; }
-.count { padding: 20px 26px 12px; font-size: 10px; letter-spacing: 1px; color: #83907e; text-transform: uppercase; }
-.viewport { overflow-x: auto; overflow-anchor: none; padding: 8px 24px 32px; max-width: 100%; background: var(--surface-app, #f0f2ed); }
-.strip { position: relative; width: var(--page-width); margin: 0 auto; }
-.sheet { position: absolute; left: 0; width: var(--page-width); height: var(--page-height); background: white; box-shadow: 0 2px 8px #0002; }
-.pageGap { position: absolute; top: 100%; width: 100%; background: var(--surface-app, #f0f2ed); z-index: 1; pointer-events: none; }
-.pageLabel { position: absolute; right: 12px; top: 4px; font: 10px sans-serif; color: #888; }
-.number { position: absolute; bottom: 10mm; width: 100%; text-align: center; font: 10pt 'Times New Roman', serif; color: #000; }
-.flow { position: relative; margin-left: var(--left); padding-top: var(--top); width: var(--content-width); display: flow-root; }
-.flow > div { display: flow-root; }
-.flow [data-document-object] { position: relative; margin: 0; overflow: visible; text-indent: 0; }
-.flow [data-editor-ui] { display: none; position: absolute; top: 100%; left: 0; width: 100%; padding: 8px; background: #fff; border: 1px solid #ccd; box-shadow: 0 3px 12px #0002; z-index: 20; font: 12px sans-serif; text-indent: 0; }
-.flow [data-document-object]:focus-within [data-editor-ui] { display: block; }
-.flow textarea { min-height: 1lh; padding: 0; overflow: hidden; background: transparent; }
-.flow [data-document-object='page-break'] { height: 0; min-height: 0; }
-.flow [data-document-object='page-break'] hr { display: none; }
-@media print { .count { display: none; } }
+/* Размещает листы и строки по серверным координатам без расчёта границ страниц в браузере. */
+.container {
+  min-width: 0;
+  background: var(--surface-app, #f0f2ed);
+  overflow-anchor: none;
+}
+.count {
+  padding: 20px 26px 12px;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: #83907e;
+  text-transform: uppercase;
+}
+.viewport {
+  overflow-x: auto;
+  overflow-anchor: none;
+  padding: 8px 24px 32px;
+  max-width: 100%;
+  background: var(--surface-app, #f0f2ed);
+}
+.strip {
+  position: relative;
+  width: var(--page-width);
+  margin: 0 auto;
+}
+.sheet {
+  position: absolute;
+  left: 0;
+  width: var(--page-width);
+  height: var(--page-height);
+  background: white;
+  box-shadow: 0 2px 8px #0002;
+}
+.pageGap {
+  position: absolute;
+  top: 100%;
+  width: 100%;
+  background: var(--surface-app, #f0f2ed);
+  z-index: 1;
+  pointer-events: none;
+}
+.pageLabel {
+  position: absolute;
+  right: 12px;
+  top: 4px;
+  font: 10px sans-serif;
+  color: #888;
+}
+.number {
+  position: absolute;
+  bottom: 10mm;
+  width: 100%;
+  text-align: center;
+  font:
+    10pt 'Times New Roman',
+    serif;
+  color: #000;
+}
+.flow {
+  position: relative;
+  margin-left: var(--left);
+  padding-top: var(--top);
+  width: var(--content-width);
+  display: flow-root;
+}
+.flow > div {
+  display: flow-root;
+}
+.flow > div:first-child {
+  position: relative;
+}
+.flow [data-server-layout-block],
+.flow [data-server-pending-block] {
+  position: absolute !important;
+  top: var(--server-top) !important;
+  width: var(--server-width) !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+.warnings {
+  padding: 0 26px 12px;
+  font: 12px/1.5 sans-serif;
+  color: #6b624b;
+}
+.flow [data-server-layout-block]::before {
+  content: none !important;
+}
+.flow [data-server-number]::before {
+  content: attr(data-server-number) '\00a0';
+  user-select: none;
+}
+.flow [data-empty] [data-server-placeholder]::after {
+  content: attr(data-server-placeholder);
+  color: #b4b7cc;
+  pointer-events: none;
+}
+.flow [data-document-object] {
+  position: relative;
+  margin: 0;
+  overflow: visible;
+  text-indent: 0;
+}
+.flow [data-editor-ui] {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #ccd;
+  box-shadow: 0 3px 12px #0002;
+  z-index: 20;
+  font: 12px sans-serif;
+  text-indent: 0;
+}
+.flow [data-document-object]:focus-within [data-editor-ui] {
+  display: block;
+}
+.flow textarea {
+  min-height: 1lh;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+}
+.flow [data-document-object='page-break'] {
+  height: 0;
+  min-height: 0;
+}
+.flow [data-document-object='page-break'] hr {
+  display: none;
+}
+@media print {
+  .count {
+    display: none;
+  }
+}

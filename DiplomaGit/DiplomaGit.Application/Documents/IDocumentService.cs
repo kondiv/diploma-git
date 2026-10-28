@@ -2,11 +2,17 @@
 using DiplomaGit.Application.Contracts.Documents.Requests;
 using DiplomaGit.Application.Contracts.Documents.Responses;
 using ErrorOr;
+using DiplomaGit.Application.Contracts.Documents.Models;
 
 namespace DiplomaGit.Application.Documents;
 
 public interface IDocumentService
 {
+    Task<ErrorOr<DocumentLayout>> CalculateLayoutAsync(
+        Guid documentId,
+        DocumentContent? draftContent,
+        CancellationToken cancellationToken = default);
+
     Task<ErrorOr<DocumentResponse>> ImportPersonalAsync(
         string fileName,
         byte[] content,

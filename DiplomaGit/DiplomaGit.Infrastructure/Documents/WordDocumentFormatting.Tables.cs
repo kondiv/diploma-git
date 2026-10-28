@@ -1,3 +1,4 @@
+// Записывает таблицы с той же шириной колонок и оформлением ячеек, которые использует серверный расчёт.
 using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Domain.Documents;
@@ -10,16 +11,26 @@ internal static partial class WordDocumentFormatting
     {
         var layout = style.BlockStyles.Get(SemanticBlockKind.Table).Table!;
         var columnCount = table.Rows[0].Count;
+        var page = style.Layout.Page;
+        var pageWidth = page.WidthMm ?? (page.Orientation == PageOrientation.Landscape
+            ? (page.Size == PageSize.A3 ? 420m : 297m)
+            : (page.Size == PageSize.A3 ? 297m : 210m));
+        var bodyWidth = pageWidth - page.MarginLeftMm - page.MarginRightMm - page.GutterMm;
+        var tableWidth = (int)Math.Round(bodyWidth * layout.WidthPercent / 100 * 1440m / 25.4m,
+            MidpointRounding.AwayFromZero);
         var nativeTable = new XElement(W + "tbl",
             CreateTableProperties(layout, table.HeaderRow),
-            CreateTableGrid(columnCount));
+            CreateTableGrid(columnCount, tableWidth));
 
         for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
         {
             var isHeader = rowIndex == 0 && table.HeaderRow;
             var cellKind = isHeader ? SemanticBlockKind.TableHeader : SemanticBlockKind.TableCell;
             var cellStyle = style.BlockStyles.Get(cellKind).Paragraph;
-            nativeTable.Add(CreateTableRow(table.Rows[rowIndex], columnCount, cellStyle, layout, isHeader));
+            var imported = table.CellFormatting is not null && rowIndex < table.CellFormatting.Count
+                ? table.CellFormatting[rowIndex] : null;
+            nativeTable.Add(CreateTableRow(table.Rows[rowIndex], columnCount, tableWidth,
+                cellStyle, imported, layout, isHeader));
         }
 
         paragraph.ReplaceWith(nativeTable);
@@ -34,7 +45,7 @@ internal static partial class WordDocumentFormatting
                 new XAttribute(W + "type", "pct")),
             CreateTableBorders(layout),
             new XElement(W + "tblLayout",
-                new XAttribute(W + "type", layout.WidthMode == TableWidthMode.Fixed ? "fixed" : "autofit")),
+                new XAttribute(W + "type", "fixed")),
             CreateCellMargins(layout.CellPaddingMm),
             new XElement(W + "tblLook", new XAttribute(W + "firstRow", hasHeaderRow ? "1" : "0")));
     }
@@ -66,15 +77,21 @@ internal static partial class WordDocumentFormatting
         return margins;
     }
 
-    private static XElement CreateTableGrid(int columnCount)
+    private static XElement CreateTableGrid(int columnCount, int tableWidth)
     {
         var columns = Enumerable.Range(0, columnCount)
-            .Select(_ => new XElement(W + "gridCol", new XAttribute(W + "w", 9000 / columnCount)));
+            .Select(_ => new XElement(W + "gridCol", new XAttribute(W + "w", tableWidth / columnCount)));
         return new XElement(W + "tblGrid", columns);
     }
 
-    private static XElement CreateTableRow(IEnumerable<string> cells, int columnCount,
-        ParagraphStyleDefinition cellStyle, TableLayoutDefinition layout, bool isHeader)
+    private static XElement CreateTableRow(
+        IEnumerable<string> cells,
+        int columnCount,
+        int tableWidth,
+        ParagraphStyleDefinition cellStyle,
+        IReadOnlyList<ParagraphStyleDefinition>? cellFormatting,
+        TableLayoutDefinition layout,
+        bool isHeader)
     {
         var properties = new XElement(W + "trPr");
         if (!layout.AllowRowBreakAcrossPages)
@@ -82,12 +99,13 @@ internal static partial class WordDocumentFormatting
         if (isHeader && layout.RepeatHeaderRow)
             properties.Add(new XElement(W + "tblHeader"));
 
-        var nativeCells = cells.Select(text => new XElement(W + "tc",
+        var nativeCells = cells.Select((text, column) => new XElement(W + "tc",
             new XElement(W + "tcPr",
                 new XElement(W + "tcW",
-                    new XAttribute(W + "w", 9000 / columnCount),
+                    new XAttribute(W + "w", tableWidth / columnCount),
                     new XAttribute(W + "type", "dxa"))),
-            StyledParagraph(text, cellStyle)));
+            StyledParagraph(text, cellFormatting is not null && column < cellFormatting.Count
+                ? cellFormatting[column] : cellStyle)));
 
         return new XElement(W + "tr", properties, nativeCells);
     }

@@ -21,6 +21,75 @@ import {
 } from '../src/documents/bibliography';
 import { objectCaptionSeparator } from '../src/documents/objectCaptions';
 import { isSupportedLink, replaceBlockLink } from '../src/pages/editor/linkEditing';
+import { toLayoutContent } from '../src/documents/layoutContent';
+import { changeBlockType } from '../src/documents/changeBlockType';
+
+test('new chapter headings do not inherit subsection numbers after save and reload', () => {
+  const blocks = toEditorBlocks({
+    blocks: [
+      { type: 'Heading1', text: 'Первая глава' },
+      { type: 'Heading2', text: 'Вторая глава', displayNumber: '1.2', listLevel: 2 },
+      { type: 'Heading2', text: 'Третья глава', displayNumber: '1.3', listLevel: 2 },
+    ],
+  }).map((block) => changeBlockType(block, 'heading-1'));
+
+  const reloaded = toEditorBlocks(toServerContent(blocks));
+  const numbers = computeNumbers(reloaded, styleFromServer(null));
+  assert.deepEqual(reloaded.map((block) => numbers.get(block.id)), ['1.', '2.', '3.']);
+  assert.ok(reloaded.every((block) => block.source!.type === 'Heading1'));
+});
+
+test('changing a paragraph type drops its old number and paragraph override but preserves manual runs', () => {
+  const block = toEditorBlocks({ blocks: [{
+    type: 'Heading2',
+    text: 'Следующая глава',
+    displayNumber: '1.2.',
+    formatting: { pageBreakBefore: false } as never,
+    runs: [{ text: 'Следующая глава', bold: true }],
+  }] })[0];
+  const changed = changeBlockType(block, 'heading-1');
+  const saved = toServerContent([changed]).blocks[0];
+
+  assert.equal(saved.type, 'Heading1');
+  assert.equal(saved.displayNumber, null);
+  assert.equal(saved.formatting, null);
+  assert.equal(saved.runs![0].bold, true);
+  assert.equal(block.source!.displayNumber, '1.2.');
+});
+
+test('serialization also removes stale type metadata from heading-to-body Enter splits', () => {
+  const block = toEditorBlocks({ blocks: [{
+    type: 'Heading1', text: 'Текст', displayNumber: '2.',
+    runs: [{ text: 'Текст', bold: false }],
+  }] })[0];
+  const saved = toServerContent([{ ...block, type: 'body' }]).blocks[0];
+  assert.equal(saved.type, 'Paragraph');
+  assert.equal(saved.displayNumber, null);
+  assert.equal(saved.runs![0].bold, false);
+});
+
+test('layout omits image bytes without changing the saved image or its geometry', () => {
+  const blocks = toEditorBlocks({
+    blocks: [{
+      type: 'Image',
+      text: '',
+      image: {
+        dataBase64: 'original-image-bytes',
+        contentType: 'image/png',
+        altText: 'Схема',
+        widthMm: 100,
+        heightMm: 80,
+      },
+    }],
+  });
+  const layout = toLayoutContent(blocks);
+  const saved = toServerContent(blocks);
+
+  assert.equal(layout.blocks[0].image!.dataBase64, '');
+  assert.equal(layout.blocks[0].image!.widthMm, 100);
+  assert.equal(layout.blocks[0].image!.heightMm, 80);
+  assert.equal(saved.blocks[0].image!.dataBase64, 'original-image-bytes');
+});
 
 test('editing a link across runs preserves surrounding links, text and manual bold', () => {
   const block = toEditorBlocks({

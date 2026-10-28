@@ -17,6 +17,7 @@ import { BranchIcon, CommitIcon, ExportIcon } from '../../components/icons';
 import type { BlockType, DocumentBlock } from '../../demo/types';
 import type { DocumentAccess } from '../../documents/access';
 import { deleteDocument } from '../../documents/operations';
+import { changeBlockType } from '../../documents/changeBlockType';
 import { styleFromServer, toEditorBlocks, toServerContent } from '../../documents/serverModel';
 import { formatTime } from '../../utils/format';
 import { BlockEditor, type BlockEditorController } from './BlockEditor';
@@ -201,7 +202,7 @@ export function ServerDocumentEditor({
       toast.show('Поставьте курсор в абзац, который нужно оформить.', 'info');
       return;
     }
-    setBlocks((list) => list.map((block) => (block.id === activeBlock.id ? { ...block, type } : block)));
+    setBlocks((list) => list.map((block) => (block.id === activeBlock.id ? changeBlockType(block, type) : block)));
   };
 
   const applyStyle = async (styleId: string) => {
@@ -499,7 +500,12 @@ export function ServerDocumentEditor({
           </aside>
         </WorkspaceOutline>
 
-        <PagedDocument definition={details.content.importedStyle ?? assignedStyle?.definition}>
+        <PagedDocument
+          documentId={details.id}
+          blocks={blocks}
+          readOnly={readOnly}
+          definition={details.content.importedStyle ?? assignedStyle?.definition}
+        >
           {blocks.length === 0 && readOnly ? (
             <p className={styles.outlineEmpty}>Документ пуст.</p>
           ) : (

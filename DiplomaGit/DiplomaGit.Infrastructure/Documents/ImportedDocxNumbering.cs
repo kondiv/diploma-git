@@ -64,7 +64,7 @@ internal sealed class ImportedDocxNumbering(XDocument? numbering)
         return marker;
     }
 
-    private static string Format(int value, string? format)
+    internal static string Format(int value, string? format)
     {
         if (format is "lowerLetter" or "upperLetter")
         {

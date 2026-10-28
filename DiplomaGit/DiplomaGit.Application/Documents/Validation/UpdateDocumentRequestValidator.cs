@@ -8,7 +8,11 @@ namespace DiplomaGit.Application.Documents.Validation;
 
 public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDocumentRequest>
 {
-    public UpdateDocumentRequestValidator()
+    public UpdateDocumentRequestValidator() : this(validateImageData: true)
+    {
+    }
+
+    internal UpdateDocumentRequestValidator(bool validateImageData)
     {
         RuleFor(request => request.Title)
             .Must(IsValidTitle)
@@ -79,7 +83,7 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
 
         RuleForEach(request => request.Content.Blocks).ChildRules(block =>
         {
-            block.RuleFor(item => item).Must(DocumentObjectValidation.IsValid)
+            block.RuleFor(item => item).Must(item => DocumentObjectValidation.IsValid(item, validateImageData))
                 .WithMessage("Некорректная таблица или изображение. Таблица: до 100×20 ячеек; PNG/JPEG: до 2 МБ, размеры 1–500 мм.");
             block.RuleFor(item => item.Type)
                 .IsInEnum()

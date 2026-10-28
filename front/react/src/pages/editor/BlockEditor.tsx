@@ -15,7 +15,7 @@ import { formatFromServer } from '../../documents/styleMapping';
 import type { BlockType, DemoStyle, DocumentBlock } from '../../demo/types';
 import { mergeBlockSources, sliceBlockSource, toServerContent } from '../../documents/serverModel';
 import { inlineNodes, readInlineRuns } from './inlineFormatting';
-import { getCaretOffset, hasSelection, setCaretOffset } from './caret';
+import { getCaretOffset, hasSelection, scrollCaretIntoView, setCaretOffset } from './caret';
 import styles from './BlockEditor.module.css';
 import { DocumentObject, OBJECT_TYPES } from './DocumentObject';
 import {
@@ -25,6 +25,7 @@ import {
   synchronizeBibliography,
 } from '../../documents/bibliography';
 import { SourcePicker, type SourcePickerTarget } from './SourcePicker';
+import { changeBlockType } from '../../documents/changeBlockType';
 
 const PLACEHOLDERS: Record<BlockType, string> = {
   'structural-heading': 'ВВЕДЕНИЕ',
@@ -103,17 +104,27 @@ export function BlockEditor({
     [commitChange],
   );
   const elements = useRef(new Map<string, HTMLElement>());
-  const pendingFocus = useRef<{ id: string; offset: number } | null>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<{ id: string; offset: number; focused?: boolean } | null>(null);
 
   const focusBlock = useCallback((id: string, offset = Number.MAX_SAFE_INTEGER) => {
     const element = elements.current.get(id);
     if (element) {
       setCaretOffset(element, offset);
-      element.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      scrollCaretIntoView(element);
     } else {
       pendingFocus.current = { id, offset };
     }
   }, []);
+
+  // Выбор другого типа блока меняет высоту панели инструментов. Уточняем видимость
+  // каретки после обновления DOM, когда доступная высота области ввода уже окончательная.
+  useLayoutEffect(() => {
+    const element = activeBlockId ? elements.current.get(activeBlockId) : undefined;
+    if (element && document.activeElement === element && element.hasAttribute('data-server-layout-block')) {
+      scrollCaretIntoView(element);
+    }
+  }, [activeBlockId]);
 
   useLayoutEffect(() => {
     controllerRef.current = {
@@ -141,16 +152,39 @@ export function BlockEditor({
     };
   }, [blocks, controllerRef, focusBlock, onChange, readOnly]);
 
-  // Фокус на блок, который только что появился после Enter/слияния.
-  useLayoutEffect(() => {
+  // Новому блоку сначала ставим каретку без прокрутки. Прокручиваем после серверного размещения.
+  const completePendingFocus = useCallback(() => {
     const pending = pendingFocus.current;
     if (!pending) return;
     const element = elements.current.get(pending.id);
     if (element) {
+      const awaitingLayout = element.closest('[data-server-pages]')
+        && !element.hasAttribute('data-server-layout-block');
+      if (awaitingLayout) {
+        if (!pending.focused && element.hasAttribute('data-server-pending-block')) {
+          setCaretOffset(element, pending.offset);
+          pending.focused = true;
+        }
+        return;
+      }
+      const offset = pending.focused ? getCaretOffset(element) ?? pending.offset : pending.offset;
       pendingFocus.current = null;
-      setCaretOffset(element, pending.offset);
+      setCaretOffset(element, offset);
+      scrollCaretIntoView(element);
     }
-  });
+  }, []);
+
+  useLayoutEffect(completePendingFocus);
+
+  useLayoutEffect(() => {
+    const flow = editorRef.current?.closest('[data-server-pages]');
+    flow?.addEventListener('server-document-layout', completePendingFocus);
+    flow?.addEventListener('server-document-pending-layout', completePendingFocus);
+    return () => {
+      flow?.removeEventListener('server-document-layout', completePendingFocus);
+      flow?.removeEventListener('server-document-pending-layout', completePendingFocus);
+    };
+  }, [completePendingFocus]);
 
   const requestFocus = (id: string, offset: number) => {
     pendingFocus.current = { id, offset };
@@ -183,7 +217,7 @@ export function BlockEditor({
 
       // Пустой пункт списка завершает перечисление.
       if (CONTINUES_TYPE.has(block.type) && !text.trim()) {
-        onChange(blocks.map((item) => (item.id === block.id ? { ...item, type: 'body' } : item)));
+        onChange(blocks.map((item) => (item.id === block.id ? changeBlockType(item, 'body') : item)));
         requestFocus(block.id, 0);
         return;
       }
@@ -210,7 +244,7 @@ export function BlockEditor({
         text: text.slice(0, offset),
         source: block.source ? sliceBlockSource({ ...block, text }, 0, offset) : undefined,
       };
-      updated.splice(index + 1, 0, next);
+      updated.splice(index + 1, 0, changeBlockType(next, next.type));
       onChange(updated);
       requestFocus(next.id, 0);
       return;
@@ -220,7 +254,7 @@ export function BlockEditor({
       if (block.type !== 'body') {
         // Сначала снимаем семантику блока, как в привычных редакторах.
         event.preventDefault();
-        onChange(blocks.map((item) => (item.id === block.id ? { ...item, type: 'body' } : item)));
+        onChange(blocks.map((item) => (item.id === block.id ? changeBlockType(item, 'body') : item)));
         requestFocus(block.id, 0);
         return;
       }
@@ -323,7 +357,7 @@ export function BlockEditor({
 
   return (
     <>
-      <div className={styles.editor}>
+      <div ref={editorRef} className={styles.editor}>
         {blocks.map((block, index) => (
           <Fragment key={block.id}>
             {OBJECT_TYPES.has(block.type) ? (
@@ -482,6 +516,7 @@ function EditableBlock({
         data-number={number}
         data-keep-with-next={block.source?.keepWithNextBlock || undefined}
         data-placeholder={PLACEHOLDERS[block.type]}
+        data-empty={block.text.length === 0 ? '' : undefined}
         spellCheck
         onFocus={onFocus}
         onInput={(event) => onInput(event.currentTarget, (event.nativeEvent as InputEvent).data)}

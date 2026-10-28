@@ -52,6 +52,8 @@ func registerBackendRoutes(r chi.Router, proxy http.Handler) {
 		{"PUT", "/v1/documents/{documentId}", "user"},
 		{"DELETE", "/v1/documents/{documentId}", "user"},
 		{"GET", "/v1/documents/{documentId}/file", "user"},
+		{"GET", "/v1/documents/{documentId}/layout", "user"},
+		{"POST", "/v1/documents/{documentId}/layout", "user"},
 		{"PUT", "/v1/documents/{documentId}/style", "user"},
 		{"GET", "/v1/documents/{documentId}/users", "user"},
 		{"POST", "/v1/documents/{documentId}/share-links", "user"},

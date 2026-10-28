@@ -165,7 +165,8 @@ public sealed class OfficeImoDocumentContentCodec : IDocumentContentCodec
             return;
 
         section.DifferentFirstPage = section.DifferentFirstPage || !settings.ShowOnFirstPage;
-        section.AddPageNumbering(settings.FirstNumberedPage > 1 ? 1 : settings.StartAt, MapPageNumberFormat(settings.Format));
+        section.AddPageNumbering(settings.FirstNumberedPage > 1 ? 1 : settings.StartAt,
+            MapPageNumberFormat(settings.Format));
         var inHeader = settings.Position is PageNumberPosition.TopLeft
             or PageNumberPosition.TopCenter
             or PageNumberPosition.TopRight;

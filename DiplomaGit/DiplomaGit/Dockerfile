@@ -1,4 +1,9 @@
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+USER root
+# Сервер измеряет текст установленными шрифтами; платные Microsoft-шрифты не распространяются.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libfontconfig1 fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea \
+    && rm -rf /var/lib/apt/lists/*
 USER $APP_UID
 WORKDIR /app
 EXPOSE 5000

@@ -1,5 +1,6 @@
 // Отправляет запросы создания, редактирования, импорта и скачивания документов и управления стилями.
 import { apiDownload, apiRequest } from './client';
+import type { DocumentLayout } from './models/documentLayout';
 import type {
   DocumentContent,
   DocumentListItem,
@@ -15,6 +16,13 @@ const documentPath = (documentId: string) => `/api/v1/documents/${documentId}`;
 
 /** `/api/v1/documents`, `/api/v1/groups/{id}/documents` — документы и их DOCX-файлы. */
 export const documentsApi = {
+  layout: (documentId: string, content?: DocumentContent, signal?: AbortSignal) =>
+    apiRequest<DocumentLayout>(`${documentPath(documentId)}/layout`, {
+      method: content ? 'POST' : 'GET',
+      body: content ? { content } : undefined,
+      signal,
+    }),
+
   importPersonal: (file: File) => {
     const body = new FormData();
     body.append('file', file);

@@ -1,3 +1,4 @@
+// Читает и записывает текст и оформление, отделяя служебные разрывы от исходного содержимого.
 using System.Globalization;
 using System.IO.Compression;
 using System.Xml.Linq;
@@ -24,6 +25,7 @@ internal static partial class WordDocumentFormatting
     }
 
     private static string ReadText(XElement element) => string.Concat(element.DescendantsAndSelf()
+        .Where(child => child.Attribute(Pagination + "generated") is null)
         .Where(item => item.Name == W + "t" || item.Name == W + "tab" || item.Name == W + "br")
         .Select(item => item.Name == W + "tab" ? "\t" : item.Name == W + "br" ? "\n" : item.Value));
 

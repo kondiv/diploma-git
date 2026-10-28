@@ -1,3 +1,4 @@
+// Записывает изображения и их подписи в DOCX с размерами из профиля документа.
 using System.IO.Compression;
 using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
@@ -23,13 +24,13 @@ internal static partial class WordDocumentFormatting
         types.Root!.Add(new XElement(Ct + "Override", new XAttribute("PartName", "/word/" + file), new XAttribute("ContentType", image.ContentType)));
         WriteXmlPart(zip, "[Content_Types].xml", types);
         
-        var pageWidth = (style.Layout.Page.Size, style.Layout.Page.Orientation) switch
+        var pageWidth = style.Layout.Page.WidthMm ?? ((style.Layout.Page.Size, style.Layout.Page.Orientation) switch
         {
             (PageSize.A3, PageOrientation.Landscape) => 420m, (PageSize.A3, _) => 297m,
             (_, PageOrientation.Landscape) => 297m, _ => 210m
-        };
+        });
         
-        var maxWidth = (pageWidth - style.Layout.Page.MarginLeftMm - style.Layout.Page.MarginRightMm)
+        var maxWidth = (pageWidth - style.Layout.Page.MarginLeftMm - style.Layout.Page.MarginRightMm - style.Layout.Page.GutterMm)
             * (style.BlockStyles.Get(SemanticBlockKind.Figure).ObjectLayout?.MaxWidthPercent ?? 100) / 100;
         var scale = Math.Min(1m, maxWidth / image.WidthMm);
         var cx = ToIntegerString(image.WidthMm * scale * 36000);
