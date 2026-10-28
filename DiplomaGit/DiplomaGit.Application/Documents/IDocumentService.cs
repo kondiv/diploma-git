@@ -16,6 +16,7 @@ public interface IDocumentService
     Task<ErrorOr<DocumentResponse>> ImportPersonalAsync(
         string fileName,
         byte[] content,
+        Guid? styleId = null,
         CancellationToken cancellationToken = default);
 
     Task<ErrorOr<DocumentResponse>> CreateAsync(

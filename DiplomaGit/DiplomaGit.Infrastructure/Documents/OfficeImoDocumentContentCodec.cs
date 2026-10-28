@@ -10,6 +10,64 @@ namespace DiplomaGit.Infrastructure.Documents;
 
 public sealed class OfficeImoDocumentContentCodec : IDocumentContentCodec
 {
+    public ErrorOr<ImportedDocument> ApplyImportedStyle(
+        ImportedDocument document,
+        DocumentStyleDefinition style)
+    {
+        try
+        {
+            if (document.IsNative)
+            {
+                var content = Read(document.Content);
+                if (content.IsError)
+                {
+                    return content.Errors;
+                }
+
+                var encoded = Write(content.Value, style);
+                if (encoded.IsError)
+                {
+                    return encoded.Errors;
+                }
+
+                return document with
+                {
+                    Content = encoded.Value,
+                    Definition = style
+                };
+            }
+
+            // Берём размеры страницы из того же генератора, что используется обычными документами.
+            var template = Write(new DocumentContent
+            {
+                Blocks =
+                [
+                    new DocumentBlock
+                    {
+                        Type = DocumentBlockType.Paragraph,
+                        Text = string.Empty
+                    }
+                ]
+            }, style);
+            if (template.IsError)
+            {
+                return template.Errors;
+            }
+
+            var formatted = ImportedDocx.ApplyStyle(document.Content, style, template.Value);
+            return document with
+            {
+                Content = formatted,
+                Definition = style
+            };
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return DocumentErrors.UnsupportedImportedEdit;
+        }
+    }
+
+
     public ErrorOr<ImportedDocument> Import(byte[] content)
     {
         try

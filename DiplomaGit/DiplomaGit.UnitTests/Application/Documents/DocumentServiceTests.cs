@@ -29,6 +29,73 @@ public sealed class DocumentServiceTests
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
     private readonly DocumentService _service;
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ImportUsesSelectedStyleWithoutCreatingAnotherStyle(bool system)
+    {
+        var style = system
+            ? DocumentStyle.CreateSystem("Системный", DocumentStyleDefinition.Gost7322017())
+            : DocumentStyle.CreatePersonal("Личный", _owner.Id, DocumentStyleDefinition.Gost7322017());
+        var imported = new ImportedDocument([4, 5, 6]);
+        var formatted = imported with { Content = [7, 8, 9] };
+
+        _documentRepository.Setup(repository => repository.GetStyleAsync(style.Id, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(style);
+        _documentContentCodec.Setup(codec => codec.Import(It.IsAny<byte[]>()))
+            .Returns(imported);
+        _documentContentCodec.Setup(codec => codec.ApplyImportedStyle(imported, It.IsAny<DocumentStyleDefinition>()))
+            .Returns(formatted);
+
+        var result = await _service.ImportPersonalAsync("Документ.docx", [1, 2, 3], styleId: style.Id);
+
+        Assert.False(result.IsError);
+        Assert.Equal(style.Id, result.Value.StyleId);
+        _documentRepository.Verify(repository => repository.AddStyle(It.IsAny<DocumentStyle>()), Times.Never);
+        _documentFileStorage.Verify(storage => storage.UploadAsync(
+            It.IsAny<string>(), formatted.Content, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("foreign")]
+    [InlineData("group")]
+    [InlineData("missing")]
+    public async Task ImportRejectsUnavailableStyleBeforeReadingOrSavingFile(string scope)
+    {
+        var style = scope == "group"
+            ? DocumentStyle.CreateForGroup("Групповой", Guid.CreateVersion7(), _owner.Id, DocumentStyleDefinition.Gost7322017())
+            : DocumentStyle.CreatePersonal("Чужой", _recipient.Id, DocumentStyleDefinition.Gost7322017());
+        _documentRepository.Setup(repository => repository.GetStyleAsync(style.Id, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(scope == "missing" ? null : style);
+
+        var result = await _service.ImportPersonalAsync("Документ.docx", [1, 2, 3], styleId: style.Id);
+
+        Assert.True(result.IsError);
+        Assert.Equal(DocumentErrors.StyleNotFound, result.FirstError);
+        _documentContentCodec.VerifyNoOtherCalls();
+        _documentFileStorage.VerifyNoOtherCalls();
+        _documentRepository.Verify(repository => repository.AddStyle(It.IsAny<DocumentStyle>()), Times.Never);
+        _unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ImportDoesNotSaveWhenSelectedStyleCannotBeApplied()
+    {
+        var style = DocumentStyle.CreatePersonal("Личный", _owner.Id, DocumentStyleDefinition.Gost7322017());
+        _documentRepository.Setup(repository => repository.GetStyleAsync(style.Id, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(style);
+        _documentContentCodec.Setup(codec => codec.Import(It.IsAny<byte[]>()))
+            .Returns(new ImportedDocument([4, 5, 6]));
+        _documentContentCodec.Setup(codec => codec.ApplyImportedStyle(It.IsAny<ImportedDocument>(), It.IsAny<DocumentStyleDefinition>()))
+            .Returns(DocumentErrors.UnsupportedImportedEdit);
+
+        var result = await _service.ImportPersonalAsync("Документ.docx", [1, 2, 3], styleId: style.Id);
+
+        Assert.Equal(DocumentErrors.UnsupportedImportedEdit, result.FirstError);
+        _documentFileStorage.VerifyNoOtherCalls();
+        _unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task ImportCreatesOnlyPersonalDocumentAndStoresPreparedPackage()
     {

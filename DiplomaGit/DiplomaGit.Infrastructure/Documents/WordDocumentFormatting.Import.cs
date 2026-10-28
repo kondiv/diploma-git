@@ -6,6 +6,19 @@ namespace DiplomaGit.Infrastructure.Documents;
 
 internal static partial class WordDocumentFormatting
 {
+    internal static void RestyleImportedRun(XElement run, ParagraphStyleDefinition style)
+    {
+        var properties = run.Element(W + "rPr");
+        if (properties is null)
+        {
+            properties = new XElement(W + "rPr");
+            run.AddFirst(properties);
+        }
+
+        ApplyRun(properties, style);
+        NormalizeImportedProperties(properties);
+    }
+
     internal static void ApplyImportedParagraph(XElement paragraph, ParagraphStyleDefinition style)
     {
         var properties = paragraph.Element(W + "pPr");

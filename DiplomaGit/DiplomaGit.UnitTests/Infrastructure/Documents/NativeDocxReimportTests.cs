@@ -14,6 +14,31 @@ public sealed class NativeDocxReimportTests
     private readonly OfficeImoDocumentContentCodec codec = new();
 
     [Fact]
+    public void SelectedStyleIsEmbeddedInNativeImportAndKeepsItsObjects()
+    {
+        var imported = codec.Import(codec.Write(Content()).Value).Value;
+        var baseline = DocumentStyleDefinition.Gost7322017();
+        var style = baseline with
+        {
+            BlockStyles = baseline.BlockStyles with
+            {
+                Styles = baseline.BlockStyles.Styles.Select(block => block with
+                {
+                    Paragraph = block.Paragraph with { FontFamily = "Arial", FontSizePt = 16 }
+                }).ToArray()
+            }
+        };
+
+        var result = codec.ApplyImportedStyle(imported, style);
+
+        Assert.False(result.IsError);
+        Assert.True(result.Value.IsNative);
+        var reopened = codec.Import(result.Value.Content).Value;
+        Assert.Equal(JsonSerializer.Serialize(style), JsonSerializer.Serialize(reopened.Definition));
+        AssertObjects(codec.Read(reopened.Content).Value);
+    }
+
+    [Fact]
     public void ExportImportAndSecondSaveRetainTableCaptionImageAndExactProfile()
     {
         var baseline = DocumentStyleDefinition.Gost7322017();
