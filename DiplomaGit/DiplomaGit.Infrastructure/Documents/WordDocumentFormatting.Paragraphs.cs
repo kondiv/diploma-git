@@ -1,3 +1,4 @@
+// Записывает отступы и оформление абзацев; явные табуляторы берёт только из настроек пользователя.
 using System.Xml.Linq;
 using DiplomaGit.Domain.Documents;
 
@@ -54,22 +55,15 @@ internal static partial class WordDocumentFormatting
     private static void ApplyParagraphTabs(XElement properties, AdvancedParagraphDefinition settings)
     {
         properties.Element(W + "tabs")?.Remove();
-        IEnumerable<XElement> tabs;
-
-        if (settings.Tabs.Count > 0)
+        if (settings.Tabs.Count == 0)
         {
-            tabs = settings.Tabs.Select(tab => new XElement(W + "tab",
+            return;
+        }
+
+        var tabs = settings.Tabs.Select(tab => new XElement(W + "tab",
                 new XAttribute(W + "val", ToCamelCase(tab.Alignment)),
                 new XAttribute(W + "pos", MillimetersToTwips(tab.PositionMm)),
                 new XAttribute(W + "leader", ToTabLeaderValue(tab.Leader))));
-        }
-        else
-        {
-            var tabCount = (int)(420 / settings.DefaultTabStopMm);
-            tabs = Enumerable.Range(1, tabCount).Select(index => new XElement(W + "tab",
-                new XAttribute(W + "val", "left"),
-                new XAttribute(W + "pos", MillimetersToTwips(settings.DefaultTabStopMm * index))));
-        }
 
         properties.Add(new XElement(W + "tabs", tabs));
     }

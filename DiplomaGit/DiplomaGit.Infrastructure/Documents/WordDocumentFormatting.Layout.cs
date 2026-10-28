@@ -9,7 +9,8 @@ namespace DiplomaGit.Infrastructure.Documents;
 
 internal static partial class WordDocumentFormatting
 {
-    private static void ApplyLayout(ZipArchive zip, XDocument document, DocumentLayoutDefinition layout)
+    private static void ApplyLayout(ZipArchive zip, XDocument document, DocumentLayoutDefinition layout,
+        decimal defaultTabStopMm)
     {
         foreach (var section in document.Descendants(W + "sectPr"))
         {
@@ -24,6 +25,7 @@ internal static partial class WordDocumentFormatting
         }
 
         var settings = ReadXmlPart(zip, "word/settings.xml");
+        Set(settings.Root!, "defaultTabStop", MillimetersToTwips(defaultTabStopMm));
         Toggle(settings.Root!, "autoHyphenation", layout.AutoHyphenation);
         Toggle(settings.Root!, "updateFields", true);
         NormalizeOrder(settings);

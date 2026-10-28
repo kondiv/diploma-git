@@ -60,7 +60,8 @@ internal static partial class WordDocumentFormatting
             var nextNumberingId = WriteParagraphs(paragraphs, blocks, style, definitions, relationships, numbering);
 
             WriteObjects(zip, body, paragraphs, blocks, style, relationships, definitions);
-            ApplyLayout(zip, document, style.Layout);
+            ApplyLayout(zip, document, style.Layout,
+                style.BlockStyles.Get(SemanticBlockKind.Body).Paragraph.Advanced.DefaultTabStopMm);
             var pagination = new ServerDocumentPaginator().Calculate(content, style);
             ApplyServerPagination(document, content, pagination);
             ApplyNumberedSection(zip, document, relationships, pagination, style.Layout.PageNumbering);
