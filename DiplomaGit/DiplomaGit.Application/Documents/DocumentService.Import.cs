@@ -1,4 +1,4 @@
-// Создаёт личный документ из DOCX и сохраняет извлечённый профиль как отдельный стиль.
+// Импортирует личный DOCX с новым извлечённым стилем или выбранным доступным профилем.
 using System.Globalization;
 using DiplomaGit.Application.Contracts.Documents.Responses;
 using DiplomaGit.Domain.Documents;
@@ -11,6 +11,7 @@ public sealed partial class DocumentService
     public async Task<ErrorOr<DocumentResponse>> ImportPersonalAsync(
         string fileName,
         byte[] content,
+        Guid? styleId = null,
         CancellationToken cancellationToken = default)
     {
         var user = await currentUserProvider.GetAsync(cancellationToken);
@@ -24,6 +25,12 @@ public sealed partial class DocumentService
             return DocumentErrors.InvalidImport;
         }
 
+        var selectedStyle = await GetAllowedStyleAsync(styleId, user.Value.Id, null, cancellationToken);
+        if (selectedStyle.IsError)
+        {
+            return selectedStyle.Errors;
+        }
+
         var imported = documentContentCodec.Import(content);
         if (imported.IsError)
         {
@@ -31,8 +38,21 @@ public sealed partial class DocumentService
         }
 
         var title = CreateImportedDocumentTitle(fileName);
-        var styleName = CreateImportedStyleName(title);
-        var style = DocumentStyle.CreatePersonal(styleName, user.Value.Id, imported.Value.Definition);
+        var style = selectedStyle.Value;
+        if (style is null)
+        {
+            var styleName = CreateImportedStyleName(title);
+            style = DocumentStyle.CreatePersonal(styleName, user.Value.Id, imported.Value.Definition);
+        }
+        else
+        {
+            imported = documentContentCodec.ApplyImportedStyle(imported.Value, style.Definition);
+            if (imported.IsError)
+            {
+                return imported.Errors;
+            }
+        }
+
         var document = Document.CreateDraft(title, user.Value.Id, style.Id);
         var storageKey = imported.Value.IsNative
             ? CreateStorageKey(document.Id)
@@ -49,7 +69,11 @@ public sealed partial class DocumentService
         }
 
         document.AttachContent(storageKey);
-        documentRepository.AddStyle(style);
+        if (styleId is null)
+        {
+            documentRepository.AddStyle(style);
+        }
+
         documentRepository.Add(document);
 
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);

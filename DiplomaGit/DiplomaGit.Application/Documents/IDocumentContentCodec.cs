@@ -9,6 +9,8 @@ public interface IDocumentContentCodec
 {
     ErrorOr<ImportedDocument> Import(byte[] content);
 
+    ErrorOr<ImportedDocument> ApplyImportedStyle(ImportedDocument document, DocumentStyleDefinition style);
+
     ErrorOr<byte[]> UpdateImported(byte[] original, DocumentContent content);
 
     ErrorOr<byte[]> Write(

@@ -13,6 +13,38 @@ public sealed class DocxImportTests
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private readonly OfficeImoDocumentContentCodec codec = new();
 
+
+    [Fact]
+    public void SelectedStyleChangesExternalTextAndPageWithoutRemovingTables()
+    {
+        var source = RewritePart(ExternalDocxFixture.Create(), "word/document.xml", document =>
+            document.Descendants(W + "p").First().Elements(W + "r").First()
+                .AddFirst(new XElement(W + "rPr", new XElement(W + "b"))));
+        var imported = codec.Import(source).Value;
+        var before = codec.Read(imported.Content).Value;
+        var style = DocumentStyleDefinition.Gost7322017();
+
+        var result = codec.ApplyImportedStyle(imported, style);
+
+        Assert.False(result.IsError);
+        Assert.False(result.Value.IsNative);
+        var after = codec.Read(result.Value.Content).Value;
+        Assert.Equal(before.Blocks.Select(block => block.Text), after.Blocks.Select(block => block.Text));
+        Assert.Equal(before.Blocks.Count(block => block.Table is not null), after.Blocks.Count(block => block.Table is not null));
+        var paragraph = after.Blocks.First(block => block.Type == DocumentBlockType.Paragraph);
+        var bodyStyle = style.BlockStyles.Get(SemanticBlockKind.Body).Paragraph;
+        Assert.Equal(bodyStyle.FontFamily, paragraph.Formatting!.FontFamily);
+        Assert.Equal(bodyStyle.FontSizePt, paragraph.Formatting.FontSizePt);
+        Assert.Equal(bodyStyle.FirstLineIndentMm, paragraph.Formatting.FirstLineIndentMm, 1);
+        Assert.True(paragraph.Runs!.First().Formatting!.Bold);
+        Assert.Equal(210m, after.ImportedStyle!.Layout.Page.WidthMm!.Value, 1);
+        Assert.Equal(297m, after.ImportedStyle.Layout.Page.HeightMm!.Value, 1);
+
+        var saved = codec.UpdateImported(result.Value.Content, after);
+        Assert.False(saved.IsError);
+        Assert.Equal(after.Blocks.Select(block => block.Text), codec.Read(saved.Value).Value.Blocks.Select(block => block.Text));
+    }
+
     [Fact]
     public void ListingCaptionStaysWithFollowingCodeTableWithoutRewritingItsStyle()
     {
