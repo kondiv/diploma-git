@@ -42,7 +42,7 @@
 .primary {
   border: none;
   color: var(--text-on-dark);
-  box-shadow: var(--button-primary-shadow, 0 8px 20px rgba(123, 79, 236, 0.28));
+  box-shadow: var(--button-primary-shadow, 0 8px 20px color-mix(in srgb, var(--brand-primary) 28%, transparent));
 }
 
 .primary::after {
@@ -58,7 +58,7 @@
 .primary:hover:not(:disabled) {
   color: var(--text-on-dark);
   transform: translateY(-1px);
-  box-shadow: 0 12px 28px rgba(123, 79, 236, 0.4);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--brand-primary) 40%, transparent);
 }
 
 .primary:hover:not(:disabled)::after {
@@ -80,7 +80,7 @@
 .secondary:hover:not(:disabled) {
   color: var(--brand-primary-hover);
   border-color: var(--brand-violet);
-  box-shadow: 0 8px 18px rgba(123, 79, 236, 0.12);
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--brand-primary) 12%, transparent);
 }
 
 .ghost {

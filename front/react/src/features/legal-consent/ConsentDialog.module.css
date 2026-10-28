@@ -58,11 +58,11 @@
 
 .documentCard:hover,
 .documentCardAccepted:hover {
-  box-shadow: 0 10px 24px rgba(32, 35, 58, 0.08);
+  box-shadow: 0 10px 24px rgba(32, 46, 44, 0.08);
 }
 
 .documentCardAccepted {
-  border-color: rgba(139, 92, 246, 0.45);
+  border-color: color-mix(in srgb, var(--brand-violet) 45%, transparent);
   background: var(--surface-violet-soft);
 }
 
@@ -177,7 +177,7 @@
 .readButton:hover {
   border-color: var(--brand-violet);
   transform: translateY(-1px);
-  box-shadow: 0 8px 18px rgba(123, 79, 236, 0.16);
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--brand-primary) 16%, transparent);
 }
 
 .readButton svg {
@@ -223,7 +223,7 @@
 
 .acceptButton:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 16px 36px rgba(123, 79, 236, 0.45);
+  box-shadow: 0 16px 36px color-mix(in srgb, var(--brand-primary) 45%, transparent);
 }
 
 .acceptButton:disabled {

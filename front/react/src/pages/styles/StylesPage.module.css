@@ -21,8 +21,8 @@
 .card:hover {
   color: inherit;
   transform: translateY(-4px);
-  border-color: rgba(139, 92, 246, 0.35);
-  box-shadow: 0 20px 40px rgba(32, 35, 58, 0.1);
+  border-color: color-mix(in srgb, var(--brand-violet) 35%, transparent);
+  box-shadow: 0 20px 40px rgba(32, 46, 44, 0.1);
 }
 
 .sample {

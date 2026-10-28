@@ -1,90 +1,22 @@
-// Описывает DTO документов, параметры стилей и структуры содержимого для HTTP API.
-export type ServerBlockType =
-  | 'Paragraph'
-  | 'StructuralHeading'
-  | 'Heading1'
-  | 'Heading2'
-  | 'Heading3'
-  | 'Heading4'
-  | 'Heading5'
-  | 'Heading6'
-  | 'Heading7'
-  | 'Heading8'
-  | 'Heading9'
-  | 'Table'
-  | 'Image'
-  | 'Footnote'
-  | 'TableOfContents'
-  | 'PageBreak'
-  | 'UnorderedList'
-  | 'NumberedList'
-  | 'LetteredList'
-  | 'BibliographyItem'
-  | 'FigureCaption'
-  | 'TableCaption'
-  | 'Note'
-  | 'AppendixLabel'
-  | 'AppendixTitle';
+export type ServerBlockType = 'Paragraph' | 'StructuralHeading' | 'Heading1' | 'Heading2' | 'Heading3' | 'Heading4' | 'Heading5' | 'Heading6' | 'Heading7' | 'Heading8' | 'Heading9' | 'Table' | 'Image' | 'Footnote' | 'TableOfContents' | 'PageBreak'
+  | 'UnorderedList' | 'NumberedList' | 'LetteredList' | 'BibliographyItem' | 'FigureCaption' | 'TableCaption'
+  | 'Note' | 'AppendixLabel' | 'AppendixTitle';
 
 export interface ServerBlock {
-  pageBreakAfter?: boolean;
-  keepWithNextBlock?: boolean;
-  importedImageCaption?: {
-    text: string;
-    formatting: ParagraphStyleDefinition;
-    runs: NonNullable<ServerBlock['runs']>;
-    beforeImage: boolean;
-  } | null;
-  importedContents?: ImportedContentsEntry[] | null;
-  sourceId?: string | null;
-  formattingSourceId?: string | null;
-  displayNumber?: string | null;
-  sourceBookmarks?: string[];
-  isReadOnly?: boolean;
-  formatting?: ParagraphStyleDefinition | null;
   type: ServerBlockType;
   text: string;
-  runs?:
-    | {
-        text: string;
-        link: string | null;
-        bold?: boolean | null;
-        formatting?: ParagraphStyleDefinition | null;
-        sourceRunId?: number | null;
-      }[]
-    | null;
+  runs?: { text: string; link: string | null; bold?: boolean | null }[] | null;
   listId?: string | null;
   listLevel?: number | null;
   listStartAt?: number | null;
   bookmark?: string | null;
   caption?: string | null;
   captionPrefix?: string | null;
-  table?: {
-    rows: string[][];
-    headerRow: boolean;
-    cellFormatting?: ParagraphStyleDefinition[][] | null;
-  } | null;
-  image?: {
-    dataBase64: string;
-    contentType: string;
-    altText: string;
-    widthMm: number;
-    heightMm: number;
-  } | null;
-}
-
-export interface ImportedContentsEntry {
-  text: string;
-  pageNumber: string | null;
-  formatting: ParagraphStyleDefinition;
-  runs: NonNullable<ServerBlock['runs']>;
-  tabPositionMm: number | null;
-  dottedLeader: boolean;
+  table?: { rows: string[][]; headerRow: boolean } | null;
+  image?: { dataBase64: string; contentType: string; altText: string; widthMm: number; heightMm: number } | null;
 }
 
 export interface DocumentContent {
-  importedStyle?: DocumentStyleDefinition | null;
-  importWarnings?: string[];
   blocks: ServerBlock[];
 }
 
@@ -135,8 +67,6 @@ export interface ParagraphStyleDefinition {
 }
 
 export interface PageLayoutDefinition {
-  widthMm?: number | null;
-  heightMm?: number | null;
   size: 'A4' | 'A3';
   orientation: 'Portrait' | 'Landscape';
   marginLeftMm: number;
@@ -150,29 +80,13 @@ export interface PageLayoutDefinition {
 }
 
 export type StyleValue = string | number | boolean | null | StyleObject | StyleValue[];
-export interface StyleObject {
-  [key: string]: StyleValue;
-}
+export interface StyleObject { [key: string]: StyleValue }
 export interface SemanticBlockStyle {
   kind: string;
   paragraph: ParagraphStyleDefinition;
-  caption?: {
-    label: string;
-    separator: string;
-    position: 'Above' | 'Below';
-    endPunctuation: string;
-    numbering: { startAt: number; scope?: string; separator?: string };
-  } | null;
+  caption?: { label: string; separator: string; position: 'Above' | 'Below'; endPunctuation: string; numbering: { startAt: number; scope?: string; separator?: string } } | null;
   table?: { borderWidthPt: number; borderColor: string; cellPaddingMm: number; widthPercent: number } | null;
-  list?: {
-    marker: string;
-    numberFormat: string;
-    level: number;
-    leftIndentMm: number;
-    hangingIndentMm: number;
-    restartAfterHigherLevel: boolean;
-    includeParentNumbers: boolean;
-  } | null;
+  list?: { marker: string; numberFormat: string; level: number; leftIndentMm: number; hangingIndentMm: number; restartAfterHigherLevel: boolean; includeParentNumbers: boolean } | null;
 }
 
 export interface DocumentStyleDefinition {
@@ -210,3 +124,34 @@ export interface DocumentDetails {
 }
 
 export const DOCUMENT_TITLE_MAX_LENGTH = 200;
+
+/** Уровень персонального доступа к личному документу (`DocumentAccessLevel`). */
+export type DocumentAccessLevel = 'View' | 'Comment' | 'Edit' | 'ManageGit';
+
+/** `GET /documents/{id}/users` — владелец и пользователи с выданными правами. */
+export interface DocumentUserAccess {
+  userId: string;
+  name: string;
+  isOwner: boolean;
+  canView: boolean;
+  canComment: boolean;
+  canEdit: boolean;
+  canManageGit: boolean;
+}
+
+/** `POST /documents/{id}/share-links`. `link` указывает на API-адрес активации, а не на страницу фронтенда. */
+export interface DocumentShareLink {
+  id: string;
+  documentId: string;
+  permission: DocumentAccessLevel;
+  link: string;
+  expiresAtUtc: string;
+}
+
+/** `GET /document-share-links/{token}/claim`. */
+export interface DocumentShareLinkClaim {
+  documentId: string;
+  permission: DocumentAccessLevel;
+  claimedAtUtc: string;
+}
+

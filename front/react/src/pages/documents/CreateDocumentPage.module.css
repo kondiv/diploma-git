@@ -32,7 +32,7 @@
 }
 
 .styleActive {
-  border-color: rgba(139, 92, 246, 0.5);
+  border-color: color-mix(in srgb, var(--brand-violet) 50%, transparent);
   background: var(--surface-violet-soft);
 }
 
@@ -60,7 +60,7 @@
 }
 
 .radio:focus-visible + .radioMark {
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.3);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-violet) 30%, transparent);
 }
 
 .styleName {

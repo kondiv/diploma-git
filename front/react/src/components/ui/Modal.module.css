@@ -23,7 +23,7 @@
   inset: 0;
   border: none;
   padding: 0;
-  background: rgba(20, 23, 42, 0.62);
+  background: rgba(22, 33, 30, 0.62);
   backdrop-filter: blur(3px);
   cursor: default;
 }
@@ -36,7 +36,7 @@
   max-height: min(820px, calc(100vh - 48px));
   background: var(--surface-white);
   border-radius: var(--radius-xl);
-  box-shadow: 0 32px 80px rgba(20, 23, 42, 0.45);
+  box-shadow: 0 32px 80px rgba(22, 33, 30, 0.45);
   overflow: hidden;
   animation: dialog-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }

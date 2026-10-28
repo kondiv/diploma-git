@@ -82,8 +82,8 @@ export function StyleFields({ value, path, onChange, definition }: {
 }) {
   const key = path.split('.').at(-1)!;
   if (value === undefined) return null;
-  if (value === null) return <div><span>{styleLabel(key)}: наследуется / отключено</span>{' '}
-    <AppButton size="sm" onClick={() => onChange(optionalDefault(key, definition))}>Задать</AppButton></div>;
+  if (value === null) return <div className={styles.unset}><span className={styles.unsetLabel}>{styleLabel(key)}<small>наследуется / отключено</small></span>
+    <AppButton size="sm" variant="ghost" onClick={() => onChange(optionalDefault(key, definition))}>Задать</AppButton></div>;
   if (Array.isArray(value)) {
     const used = value.flatMap((item) => item && typeof item === 'object' && !Array.isArray(item)
       ? [String(item.sectionKind ?? item.kind)] : []);
@@ -96,11 +96,11 @@ export function StyleFields({ value, path, onChange, definition }: {
         : { sectionKind: candidate ?? 'Chapter', page: null, headerFooter: null, pageNumbering: null, firstBlockStartsOnNewPage: null, defaultHeadingBlock: null, restartObjectNumbering: null, blockStyles: [] };
       onChange([...value, item]);
     };
-    return <div className={styles.checks}>{value.map((item, index) => <details key={index} open={key === 'tabs'}>
-      <summary>{typeof item === 'object' && item && !Array.isArray(item) ? styleLabel(String(item.sectionKind ?? item.kind ?? `${styleLabel(key)} ${index + 1}`)) : index + 1}</summary>
+    return <div className={styles.checks}>{value.map((item, index) => <details key={index} className={styles.group} open={key === 'tabs'}>
+      <summary className={styles.groupSummary}>{typeof item === 'object' && item && !Array.isArray(item) ? styleLabel(String(item.sectionKind ?? item.kind ?? `${styleLabel(key)} ${index + 1}`)) : index + 1}</summary>
       <StyleFields value={item} path={`${path}.${index}`} definition={definition} onChange={(next) => onChange(value.map((previous, i) => i === index ? next : previous))} />
-      <AppButton size="sm" onClick={() => onChange(value.filter((_, i) => i !== index))}>Убрать</AppButton>
-    </details>)}{(key === 'tabs' || candidate) && <AppButton size="sm" onClick={add}>Добавить {styleLabel(key).toLowerCase()}</AppButton>}</div>;
+      <div className={styles.groupActions}><AppButton size="sm" variant="ghost" onClick={() => onChange(value.filter((_, i) => i !== index))}>Убрать</AppButton></div>
+    </details>)}{(key === 'tabs' || candidate) && <AppButton size="sm" variant="ghost" className={styles.addItem} onClick={add}>Добавить {styleLabel(key).toLowerCase()}</AppButton>}</div>;
   }
   if (typeof value === 'object') {
     let entries = Object.entries(value);
@@ -121,13 +121,13 @@ export function StyleFields({ value, path, onChange, definition }: {
         }
         onChange(result);
       };
-      return child && typeof child === 'object' ? <details key={name} open={name === 'paragraph'}>
-        <summary>{styleLabel(name)}</summary><StyleFields value={child} path={`${path}.${name}`} definition={definition} onChange={update} />
+      return child && typeof child === 'object' ? <details key={name} className={styles.group} open={name === 'paragraph'}>
+        <summary className={styles.groupSummary}>{styleLabel(name)}</summary><StyleFields value={child} path={`${path}.${name}`} definition={definition} onChange={update} />
       </details> : <div key={name} className={styles.fields}>
         <StyleFields value={child} path={`${path}.${name}`} definition={definition} onChange={update} />
         {/sectionOverrides/.test(path) && child !== null && !['kind', 'sectionKind'].includes(name)
-          && <AppButton size="sm" onClick={() => update(null)}>Наследовать</AppButton>}
-        {['highlightColor', 'shadingColor'].includes(name) && child !== null && <AppButton size="sm" onClick={() => update(null)}>Без цвета</AppButton>}
+          && <AppButton size="sm" variant="ghost" className={styles.fieldAction} onClick={() => update(null)}>Наследовать</AppButton>}
+        {['highlightColor', 'shadingColor'].includes(name) && child !== null && <AppButton size="sm" variant="ghost" className={styles.fieldAction} onClick={() => update(null)}>Без цвета</AppButton>}
       </div>;
     })}</div>;
   }

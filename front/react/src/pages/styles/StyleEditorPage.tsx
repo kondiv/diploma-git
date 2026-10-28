@@ -7,13 +7,12 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { useCurrentUser } from '../../auth/currentUserContext';
 import { AppButton } from '../../components/app/AppButton';
 import { ConfirmDialog } from '../../components/app/ConfirmDialog';
-import { Field, TextInput } from '../../components/app/Field';
+import { Field, Select, TextInput } from '../../components/app/Field';
 import { PageHeader } from '../../components/app/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '../../components/app/StateViews';
 import { useToast } from '../../components/app/toastContext';
-import { styleFromServer } from '../../documents/serverModel';
-import { elementCss } from '../../demo/styleCss';
 import { StyleFields, styleLabel } from './StyleFields';
+import { StylePreview } from './StylePreview';
 import styles from './StyleEditorPage.module.css';
 
 export function StyleEditorPage() {
@@ -87,12 +86,11 @@ function StyleEditor({ stored, canEdit, onSaved }: { stored: DocumentStyle; canE
       setFormError(errorMessage(reason));
     } finally { setSaving(false); }
   };
-  const preview = styleFromServer({ ...stored, definition });
   return <>
     <PageHeader back={{ to: '/app/styles', label: 'Все стили' }} eyebrow="Редактор стиля" title={name || 'Без названия'} actions={<>
       <AppButton loading={saving} onClick={() => void persist(true)}>Дублировать</AppButton>
       {!readOnly && <AppButton variant="primary" loading={saving} disabled={!dirty || !name.trim()} onClick={() => void persist(false)}>Сохранить стиль</AppButton>}
-      {!readOnly && <AppButton onClick={() => setConfirmDelete(true)}>Удалить стиль</AppButton>}
+      {!readOnly && <AppButton variant="danger" onClick={() => setConfirmDelete(true)}>Удалить стиль</AppButton>}
     </>} />
     {confirmDelete && <ConfirmDialog title="Удалить стиль?" description="Удаление возможно, если этот стиль не используется документами и шаблонами."
       confirmLabel="Удалить стиль" tone="danger" onClose={() => setConfirmDelete(false)} onConfirm={async () => {
@@ -105,8 +103,8 @@ function StyleEditor({ stored, canEdit, onSaved }: { stored: DocumentStyle; canE
         {tabs.map((tab) => <li key={tab.key}><button type="button" className={section === tab.key ? styles.elementActive : styles.element}
           aria-current={section === tab.key || undefined} onClick={() => setSection(tab.key)}>{tab.label}</button></li>)}
       </ul>
-        {!readOnly && <label>Добавить уровень заголовка
-          <select value="" aria-label="Добавить уровень заголовка" onChange={(event) => {
+        {!readOnly && <Field label="Добавить уровень заголовка" className={styles.addLevel}>{(id) =>
+          <Select id={id} value="" onChange={(event) => {
             if (!event.target.value) return;
             const kind = event.target.value;
             const level = Number(kind.slice(7));
@@ -115,29 +113,22 @@ function StyleEditor({ stored, canEdit, onSaved }: { stored: DocumentStyle; canE
               rules: { ...previous.rules, headingNumbering: { ...previous.rules.headingNumbering as StyleObject, maximumDepth: Math.max(level, Number((previous.rules.headingNumbering as StyleObject).maximumDepth)) } } }));
             setSection(kind);
           }}><option value="">Выберите уровень</option>{[5, 6, 7, 8, 9].filter((level) => !definition.blockStyles.styles.some((item) => item.kind === `Heading${level}`))
-            .map((level) => <option key={level} value={`Heading${level}`}>Заголовок {level}</option>)}</select>
-        </label>}
+            .map((level) => <option key={level} value={`Heading${level}`}>Заголовок {level}</option>)}</Select>}
+        </Field>}
       </aside>
       <section className={styles.properties}>
         <Field label="Название стиля">{(id) => <TextInput id={id} value={name} maxLength={200} disabled={readOnly} onChange={(event) => setName(event.target.value)} />}</Field>
-        <h2>{tabs.find((tab) => tab.key === section)?.label}</h2>
+        <h2 className={styles.sectionTitle}>{tabs.find((tab) => tab.key === section)?.label}</h2>
         <fieldset className={styles.fields} disabled={readOnly || saving}>
           <StyleFields value={value} path={section} onChange={change} definition={definition} />
         </fieldset>
       </section>
+      <section className={styles.previewSection} aria-label="Предпросмотр стиля">
+        <span className={styles.asideTitle}>Предпросмотр</span>
+        <StylePreview stored={stored} definition={definition} section={section} />
+        <p className={styles.pendingHint}>Обновляется сразу при изменении настроек. Экранный образец приблизителен: пагинация и разметка полей проверяются в скачанном DOCX. Изменение стиля применяется при сохранении текста или повторном назначении стиля документу.</p>
+      </section>
     </div>
-    <section className={styles.previewSection}><span className={styles.asideTitle}>Предпросмотр текста</span>
-      <div className={styles.previewScroll}><div className={styles.page} style={{
-        width: definition.layout.page.size === 'A3' ? '297mm' : '210mm',
-        padding: `${definition.layout.page.marginTopMm}mm ${definition.layout.page.marginRightMm}mm ${definition.layout.page.marginBottomMm}mm ${definition.layout.page.marginLeftMm}mm`,
-      }}>
-        <p style={elementCss(preview.elements['structural-heading'])}>ВВЕДЕНИЕ</p>
-        <p style={elementCss(preview.elements['heading-1'])}>Заголовок первого уровня</p>
-        <p style={elementCss(preview.elements.body)}>Пример обычного текста. Здесь видны шрифт, начертание, цвет, отступы, межстрочный интервал и выравнивание.</p>
-        {selectedBlock && <p style={elementCss(preview.elements[Object.keys(preview.elements).find((key) => key.replaceAll('-', '').toLowerCase() === section.toLowerCase()) as keyof typeof preview.elements] ?? preview.elements.body)}>Пример выбранного элемента оформления.</p>}
-      </div></div>
-      <p className={styles.pendingHint}>Экранный образец приблизителен. Пагинация и разметка полей проверяются в скачанном DOCX. Изменение стиля применяется при сохранении текста или повторном назначении стиля документу.</p>
-    </section>
     {blocker.state === 'blocked' && <ConfirmDialog title="Уйти без сохранения?" description="Изменения стиля будут потеряны." confirmLabel="Уйти" tone="danger" onClose={() => blocker.reset()} onConfirm={async () => blocker.proceed()} />}
   </>;
 }

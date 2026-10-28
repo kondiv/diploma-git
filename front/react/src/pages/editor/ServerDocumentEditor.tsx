@@ -1,23 +1,20 @@
-// Загружает документ, управляет состоянием редактора и сохраняет изменения через API.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate } from 'react-router';
 import { ApiError, errorMessage } from '../../api/client';
-import {
-  DOCUMENT_TITLE_MAX_LENGTH,
-  documentsApi,
-  stylesApi,
-  type DocumentDetails,
-} from '../../api/documents';
+import { DOCUMENT_TITLE_MAX_LENGTH, documentsApi, stylesApi, type DocumentDetails } from '../../api/documents';
 import { useApiQuery } from '../../api/useApiQuery';
 import { AppButton } from '../../components/app/AppButton';
 import { Badge } from '../../components/app/Badge';
 import { ConfirmDialog } from '../../components/app/ConfirmDialog';
 import { useToast } from '../../components/app/toastContext';
-import { BranchIcon, CommitIcon, ExportIcon } from '../../components/icons';
+import {
+  BranchIcon,
+  CommitIcon,
+  ExportIcon,
+} from '../../components/icons';
 import type { BlockType, DocumentBlock } from '../../demo/types';
 import type { DocumentAccess } from '../../documents/access';
 import { deleteDocument } from '../../documents/operations';
-import { changeBlockType } from '../../documents/changeBlockType';
 import { styleFromServer, toEditorBlocks, toServerContent } from '../../documents/serverModel';
 import { formatTime } from '../../utils/format';
 import { BlockEditor, type BlockEditorController } from './BlockEditor';
@@ -25,7 +22,6 @@ import { ObjectCaptionDialog } from './ObjectCaptionDialog';
 import { PagedDocument } from './PagedDocument';
 import { computeNumbers } from './numbering';
 import styles from './ServerEditorPage.module.css';
-import { WorkspaceOutline } from './WorkspaceOutline';
 import { OBJECT_TYPES } from './DocumentObject';
 import type { ServerBlock } from '../../api/documents';
 
@@ -34,18 +30,12 @@ import { readImageBlock } from './imageImport';
 import { DocumentInspector } from './DocumentInspector';
 import type { SaveStatus } from './SaveStatus';
 import { DocumentToolbar } from './DocumentToolbar';
-import { BlockPropertiesToolbar } from './BlockPropertiesToolbar';
+import { BlockPropertiesPanel } from './BlockPropertiesPanel';
 
 // Сохранение рабочего DOCX ограничено паузой, чтобы не исчерпывать лимит gateway.
 const AUTOSAVE_DELAY_MS = 1500;
 
-export function ServerDocumentEditor({
-  details,
-  access,
-}: {
-  details: DocumentDetails;
-  access: DocumentAccess;
-}) {
+export function ServerDocumentEditor({ details, access }: { details: DocumentDetails; access: DocumentAccess }) {
   const navigate = useNavigate();
   const toast = useToast();
   const controllerRef = useRef<BlockEditorController | null>(null);
@@ -61,16 +51,16 @@ export function ServerDocumentEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.matchMedia('(min-width: 1051px)').matches);
+  // Панель документа (доступ, обсуждения, действия) свёрнута: в правой колонке по умолчанию видна структура.
+  const [panelOpen, setPanelOpen] = useState(false);
   const [linkText, setLinkText] = useState('');
   const [pendingObject, setPendingObject] = useState<ServerBlock | null>(null);
   const [linkUrl, setLinkUrl] = useState('');
   const [assignedStyle, setAssignedStyle] = useState(details.style);
   const [applyingStyle, setApplyingStyle] = useState(false);
   const styleChangeInFlight = useRef(false);
-  const availableStyles = useApiQuery(
-    (signal) => (access.groupId ? stylesApi.listForGroup(access.groupId, signal) : stylesApi.list(signal)),
-    [access.groupId],
-  );
+  const availableStyles = useApiQuery((signal) => access.groupId
+    ? stylesApi.listForGroup(access.groupId, signal) : stylesApi.list(signal), [access.groupId]);
 
   const readOnly = forbidden || gone || applyingStyle;
   useEffect(() => {
@@ -79,21 +69,7 @@ export function ServerDocumentEditor({
     media.addEventListener('change', resize);
     return () => media.removeEventListener('change', resize);
   }, []);
-  const imported = details.content.importedStyle != null;
-  const style = useMemo(() => {
-    if (!details.content.importedStyle) {
-      return styleFromServer(assignedStyle);
-    }
-
-    return styleFromServer({
-      id: assignedStyle?.id ?? 'imported',
-      name: assignedStyle?.name ?? 'Исходное оформление DOCX',
-      definition: details.content.importedStyle,
-      createdByUserId: assignedStyle?.createdByUserId ?? null,
-      groupId: null,
-      isSystem: false,
-    });
-  }, [assignedStyle, details.content.importedStyle]);
+  const style = useMemo(() => styleFromServer(assignedStyle), [assignedStyle]);
   const numbers = useMemo(() => computeNumbers(blocks, style), [blocks, style]);
   const activeBlock = blocks.find((block) => block.id === activeBlockId);
 
@@ -114,8 +90,7 @@ export function ServerDocumentEditor({
     while (inFlight.current) await inFlight.current;
     const snapshot = latest.current;
     const trimmedTitle = snapshot.title.trim().slice(0, DOCUMENT_TITLE_MAX_LENGTH);
-    if (snapshot.blocks === savedBlocksRef.current && (!trimmedTitle || trimmedTitle === savedTitle))
-      return true;
+    if (snapshot.blocks === savedBlocksRef.current && (!trimmedTitle || trimmedTitle === savedTitle)) return true;
 
     let ok = false;
     const run = (async () => {
@@ -202,7 +177,7 @@ export function ServerDocumentEditor({
       toast.show('Поставьте курсор в абзац, который нужно оформить.', 'info');
       return;
     }
-    setBlocks((list) => list.map((block) => (block.id === activeBlock.id ? changeBlockType(block, type) : block)));
+    setBlocks((list) => list.map((block) => (block.id === activeBlock.id ? { ...block, type } : block)));
   };
 
   const applyStyle = async (styleId: string) => {
@@ -210,7 +185,7 @@ export function ServerDocumentEditor({
     styleChangeInFlight.current = true;
     setApplyingStyle(true);
     try {
-      if (!(await save())) return;
+      if (!await save()) return;
       const result = await documentsApi.applyStyle(details.id, styleId);
       const updated = toEditorBlocks(result.content);
       setAssignedStyle(result.style);
@@ -220,29 +195,22 @@ export function ServerDocumentEditor({
       latest.current = { blocks: updated, title: latest.current.title };
       setStatus({ kind: 'saved', at: new Date() });
       toast.show('Стиль применён. Текст и ссылки сохранены.');
-    } catch (reason) {
-      toast.show(errorMessage(reason), 'error');
-    } finally {
-      styleChangeInFlight.current = false;
-      setApplyingStyle(false);
-    }
+    } catch (reason) { toast.show(errorMessage(reason), 'error'); }
+    finally { styleChangeInFlight.current = false; setApplyingStyle(false); }
   };
 
   const setLink = (remove: boolean) => {
     if (readOnly || !activeBlock) return;
     const target = linkText || activeBlock.text;
     const start = activeBlock.text.indexOf(target);
-    if (start < 0 || !target) {
-      toast.show('Укажите текст, который встречается в выбранном абзаце.', 'error');
-      return;
-    }
+    if (start < 0 || !target) { toast.show('Укажите текст, который встречается в выбранном абзаце.', 'error'); return; }
     if (!remove && !isSupportedLink(linkUrl)) {
       toast.show('Используйте https://, http://, mailto: или #закладку.', 'error');
       return;
     }
 
     const updated = replaceBlockLink(activeBlock, start, target.length, remove ? null : linkUrl);
-    setBlocks((previous) => previous.map((block) => (block.id === activeBlock.id ? updated : block)));
+    setBlocks(previous => previous.map(block => block.id === activeBlock.id ? updated : block));
   };
 
   const headings = blocks.filter((block) => block.type.startsWith('heading-'));
@@ -260,15 +228,13 @@ export function ServerDocumentEditor({
   };
   const insertImage = async (file: File) => {
     if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 2097152) {
-      toast.show('Выберите PNG или JPEG размером не более 2 МБ.', 'error');
-      return;
+      toast.show('Выберите PNG или JPEG размером не более 2 МБ.', 'error'); return;
     }
     try {
       setPendingObject(await readImageBlock(file));
-    } catch {
-      toast.show('Не удалось прочитать изображение.', 'error');
-    }
+    } catch { toast.show('Не удалось прочитать изображение.', 'error'); }
   };
+
 
   const updateContents = () => {
     if (blocks.some((block) => block.type === 'table-of-contents')) {
@@ -283,11 +249,9 @@ export function ServerDocumentEditor({
   const updateActiveSource = (changes: Partial<ServerBlock>) => {
     if (!activeBlock) return;
     const source = toServerContent([activeBlock]).blocks[0];
-    setBlocks((previous) =>
-      previous.map((block) =>
-        block.id === activeBlock.id ? { ...block, source: { ...source, ...changes } } : block,
-      ),
-    );
+    setBlocks((previous) => previous.map((block) => block.id === activeBlock.id
+      ? { ...block, source: { ...source, ...changes } }
+      : block));
   };
 
   const statusText = (() => {
@@ -308,21 +272,11 @@ export function ServerDocumentEditor({
 
   return (
     <div className={styles.page}>
-      {pendingObject && (
-        <ObjectCaptionDialog
-          kind={pendingObject.type as 'Table' | 'Image'}
-          onClose={() => setPendingObject(null)}
-          onInsert={(caption) => {
-            insertObject({ ...pendingObject, caption });
-            setPendingObject(null);
-          }}
-        />
-      )}
+      {pendingObject && <ObjectCaptionDialog kind={pendingObject.type as 'Table' | 'Image'} onClose={() => setPendingObject(null)}
+        onInsert={(caption) => { insertObject({ ...pendingObject, caption }); setPendingObject(null); }} />}
       <div className={styles.fileBar}>
         <div className={styles.fileInfo}>
-          <span className={styles.eyebrow}>
-            ПРОСТРАНСТВО ДЛЯ ИССЛЕДОВАНИЯ <Badge tone="neutral">{readOnly ? 'Просмотр' : 'В работе'}</Badge>
-          </span>
+          <span className={styles.eyebrow}>ПРОСТРАНСТВО ДЛЯ ИССЛЕДОВАНИЯ <Badge tone="neutral">{readOnly ? 'Просмотр' : 'В работе'}</Badge></span>
           <input
             className={styles.title}
             value={title}
@@ -341,24 +295,16 @@ export function ServerDocumentEditor({
           <span className={styles.meta}>
             <span className={styles.branch} title="Ветки появятся вместе с API версий документа (GIT-3 #108)">
               <BranchIcon size={15} />
-              Основной вариант
+            Основной вариант
             </span>
             <span>
               стиль:{' '}
-              {assignedStyle ? (
-                <Link
-                  to={`/app/styles/${assignedStyle.id}${access.groupId ? `?group=${access.groupId}` : ''}`}
-                >
-                  {style.name}
-                </Link>
-              ) : (
-                style.name
-              )}
+              {assignedStyle ? <Link to={`/app/styles/${assignedStyle.id}${access.groupId ? `?group=${access.groupId}` : ''}`}>{style.name}</Link> : style.name}
             </span>
             {access.groupName && <Badge tone="blue">{access.groupName}</Badge>}
             {readOnly && <Badge tone="neutral">Только чтение</Badge>}
             {statusText && (
-              <span className={styles.saved} aria-live="polite">
+              <span className={styles.saved} aria-live="polite" title={statusText}>
                 {statusText}
               </span>
             )}
@@ -375,13 +321,8 @@ export function ServerDocumentEditor({
           </span>
         </div>
         <div className={styles.fileActions}>
-          <AppButton
-            size="sm"
-            variant="ghost"
-            aria-expanded={inspectorOpen}
-            onClick={() => setInspectorOpen(!inspectorOpen)}
-          >
-            Обсуждение и действия
+          <AppButton size="sm" variant="ghost" aria-expanded={inspectorOpen} onClick={() => setInspectorOpen(!inspectorOpen)}>
+            {inspectorOpen ? 'Скрыть структуру' : 'Структура и действия'}
           </AppButton>
           <AppButton
             size="sm"
@@ -412,100 +353,37 @@ export function ServerDocumentEditor({
         </div>
       </div>
 
-      {imported && (
-        <p role="note">
-          {assignedStyle
-            ? `Стиль файла сохранён как «${assignedStyle.name}». Его можно использовать для новых документов. `
-            : ''}
-          Исходное оформление этого файла сохраняется при правках текста.
-        </p>
-      )}
-      {!!details.content.importWarnings?.length && (
-        <details>
-          <summary>Особенности отображения DOCX ({details.content.importWarnings.length})</summary>
-          {details.content.importWarnings.map((warning) => (
-            <p key={warning} role="note">
-              {warning}
-            </p>
-          ))}
-          <p>
-            Сложные элементы остаются в исходном файле. Для него смена профиля и добавление объектов
-            ограничены, чтобы не потерять их оформление.
-          </p>
-        </details>
-      )}
       <DocumentToolbar
-        imported={imported}
-        readOnly={readOnly || Boolean(activeBlock?.source?.isReadOnly)}
+        readOnly={readOnly}
         activeType={activeBlock?.type}
         assignedStyle={assignedStyle}
         availableStyles={availableStyles.data}
         hasStylesError={availableStyles.error != null}
+        blockProperties={!readOnly && activeBlock && !OBJECT_TYPES.has(activeBlock.type) ? (
+          <BlockPropertiesPanel
+            block={activeBlock}
+            linkText={linkText}
+            linkUrl={linkUrl}
+            onLinkTextChange={setLinkText}
+            onLinkUrlChange={setLinkUrl}
+            onSetLink={setLink}
+            onUpdateSource={updateActiveSource}
+          />
+        ) : null}
         onReloadStyles={availableStyles.reload}
         onApplyStyle={(id) => void applyStyle(id)}
         onSetType={setActiveType}
         onToggleBold={() => controllerRef.current?.toggleBold?.()}
         onInsertImage={(file) => void insertImage(file)}
-        onCreateTable={() =>
-          setPendingObject({
-            type: 'Table',
-            text: '',
-            table: {
-              rows: [
-                ['', ''],
-                ['', ''],
-              ],
-              headerRow: true,
-            },
-          })
-        }
+        onCreateTable={() => setPendingObject({
+          type: 'Table', text: '', table: { rows: [['', ''], ['', '']], headerRow: true },
+        })}
         onInsertObject={insertObject}
         onUpdateContents={updateContents}
       />
 
-      {!readOnly && activeBlock && !OBJECT_TYPES.has(activeBlock.type) && (
-        <BlockPropertiesToolbar
-          block={activeBlock}
-          linkText={linkText}
-          linkUrl={linkUrl}
-          onLinkTextChange={setLinkText}
-          onLinkUrlChange={setLinkUrl}
-          onSetLink={setLink}
-          onUpdateSource={updateActiveSource}
-        />
-      )}
-
       <div className={`${styles.workspace} ${inspectorOpen ? '' : styles.workspaceWide}`}>
-        <WorkspaceOutline>
-          <aside className={styles.outline} aria-label="Структура работы">
-            <span className={styles.sideTitle}>Структура работы</span>
-            {headings.length === 0 ? (
-              <p className={styles.outlineEmpty}>Добавьте заголовки — они появятся здесь.</p>
-            ) : (
-              <ul className={styles.outlineList}>
-                {headings.map((heading) => (
-                  <li key={heading.id}>
-                    <button
-                      type="button"
-                      className={heading.id === activeBlockId ? styles.outlineItemActive : styles.outlineItem}
-                      data-level={heading.type.slice(-1)}
-                      onClick={() => controllerRef.current?.focusBlock(heading.id)}
-                    >
-                      <span className={styles.outlineText}>{heading.text || 'Без названия'}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </aside>
-        </WorkspaceOutline>
-
-        <PagedDocument
-          documentId={details.id}
-          blocks={blocks}
-          readOnly={readOnly}
-          definition={details.content.importedStyle ?? assignedStyle?.definition}
-        >
+        <PagedDocument definition={assignedStyle?.definition}>
           {blocks.length === 0 && readOnly ? (
             <p className={styles.outlineEmpty}>Документ пуст.</p>
           ) : (
@@ -525,11 +403,34 @@ export function ServerDocumentEditor({
         </PagedDocument>
 
         <DocumentInspector
-          allowImport={access.groupId === null}
+          documentId={details.id}
+          canShare={access.own && !access.groupId}
           inspectorOpen={inspectorOpen}
+          panelOpen={panelOpen}
           readOnly={readOnly}
           onClose={() => setInspectorOpen(false)}
+          onTogglePanel={() => setPanelOpen(!panelOpen)}
           onDelete={() => setConfirmDelete(true)}
+          outline={<nav className={styles.outline} aria-label="Структура работы">
+          {headings.length === 0 ? (
+            <p className={styles.outlineEmpty}>Добавьте заголовки — они появятся здесь.</p>
+          ) : (
+            <ul className={styles.outlineList}>
+              {headings.map((heading) => (
+                <li key={heading.id}>
+                  <button
+                    type="button"
+                    className={heading.id === activeBlockId ? styles.outlineItemActive : styles.outlineItem}
+                    data-level={heading.type.slice(-1)}
+                    onClick={() => controllerRef.current?.focusBlock(heading.id)}
+                  >
+                    <span className={styles.outlineText}>{heading.text || 'Без названия'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </nav>}
         />
       </div>
 
@@ -566,3 +467,4 @@ export function ServerDocumentEditor({
 }
 
 const EMPTY_SET = new Set<string>();
+

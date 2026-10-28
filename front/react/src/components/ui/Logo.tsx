@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import logo from '../../assets/logo-240.png';
+import { BrandMark } from './BrandMark';
 import styles from './Logo.module.css';
 
 interface LogoProps {
@@ -15,7 +15,7 @@ interface LogoProps {
 export function Logo({ size = 38, fontSize = 23, onDark = false, to }: LogoProps) {
   const content = (
     <>
-      <img src={logo} alt="" style={{ height: size }} />
+      <BrandMark size={size} onDark={onDark} className={styles.mark} />
       <span className={onDark ? styles.wordmarkDark : styles.wordmark} style={{ fontSize }}>
         Branch<span className="grad-text">Ed</span>
       </span>

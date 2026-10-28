@@ -1,4 +1,6 @@
-.shell {
+/* Токены темы рабочего пространства. Атрибут на <html> распространяет их на окна и порталы вне .shell. */
+.shell,
+:global(:root[data-workspace-theme]) {
   --font-body: 'Golos Text', 'Segoe UI', system-ui, sans-serif;
   --font-heading: var(--font-body);
   --brand-primary: #287363; --brand-primary-hover: #1f5e50;
@@ -16,7 +18,7 @@
   --editor-active-rgb: 40 115 99;
   min-height: 100dvh; background: var(--surface-app); color: var(--text-primary); font-family: var(--font-body);
 }
-.sidebar { position: fixed; inset: 0 auto 0 0; width: 270px; background: #202e2c; color: #b8c4bf; padding: 26px 18px 14px; display: flex; flex-direction: column; z-index: 40; overflow-y: auto; }
+.sidebar { position: fixed; inset: 0 auto 0 0; width: 270px; background: #202e2c; color: #b8c4bf; padding: 26px 18px 14px; display: flex; flex-direction: column; z-index: 40; overflow-y: auto; scrollbar-color: #4a5d55 transparent; }
 .brand { display: flex; align-items: center; gap: 10px; color: #f5f7ef; font-size: 27px; font-weight: 650; letter-spacing: -1px; padding: 0 10px 26px; }
 .brand:hover { color: white; }
 .brandSymbol { display: grid; place-items: center; border: 1px solid #6b8b7d; color: #b5d4b6; border-radius: 10px; width: 34px; height: 38px; transform: rotate(-7deg); }
@@ -33,8 +35,6 @@
 .navLink:hover { color: #e1eee5; background: #2b3c35; }
 .navLinkActive, .navLinkActive:hover { color: #e2efe5; background: #36483f; }
 .navLinkActive::after { content: ''; width: 5px; height: 5px; background: #acceb0; border-radius: 50%; margin-left: auto; }
-.outlineSlot:empty { display: none; }
-.outlineSlot { border-top: 1px solid #3b4841; margin: 22px 0; padding-top: 22px; }
 .sidebarBottom { margin-top: auto; }
 .tip { padding: 15px 12px; color: #a0b5a6; }
 .tip strong { font-size: 12px; font-weight: 500; }
