@@ -1,4 +1,3 @@
-// Преобразует серверный профиль оформления в настройки браузерного редактора.
 import type { DocumentStyle, ParagraphStyleDefinition } from '../api/documents';
 import type { DemoStyle, ElementFormat, StyleElementKey } from '../demo/types';
 import { gostElements, systemStyle } from '../demo/styleDefaults';
@@ -6,9 +5,11 @@ import { googleDocsLineHeightPt } from './lineMetrics';
 import { SERVER_BLOCK_TYPE_BY_EDITOR_TYPE } from './blockTypes';
 import { mmToPt } from './units';
 
-export function formatFromServer(paragraph: ParagraphStyleDefinition, base: ElementFormat): ElementFormat {
+function formatFromServer(paragraph: ParagraphStyleDefinition, base: ElementFormat): ElementFormat {
   const spacing = paragraph.lineSpacing;
-  const lineSpacing = spacing.mode === 'Multiple' ? spacing.value : spacing.value / paragraph.fontSizePt;
+  const lineSpacing = spacing.mode === 'Multiple'
+    ? spacing.value
+    : spacing.value / paragraph.fontSizePt;
 
   return {
     ...base,
@@ -47,7 +48,7 @@ function semanticKindForElement(key: StyleElementKey) {
 }
 
 function findBlockStyle(style: DocumentStyle, kind: string) {
-  return style.definition.blockStyles.styles.find((item) => item.kind === kind);
+  return style.definition.blockStyles.styles.find(item => item.kind === kind);
 }
 
 export function styleFromServer(style: DocumentStyle | null): DemoStyle {

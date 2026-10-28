@@ -2,7 +2,6 @@ import type { DocumentContent, ServerBlock } from '../api/documents';
 import type { DocumentBlock } from '../demo/types';
 import { SERVER_BLOCK_TYPE_BY_EDITOR_TYPE, EDITOR_BLOCK_TYPE_BY_SERVER_TYPE } from './blockTypes';
 import { UnsupportedBlocksError } from './UnsupportedBlocksError';
-import { changeBlockType } from './changeBlockType';
 
 export function toEditorBlocks(content: DocumentContent): DocumentBlock[] {
   return content.blocks.map((block) => ({
@@ -49,7 +48,6 @@ export function toServerContent(blocks: DocumentBlock[]): DocumentContent {
 }
 
 function toServerBlock(block: DocumentBlock): ServerBlock {
-  block = changeBlockType(block, block.type);
   const isList = ['numbered-list', 'unordered-list', 'lettered-list', 'bibliography-item'].includes(block.type);
 
   return {
