@@ -28,6 +28,7 @@ public static class DependencyInjection
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IGroupService, GroupService>();
             services.AddScoped<IDocumentService, DocumentService>();
+            services.AddScoped<IDocumentCommentService, DocumentCommentService>();
             services.AddScoped<IDocumentStyleService, DocumentStyleService>();
             services.AddScoped<IDocumentTemplateService, DocumentTemplateService>();
             services.AddSingleton(TimeProvider.System);

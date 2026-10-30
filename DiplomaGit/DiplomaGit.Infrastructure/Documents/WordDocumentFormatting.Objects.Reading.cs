@@ -11,23 +11,23 @@ internal static partial class WordDocumentFormatting
     {
         var tag = (string?)element.Element(W + "sdtPr")?.Element(W + "tag")?.Attribute(W + "val");
         if (tag is "DiplomaGitTableObject" or "DiplomaGitImageObject")
-            return ReadCaptionedObject(archive, element, relationships);
+            return ReadCaptionedObject(archive, element, relationships) with { BlockId = ReadBlockId(element) };
 
         if (element.Name == W + "tbl")
-            return ReadTableObject(element);
+            return ReadTableObject(element) with { BlockId = ReadBlockId(element) };
 
         if (tag == "DiplomaGitToc")
-            return new DocumentBlock { Type = DocumentBlockType.TableOfContents, Text = string.Empty };
+            return new DocumentBlock { BlockId = ReadBlockId(element), Type = DocumentBlockType.TableOfContents, Text = string.Empty };
 
         if (element.Descendants(W + "footnoteReference").FirstOrDefault() is { } reference)
-            return ReadFootnoteObject(archive, reference);
+            return ReadFootnoteObject(archive, reference) with { BlockId = ReadBlockId(element) };
 
         if (element.Descendants(W + "br").Any(lineBreak => (string?)lineBreak.Attribute(W + "type") == "page"
             && lineBreak.Attribute(Pagination + "generated") is null))
-            return new DocumentBlock { Type = DocumentBlockType.PageBreak, Text = string.Empty };
+            return new DocumentBlock { BlockId = ReadBlockId(element), Type = DocumentBlockType.PageBreak, Text = string.Empty };
 
         if (element.Descendants(A + "blip").FirstOrDefault() is { } imageReference)
-            return ReadImageObject(archive, element, imageReference, relationships);
+            return ReadImageObject(archive, element, imageReference, relationships) with { BlockId = ReadBlockId(element) };
 
         return null;
     }

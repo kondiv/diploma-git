@@ -13,6 +13,8 @@ public class AppDbContext : DbContext
 
     public DbSet<Document> Documents => Set<Document>();
 
+    public DbSet<DocumentComment> DocumentComments => Set<DocumentComment>();
+
     public DbSet<DocumentUserAccess> DocumentUserAccesses => Set<DocumentUserAccess>();
 
     public DbSet<DocumentShareLink> DocumentShareLinks => Set<DocumentShareLink>();

@@ -14,6 +14,9 @@ public static class DocumentErrors
     public static Error UnsupportedImportedEdit => Error.Validation("Documents.UnsupportedImportedEdit",
         "Это изменение затрагивает сложную структуру импортированного DOCX. Исходный файл сохранён без изменений.");
 
+    public static Error DuplicateBlockIds => Error.Validation("Documents.DuplicateBlockIds",
+        "Документ содержит повторяющиеся идентификаторы блоков. Обновите страницу и повторите изменение.");
+
     public static Error TemplateNotFound => Error.NotFound("Documents.TemplateNotFound", "Шаблон не найден или недоступен.");
     public static Error StyleInUse => Error.Conflict("Documents.StyleInUse", "Стиль используется документом или шаблоном. Сначала назначьте другой стиль.");
     public static Error NotFound => Error.NotFound(

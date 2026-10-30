@@ -334,6 +334,32 @@ public sealed class DocumentServiceTests
     }
 
     [Fact]
+    public async Task UpdateRejectsDuplicateBlockIdsBeforeWritingFile()
+    {
+        var document = Document.CreateDraft("Работа", _owner.Id, null);
+        var duplicateId = Guid.CreateVersion7();
+        SetupDocument(document, trackChanges: true);
+
+        var result = await _service.UpdateAsync(document.Id, new UpdateDocumentRequest
+        {
+            Content = new DocumentContent
+            {
+                Blocks =
+                [
+                    new DocumentBlock { BlockId = duplicateId, Type = DocumentBlockType.Paragraph, Text = "Первый" },
+                    new DocumentBlock { BlockId = duplicateId, Type = DocumentBlockType.Paragraph, Text = "Второй" }
+                ]
+            }
+        });
+
+        Assert.Equal(DocumentErrors.DuplicateBlockIds, result.FirstError);
+        _documentContentCodec.Verify(codec => codec.Write(It.IsAny<DocumentContent>(),
+            It.IsAny<DocumentStyleDefinition?>()), Times.Never);
+        _documentFileStorage.Verify(storage => storage.UploadAsync(It.IsAny<string>(),
+            It.IsAny<byte[]>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task GroupAdministratorCanEditAnotherMembersDocument()
     {
         var group = Group.Create("Кафедра", _owner.Id);
