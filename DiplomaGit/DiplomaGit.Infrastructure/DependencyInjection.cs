@@ -52,6 +52,7 @@ public static class DependencyInjection
         services.AddScoped<IAvatarDeletionRepository, AvatarDeletionRepository>();
         services.AddScoped<IGroupRepository, GroupRepository>();
         services.AddScoped<IDocumentRepository, DocumentRepository>();
+        services.AddScoped<IDocumentCommentRepository, DocumentCommentRepository>();
         services.AddScoped<IDocumentTemplateRepository, DocumentTemplateRepository>();
         services.AddScoped<IInvitationRepository, InvitationRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
@@ -64,6 +65,7 @@ public static class DependencyInjection
         services.AddScoped<IAvatarStorage, S3AvatarStorage>();
         services.AddScoped<IDocumentFileStorage, S3DocumentFileStorage>();
         services.AddSingleton<IDocumentContentCodec, OfficeImoDocumentContentCodec>();
+        services.AddSingleton<IDocumentPaginator, ServerDocumentPaginator>();
 
         return services;
     }

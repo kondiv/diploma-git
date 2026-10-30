@@ -211,6 +211,31 @@ public sealed class DocumentObjectsTests
     }
 
     [Fact]
+    public void DelayedNumberingUsesOnePageFieldAndPreservesSplitParagraph()
+    {
+        var style = DocumentStyleDefinition.Gost7322017();
+        style = style with { Layout = style.Layout with { PageNumbering = style.Layout.PageNumbering with
+        {
+            Enabled = true, FirstNumberedPage = 3, StartAt = 1
+        } } };
+        var text = string.Concat(Enumerable.Repeat("Длинный текст для проверки номера страницы. ", 200));
+        var codec = new OfficeImoDocumentContentCodec();
+        var result = codec.Write(new DocumentContent { Blocks = [new() { Type = DocumentBlockType.Paragraph, Text = text }] }, style);
+        Assert.False(result.IsError);
+        using var stream = new MemoryStream(result.Value);
+        using var word = WordprocessingDocument.Open(stream, false);
+        Assert.Empty(new OpenXmlValidator(DocumentFormat.OpenXml.FileFormatVersions.Office2013).Validate(word));
+        var footers = string.Join("\n", word.MainDocumentPart!.FooterParts.Select(part => part.Footer!.OuterXml));
+        Assert.DoesNotContain(" IF ", footers);
+        Assert.DoesNotContain("instrText", footers);
+        var sections = word.MainDocumentPart.Document.Body!
+            .Elements<DocumentFormat.OpenXml.Wordprocessing.SectionProperties>().Single();
+        Assert.Equal("0", sections.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.TitlePage>()!
+            .GetAttribute("val", "http://schemas.openxmlformats.org/wordprocessingml/2006/main").Value);
+        Assert.Equal(text, Assert.Single(codec.Read(result.Value).Value.Blocks).Text);
+    }
+
+    [Fact]
     public void FinalTableDoesNotCreateAnExtraEditorBlock()
     {
         var codec = new OfficeImoDocumentContentCodec();

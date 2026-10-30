@@ -1,3 +1,4 @@
+// Проверяет допустимость параметров страниц и колонтитулов в профиле стиля.
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -41,6 +42,12 @@ public static partial class DocumentDefinitionValidator
         if (page.Orientation == PageOrientation.Landscape)
             (width, height) = (height, width);
 
+        if (page.WidthMm.HasValue != page.HeightMm.HasValue
+            || page.WidthMm is <= 0 or > 558.8m || page.HeightMm is <= 0 or > 558.8m)
+            throw new ArgumentException("Размер страницы задаётся парой widthMm/heightMm в диапазоне (0; 558.8] мм.");
+        width = page.WidthMm ?? width;
+        height = page.HeightMm ?? height;
+
         if (page.MarginLeftMm + page.MarginRightMm + page.GutterMm >= width)
             throw new ArgumentException("Сумма горизонтальных полей и переплёта должна быть меньше ширины страницы.");
         if (page.MarginTopMm + page.MarginBottomMm >= height)
@@ -58,10 +65,14 @@ public static partial class DocumentDefinitionValidator
         ValidateNonNegativeMillimeters(headerFooter.FooterDistanceMm, nameof(headerFooter.FooterDistanceMm), 100);
         ValidateHeaderFooterContent(headerFooter.Header, nameof(headerFooter.Header));
         ValidateHeaderFooterContent(headerFooter.Footer, nameof(headerFooter.Footer));
-        if (headerFooter.FirstPageHeader is not null) ValidateHeaderFooterContent(headerFooter.FirstPageHeader, nameof(headerFooter.FirstPageHeader));
-        if (headerFooter.FirstPageFooter is not null) ValidateHeaderFooterContent(headerFooter.FirstPageFooter, nameof(headerFooter.FirstPageFooter));
-        if (headerFooter.EvenPageHeader is not null) ValidateHeaderFooterContent(headerFooter.EvenPageHeader, nameof(headerFooter.EvenPageHeader));
-        if (headerFooter.EvenPageFooter is not null) ValidateHeaderFooterContent(headerFooter.EvenPageFooter, nameof(headerFooter.EvenPageFooter));
+        if (headerFooter.FirstPageHeader is not null)
+            ValidateHeaderFooterContent(headerFooter.FirstPageHeader, nameof(headerFooter.FirstPageHeader));
+        if (headerFooter.FirstPageFooter is not null)
+            ValidateHeaderFooterContent(headerFooter.FirstPageFooter, nameof(headerFooter.FirstPageFooter));
+        if (headerFooter.EvenPageHeader is not null)
+            ValidateHeaderFooterContent(headerFooter.EvenPageHeader, nameof(headerFooter.EvenPageHeader));
+        if (headerFooter.EvenPageFooter is not null)
+            ValidateHeaderFooterContent(headerFooter.EvenPageFooter, nameof(headerFooter.EvenPageFooter));
     }
 
     private static void ValidateHeaderFooterContent(HeaderFooterContentDefinition? content, string name)

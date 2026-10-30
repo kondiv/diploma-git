@@ -1,14 +1,21 @@
+// Проверяет таблицы, изображения и другие объекты содержимого документа.
 using DiplomaGit.Application.Contracts.Documents.Models;
 
 namespace DiplomaGit.Application.Documents.Validation;
 
 internal static class DocumentObjectValidation
 {
-    internal static bool IsValid(DocumentBlock block)
+    internal static bool IsValid(DocumentBlock block, bool validateImageData = true)
     {
-        if (block is null) return true; // NotNull has its own diagnostic.
+        if (block is null)
+            return true; // NotNull has its own diagnostic.
+        // Imported opaque objects are verified against the original package by UpdateImported.
+        // Their image formats and table geometry are not restricted to the editor's creation subset.
+        if (block.SourceId is not null && block.IsReadOnly)
+            return true;
         if ((block.Type is DocumentBlockType.Table or DocumentBlockType.Image or DocumentBlockType.Footnote
-            or DocumentBlockType.TableOfContents or DocumentBlockType.PageBreak) && block.Bookmark is not null) return false;
+            or DocumentBlockType.TableOfContents or DocumentBlockType.PageBreak) && block.Bookmark is not null)
+            return false;
         if (block.Type == DocumentBlockType.Table)
             return block.Image is null && block.Text == string.Empty && block.Runs is null
                 && block.Table?.Rows is { Count: >= 1 and <= 100 } rows
@@ -21,7 +28,12 @@ internal static class DocumentObjectValidation
             if (block.Table is not null || block.Text != string.Empty || block.Runs is not null
                 || block.Image is not { } image || image.WidthMm is < 1 or > 500 || image.HeightMm is < 1 or > 500
                 || image.AltText is null || image.AltText.Length > 1000
-                || image.DataBase64 is null || image.DataBase64.Length > 2_800_000) return false;
+                || validateImageData && (image.DataBase64 is null || image.DataBase64.Length > 2_800_000))
+                return false;
+            if (!validateImageData)
+            {
+                return image.ContentType is "image/png" or "image/jpeg";
+            }
             try
             {
                 var bytes = Convert.FromBase64String(image.DataBase64);

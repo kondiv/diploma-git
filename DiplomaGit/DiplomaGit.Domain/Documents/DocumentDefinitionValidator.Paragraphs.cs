@@ -1,3 +1,4 @@
+// Проверяет допустимые параметры абзаца, шрифтов, отступов и связанных настроек оформления.
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -5,7 +6,7 @@ namespace DiplomaGit.Domain.Documents;
 
 public static partial class DocumentDefinitionValidator
 {
-    private static void ValidateParagraph(ParagraphStyleDefinition? style, string name)
+    public static void ValidateParagraph(ParagraphStyleDefinition? style, string name)
     {
         if (style is null)
             throw new ArgumentException("Стиль абзаца обязателен.", name);

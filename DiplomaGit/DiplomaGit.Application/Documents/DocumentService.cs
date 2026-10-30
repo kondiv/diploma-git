@@ -19,7 +19,10 @@ public sealed partial class DocumentService(
     IDocumentFileStorage documentFileStorage,
     IDocumentContentCodec documentContentCodec,
     IUnitOfWork unitOfWork,
-    IDocumentTemplateRepository templates) : IDocumentService
+    IDocumentTemplateRepository templates,
+    IDocumentPaginator? paginator = null,
+    IDocumentCommentRepository? commentRepository = null,
+    TimeProvider? timeProvider = null) : IDocumentService
 {
     private static readonly TimeSpan ShareLinkLifetime = TimeSpan.FromDays(7);
 
@@ -76,14 +79,15 @@ public sealed partial class DocumentService(
         if (!await CanViewAsync(context.Value, cancellationToken))
             return DocumentErrors.NotFound;
 
-        var content = await ReadContentAsync(context.Value.Document, cancellationToken);
-        if (content.IsError)
-            return content.Errors;
+        var snapshot = await ReadSnapshotAsync(context.Value.Document, cancellationToken);
+        if (snapshot.IsError)
+            return snapshot.Errors;
 
         var style = await GetDocumentStyleAsync(context.Value.Document, cancellationToken);
         return DocumentMapper.ToDetailsResponse(
             context.Value.Document,
-            content.Value,
+            snapshot.Value.Content,
+            snapshot.Value.CommitSha,
             style is null ? null : DocumentMapper.ToStyleResponse(style));
     }
 

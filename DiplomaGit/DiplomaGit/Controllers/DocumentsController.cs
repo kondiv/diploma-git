@@ -1,3 +1,4 @@
+// Принимает HTTP-запросы документов, включая загрузку и скачивание DOCX.
 using DiplomaGit.Application.Contracts.Documents.Requests;
 using DiplomaGit.Application.Contracts.Documents.Responses;
 using DiplomaGit.Application.Documents;
@@ -13,6 +14,48 @@ namespace DiplomaGit.Controllers;
 [Route("api/v1/documents")]
 public sealed class DocumentsController(IDocumentService documentService) : ControllerBase
 {
+    /// <summary>Загружает личный DOCX, создавая стиль из файла или применяя выбранный стиль.</summary>
+    /// <remarks>Для стороннего DOCX исходные колонтитулы, схемы нумерации и сложные объекты сохраняются.</remarks>
+    /// <param name="file">Документ в формате DOCX.</param>
+    /// <param name="styleId">Идентификатор доступного личного или системного стиля. Если не указан, создаётся новый стиль из файла.</param>
+    /// <param name="cancellationToken">Отмена запроса.</param>
+    [HttpPost("import")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(DocumentImportLimits.MaxFileBytes + 65536)]
+    [RequestFormLimits(MultipartBodyLengthLimit = DocumentImportLimits.MaxFileBytes + 65536)]
+    [ProducesResponseType(typeof(DocumentResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    public async Task<ActionResult<DocumentResponse>> ImportDocument(
+        IFormFile file,
+        [FromForm] Guid? styleId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (Request.Form.ContainsKey("groupId") || Request.Query.ContainsKey("groupId"))
+        {
+            return this.Problem([DocumentErrors.ImportPersonalOnly]);
+        }
+
+        if (file.Length == 0 || file.Length > DocumentImportLimits.MaxFileBytes)
+        {
+            return this.Problem([DocumentErrors.InvalidImport]);
+        }
+
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, cancellationToken);
+        var result = await documentService.ImportPersonalAsync(
+            file.FileName,
+            buffer.ToArray(),
+            styleId,
+            cancellationToken);
+        return result.IsError ? this.Problem(result.Errors)
+            : CreatedAtAction(nameof(GetDocument), new
+            {
+                documentId = result.Value.Id
+            }, result.Value);
+    }
+
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyCollection<DocumentListItemResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyCollection<DocumentListItemResponse>>> GetCreatedDocuments(
@@ -36,7 +79,10 @@ public sealed class DocumentsController(IDocumentService documentService) : Cont
 
         return CreatedAtAction(
             nameof(GetDocument),
-            new { documentId = result.Value.Id },
+            new
+            {
+                documentId = result.Value.Id
+            },
             result.Value);
     }
 

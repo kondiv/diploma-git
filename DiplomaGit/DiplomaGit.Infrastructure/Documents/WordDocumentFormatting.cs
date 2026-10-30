@@ -1,3 +1,4 @@
+// Применяет профиль оформления и записывает объекты редактора в пакет DOCX.
 using System.IO.Compression;
 using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
@@ -12,6 +13,7 @@ internal static partial class WordDocumentFormatting
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private static readonly XNamespace Rel = "http://schemas.openxmlformats.org/package/2006/relationships";
     private static readonly XNamespace Ct = "http://schemas.openxmlformats.org/package/2006/content-types";
+    private static readonly XNamespace BlockIdentity = "urn:diplomagit:block:v1";
     private const string StylePrefix = "DiplomaGit";
     private const string TextRunStyle = "DiplomaGitText";
     private const string HeadingNumberStyle = "DiplomaGitHeadingNumber";
@@ -57,11 +59,17 @@ internal static partial class WordDocumentFormatting
                 throw new InvalidOperationException("Число абзацев DOCX не совпадает с числом блоков.");
 
             var nextNumberingId = WriteParagraphs(paragraphs, blocks, style, definitions, relationships, numbering);
+            WriteBlockIdentities(document, paragraphs, blocks);
 
             WriteObjects(zip, body, paragraphs, blocks, style, relationships, definitions);
-            ApplyLayout(zip, document, style.Layout);
+            ApplyLayout(zip, document, style.Layout,
+                style.BlockStyles.Get(SemanticBlockKind.Body).Paragraph.Advanced.DefaultTabStopMm);
+            var pagination = new ServerDocumentPaginator().Calculate(content, style);
+            ApplyServerPagination(document, content, pagination);
+            ApplyNumberedSection(zip, document, relationships, pagination, style.Layout.PageNumbering);
             NormalizeOrder(document);
             NormalizeOrder(definitions);
+            NativeDocumentProfile.Store(document, definitions, style);
             WriteXmlPart(zip, "word/document.xml", document);
             WriteXmlPart(zip, "word/styles.xml", definitions);
             WriteXmlPart(zip, "word/_rels/document.xml.rels", relationships);
@@ -74,6 +82,21 @@ internal static partial class WordDocumentFormatting
             }
         }
         return stream.ToArray();
+    }
+
+    private static void WriteBlockIdentities(XDocument document, XElement[] paragraphs, DocumentBlock[] blocks)
+    {
+        if (!blocks.Any(block => block.BlockId.HasValue)) return;
+        var root = document.Root!;
+        const string prefix = "dgBlock";
+        root.SetAttributeValue(XNamespace.Xmlns + prefix, BlockIdentity.NamespaceName);
+        XNamespace compatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+        var ignored = ((string?)root.Attribute(compatibility + "Ignorable") ?? string.Empty)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries).Append(prefix).Distinct();
+        root.SetAttributeValue(compatibility + "Ignorable", string.Join(" ", ignored));
+        for (var index = 0; index < blocks.Length; index++)
+            if (blocks[index].BlockId is { } id)
+                paragraphs[index].SetAttributeValue(BlockIdentity + "id", id.ToString("N"));
     }
 
     private static string HeadingBase(DocumentBlockType type) => type switch

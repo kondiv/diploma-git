@@ -17,6 +17,16 @@ internal static partial class WordDocumentFormatting
         var body = document.Root?.Element(W + "body")
             ?? throw new InvalidDataException("DOCX body отсутствует.");
         var numbering = ReadOptionalXmlPart(archive, "word/numbering.xml");
+        foreach (var continuation in body.Elements().Where(item => item.Attribute(Pagination + "continuation") is not null).ToArray())
+        {
+            if (continuation.PreviousNode is XElement previous)
+            {
+                previous.Element(W + "pPr")?.Element(W + "sectPr")?.Remove();
+                previous.Add(continuation.Elements().Where(item => item.Name != W + "pPr").ToArray());
+                continuation.Remove();
+            }
+        }
+        body.Elements().Where(item => item.Attribute(Pagination + "sectionBoundary") is not null).Remove();
 
         var blocks = ReadBodyBlocks(archive, body, relationships, hyperlinkTargets, numbering);
         return new DocumentContent { Blocks = blocks };
@@ -93,6 +103,7 @@ internal static partial class WordDocumentFormatting
 
         return new DocumentBlock
         {
+            BlockId = ReadBlockId(paragraph),
             Type = blockType,
             Text = string.Concat(runs.Select(run => run.Text)),
             Runs = runs.Any(run => run.Link is not null || run.Bold.HasValue) ? runs : null,
@@ -220,6 +231,14 @@ internal static partial class WordDocumentFormatting
     {
         return paragraph.Elements(W + "bookmarkStart")
             .Select(bookmark => (string?)bookmark.Attribute(W + "name"))
-            .FirstOrDefault(name => name is not null && !name.StartsWith("_dg_toc_", StringComparison.Ordinal));
+            .FirstOrDefault(name => name is not null
+                && !name.StartsWith("_dg_toc_", StringComparison.Ordinal)
+                && !name.StartsWith("_dgb_", StringComparison.Ordinal));
+    }
+
+    private static Guid? ReadBlockId(XElement element)
+    {
+        var value = (string?)element.DescendantsAndSelf().Attributes(BlockIdentity + "id").FirstOrDefault();
+        return value is not null && Guid.TryParseExact(value, "N", out var id) ? id : null;
     }
 }

@@ -1,3 +1,4 @@
+// Проверяет права и сохраняет изменения документа или применяет выбранный стиль.
 using DiplomaGit.Application.Common.Interfaces;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Application.Contracts.Documents.Requests;
@@ -28,6 +29,10 @@ public sealed partial class DocumentService
         if (!await CanEditAsync(context.Value, cancellationToken))
             return DocumentErrors.Forbidden;
 
+        request = request with { Content = DocumentBlockIdentity.Ensure(request.Content) };
+        if (request.Content.Blocks.Where(block => block.BlockId.HasValue)
+            .GroupBy(block => block.BlockId!.Value).Any(group => group.Count() > 1))
+            return DocumentErrors.DuplicateBlockIds;
         var requestedStyleId = request.StyleId ?? context.Value.Document.StyleId;
         DocumentStyle? style;
         if (request.StyleId is null || request.StyleId == context.Value.Document.StyleId)
@@ -46,11 +51,30 @@ public sealed partial class DocumentService
             style = styleResult.Value;
         }
 
-        var encodedContent = documentContentCodec.Write(request.Content, style?.Definition);
+        ErrorOr<byte[]> encodedContent;
+        var imported = IsImportedDocument(context.Value.Document);
+        if (imported)
+        {
+            if (request.StyleId is not null && request.StyleId != context.Value.Document.StyleId)
+                return DocumentErrors.UnsupportedImportedEdit;
+            var original = await documentFileStorage.DownloadAsync(context.Value.Document.StorageKey!, cancellationToken);
+            if (original.IsError)
+                return original.Errors;
+            encodedContent = documentContentCodec.UpdateImported(original.Value.Content, request.Content);
+        }
+        else
+        {
+            if (request.Content.Blocks.Any(block => block.SourceId is not null || block.FormattingSourceId is not null
+                || block.IsReadOnly || block.SourceBookmarks.Count > 0))
+                return DocumentErrors.UnsupportedImportedEdit;
+            encodedContent = documentContentCodec.Write(request.Content, style?.Definition);
+        }
         if (encodedContent.IsError)
             return encodedContent.Errors;
 
-        var newStorageKey = CreateStorageKey(context.Value.Document.Id);
+        var newStorageKey = imported
+            ? CreateImportedStorageKey(context.Value.Document.Id)
+            : CreateStorageKey(context.Value.Document.Id);
         var uploadResult = await documentFileStorage.UploadAsync(
             newStorageKey,
             encodedContent.Value,
@@ -61,6 +85,13 @@ public sealed partial class DocumentService
         var previousStorageKey = context.Value.Document.StorageKey;
         var requestedTitle = request.Title ?? context.Value.Document.Title;
         context.Value.Document.Update(requestedTitle, requestedStyleId, newStorageKey);
+
+        if (commentRepository is not null)
+        {
+            var anchoredComments = await commentRepository.ListTrackedAsync(documentId, cancellationToken);
+            ReanchorComments(anchoredComments, request.Content,
+                (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime);
+        }
 
         var saveResult = await unitOfWork.SaveChangesAsync(cancellationToken);
         if (saveResult.IsError)
@@ -75,8 +106,38 @@ public sealed partial class DocumentService
 
         return new UpdateDocumentResponse
         {
+            CommitSha = HashContent(encodedContent.Value),
             UpdatedAtUtc = context.Value.Document.UpdatedAtUtc
         };
+    }
+
+    private static void ReanchorComments(
+        IReadOnlyCollection<DocumentComment> comments,
+        DocumentContent content,
+        DateTime now)
+    {
+        var blocks = content.Blocks.Where(x => x.BlockId.HasValue).ToDictionary(x => x.BlockId!.Value);
+        foreach (var comment in comments.Where(x => !x.IsAnchorStale))
+        {
+            if (!blocks.TryGetValue(comment.BlockId, out var block))
+            {
+                comment.MarkAnchorStale(now);
+                continue;
+            }
+
+            if (comment.RangeEnd <= block.Text.Length
+                && block.Text.AsSpan(comment.RangeStart, comment.RangeEnd - comment.RangeStart)
+                    .SequenceEqual(comment.SelectedTextSnapshot))
+                continue;
+
+            var first = block.Text.IndexOf(comment.SelectedTextSnapshot, StringComparison.Ordinal);
+            var unique = first >= 0
+                && block.Text.IndexOf(comment.SelectedTextSnapshot, first + 1, StringComparison.Ordinal) < 0;
+            if (unique)
+                comment.Reanchor(first, first + comment.SelectedTextSnapshot.Length, now);
+            else
+                comment.MarkAnchorStale(now);
+        }
     }
 
     public async Task<ErrorOr<DocumentDetailsResponse>> ApplyStyleAsync(
@@ -91,6 +152,9 @@ public sealed partial class DocumentService
             return DocumentErrors.NotFound;
         if (!await CanEditAsync(context.Value, cancellationToken))
             return DocumentErrors.Forbidden;
+
+        if (IsImportedDocument(context.Value.Document))
+            return DocumentErrors.UnsupportedImportedEdit;
 
         var style = await GetAllowedStyleAsync(
             request.StyleId,
@@ -136,6 +200,7 @@ public sealed partial class DocumentService
         return DocumentMapper.ToDetailsResponse(
             context.Value.Document,
             content.Value,
+            HashContent(encoded.Value),
             DocumentMapper.ToStyleResponse(style.Value));
     }
 

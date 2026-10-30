@@ -1,3 +1,4 @@
+// Формирует стили нумерации списков и маркеры заголовков для DOCX и серверного измерения.
 using System.Globalization;
 using System.IO.Compression;
 using System.Xml.Linq;
@@ -8,6 +9,15 @@ namespace DiplomaGit.Infrastructure.Documents;
 
 internal static partial class WordDocumentFormatting
 {
+    internal static string? LayoutHeadingNumber(DocumentBlock block, DocumentStyleDefinition style, int[] counters)
+    {
+        var paragraph = new XElement(W + "p", new XElement(W + "pPr"));
+        var definition = GetBlockStyle(style, block.Type);
+        WriteHeadingNumber(block, paragraph.Element(W + "pPr")!, definition.Paragraph, style.Rules.HeadingNumbering, counters);
+        var text = ReadParagraphText(paragraph);
+        return text.Length > 0 ? text : null;
+    }
+
     private static void AddNumbering(XElement numbering, int id, ListLayoutDefinition list, int start,
         ParagraphStyleDefinition paragraphStyle, string separator = ".", string suffix = "space",
         IReadOnlyList<ParagraphStyleDefinition>? levelStyles = null)
