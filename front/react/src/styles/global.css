@@ -75,6 +75,15 @@ img {
   max-width: 100%;
 }
 
+/* Комментарии к фрагментам текста (pages/editor/commentAnchors.ts): подсвечивается только выбранный текст. */
+::highlight(branched-comment) {
+  background-color: rgba(232, 184, 64, 0.28);
+}
+
+::highlight(branched-comment-active) {
+  background-color: rgba(232, 168, 32, 0.62);
+}
+
 /* Общие утилиты из макета */
 .grad-text {
   background: var(--brand-gradient);

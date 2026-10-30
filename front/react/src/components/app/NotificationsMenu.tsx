@@ -12,6 +12,7 @@ import styles from './NotificationsMenu.module.css';
 
 const TYPE_LABELS: Record<string, string> = {
   GroupInvitation: 'Приглашение в группу',
+  DocumentCommentResolved: 'Комментарий решён',
 };
 
 /** Колокольчик: журнал уведомлений с сервера, онлайн-обновления через SignalR. */

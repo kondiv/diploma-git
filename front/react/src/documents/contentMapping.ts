@@ -3,9 +3,12 @@ import type { DocumentBlock } from '../demo/types';
 import { SERVER_BLOCK_TYPE_BY_EDITOR_TYPE, EDITOR_BLOCK_TYPE_BY_SERVER_TYPE } from './blockTypes';
 import { UnsupportedBlocksError } from './UnsupportedBlocksError';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Идентификатор блока редактора — серверный `blockId`: по нему комментарии находят свой фрагмент. */
 export function toEditorBlocks(content: DocumentContent): DocumentBlock[] {
   return content.blocks.map((block) => ({
-    id: crypto.randomUUID(),
+    id: block.blockId && UUID.test(block.blockId) ? block.blockId : crypto.randomUUID(),
     type: EDITOR_BLOCK_TYPE_BY_SERVER_TYPE[block.type],
     text: block.text,
     source: block,
@@ -53,6 +56,8 @@ function toServerBlock(block: DocumentBlock): ServerBlock {
   return {
     ...block.source,
     type: SERVER_BLOCK_TYPE_BY_EDITOR_TYPE[block.type],
+    // Источник копируется при делении абзаца — идентификатор берём у самого блока, иначе сервер увидит дубликат.
+    blockId: UUID.test(block.id) ? block.id : null,
     text: block.text,
     runs: block.source ? editedRuns(block.source, block.text) : null,
     listId: isList ? block.source?.listId : null,

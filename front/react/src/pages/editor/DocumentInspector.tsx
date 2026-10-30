@@ -54,13 +54,6 @@ export function DocumentInspector({
         {canShare && <DocumentSharing documentId={documentId} />}
 
         <div className={styles.actions}>
-          <span className={styles.sideTitle}>Обсуждения</span>
-          <p className={styles.actionsHint}>
-            Здесь появятся комментарии к выделенным фрагментам. Серверное обсуждение пока недоступно.
-          </p>
-        </div>
-
-        <div className={styles.actions}>
           <span className={styles.sideTitle}>Действия</span>
           <AppButton
             size="sm"
