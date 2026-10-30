@@ -31,6 +31,7 @@ export const router = createBrowserRouter([
         ),
         errorElement: <RouteError />,
         children: [
+          { path: 'templates', lazy: page(() => import('../pages/templates/TemplatesPage').then((m) => m.TemplatesPage)) },
           { index: true, lazy: page(() => import('../pages/home/HomePage').then((m) => m.HomePage)) },
           {
             path: 'documents/new',
@@ -88,6 +89,23 @@ export const router = createBrowserRouter([
           {
             index: true,
             lazy: page(() => import('../pages/invitations/InvitationPage').then((m) => m.InvitationPage)),
+          },
+        ],
+      },
+      {
+        // Одноразовая ссылка доступа к личному документу. Активация — только по явной кнопке:
+        // повторный запрос использованной ссылки завершился бы ошибкой.
+        path: '/share/:token',
+        element: (
+          <RequireAuth>
+            <AppLayout />
+          </RequireAuth>
+        ),
+        errorElement: <RouteError />,
+        children: [
+          {
+            index: true,
+            lazy: page(() => import('../pages/share/ShareLinkPage').then((m) => m.ShareLinkPage)),
           },
         ],
       },

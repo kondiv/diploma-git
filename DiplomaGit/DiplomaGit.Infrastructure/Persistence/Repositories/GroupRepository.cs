@@ -1,6 +1,8 @@
 using DiplomaGit.Application.Contracts.Groups.Responses;
 using DiplomaGit.Application.Contracts.Users.Responses;
 using DiplomaGit.Application.Groups;
+using DiplomaGit.Application.Users.Mappings;
+using DiplomaGit.Application.Users.Models;
 using DiplomaGit.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 
@@ -120,6 +122,16 @@ public sealed class GroupRepository(AppDbContext dbContext) : IGroupRepository
     }
 
     public void Add(Group group) => dbContext.Groups.Add(group);
+
+    public async Task<IReadOnlyDictionary<Guid, PublicUserProfile>> GetMemberProfilesAsync(
+        IReadOnlyCollection<Guid> userIds,
+        CancellationToken cancellationToken = default)
+    {
+        var users = await dbContext.Users.AsNoTracking()
+            .Where(user => userIds.Contains(user.Id))
+            .ToArrayAsync(cancellationToken);
+        return users.ToDictionary(user => user.Id, UserMapper.ToPublicProfile);
+    }
 
     public void Remove(Group group) => dbContext.Groups.Remove(group);
 }

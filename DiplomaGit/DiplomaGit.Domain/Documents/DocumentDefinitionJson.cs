@@ -7,7 +7,8 @@ internal static class DocumentDefinitionJson
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
-        Converters = { new JsonStringEnumConverter() }
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
     };
 
     public static string Serialize(DocumentStyleDefinition definition)

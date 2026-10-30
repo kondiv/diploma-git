@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import logo from '../../assets/logo-240.png';
+import { BrandMark } from '../ui/BrandMark';
 import { Spinner } from './Spinner';
 import styles from './FullPageMessage.module.css';
 
@@ -16,7 +16,7 @@ export function FullPageMessage({ title, description, loading = false, children 
   return (
     <main className={`${styles.page} dot-light`}>
       <div className={styles.card}>
-        <img src={logo} alt="" className={styles.logo} />
+        <BrandMark size={52} className={styles.logo} />
         <h1 className={styles.title}>{title}</h1>
         {description && <p className={styles.description}>{description}</p>}
         {loading && <Spinner size={28} label={title} />}

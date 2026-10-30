@@ -29,8 +29,9 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         # Недоступный gateway — быстрая ошибка 502 вместо минутного ожидания (резолвер кэширует прежний адрес).
         proxy_connect_timeout 5s;
-        # Загрузка аватара до 5 МБ плюс накладные расходы multipart.
-        client_max_body_size 6m;
+        # DOCX projection includes base64 images (up to 9 MB combined) and document text.
+        # Individual file and document limits are checked by the API validators.
+        client_max_body_size 24m;
     }
 
     # SignalR-хаб уведомлений: WebSocket через тот же gateway. Соединение долгоживущее,

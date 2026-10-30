@@ -32,7 +32,8 @@ export function GroupDocumentsPanel({ group, role }: GroupDocumentsPanelProps) {
       const own = isGlobalAdmin ? new Set((await documentsApi.listCreated(signal)).map((item) => item.id)) : null;
       return { documents, own };
     },
-    [group.id, user.id, isGlobalAdmin],
+    [group.id, user.id, isGlobalAdmin, role, group.membersCanViewDocuments],
+    { sync: ['Group', 'Document'] },
   );
 
   const onlyOwn = role === 'Member' && !group.membersCanViewDocuments;

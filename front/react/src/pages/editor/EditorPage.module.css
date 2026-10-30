@@ -110,7 +110,7 @@
   border-radius: var(--radius-lg);
   background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(8px);
-  box-shadow: 0 8px 20px rgba(32, 35, 58, 0.06);
+  box-shadow: 0 8px 20px rgba(32, 46, 44, 0.06);
 }
 
 .toolGroup {
@@ -276,7 +276,7 @@
   background: #fff;
   border: 1px solid var(--border-light);
   border-radius: 6px;
-  box-shadow: 0 20px 48px rgba(32, 35, 58, 0.08);
+  box-shadow: 0 20px 48px rgba(32, 46, 44, 0.08);
 }
 
 .side {

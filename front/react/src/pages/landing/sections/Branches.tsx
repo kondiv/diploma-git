@@ -18,15 +18,15 @@ const perkIcons = {
 
 /** Узлы графа в порядке «появления» слева направо — задаёт задержку анимации. */
 const COMMITS = [
-  { cx: 20, cy: 150, fill: '#8B93BE' },
-  { cx: 160, cy: 150, fill: '#8B93BE' },
-  { cx: 210, cy: 64, fill: '#8B5CF6' },
-  { cx: 260, cy: 150, fill: '#8B93BE' },
-  { cx: 310, cy: 214, fill: '#3B82F6' },
-  { cx: 350, cy: 64, fill: '#8B5CF6' },
-  { cx: 400, cy: 150, fill: '#8B5CF6' },
-  { cx: 440, cy: 214, fill: '#3B82F6' },
-  { cx: 500, cy: 150, fill: '#3B82F6' },
+  { cx: 20, cy: 150, fill: '#8FA598' },
+  { cx: 160, cy: 150, fill: '#8FA598' },
+  { cx: 210, cy: 64, fill: '#6FB38F' },
+  { cx: 260, cy: 150, fill: '#8FA598' },
+  { cx: 310, cy: 214, fill: '#9CC5B6' },
+  { cx: 350, cy: 64, fill: '#6FB38F' },
+  { cx: 400, cy: 150, fill: '#6FB38F' },
+  { cx: 440, cy: 214, fill: '#9CC5B6' },
+  { cx: 500, cy: 150, fill: '#9CC5B6' },
   { cx: 610, cy: 150, fill: brandGradientUrl, r: 7 },
 ] as const;
 
@@ -34,7 +34,7 @@ function BranchGraph() {
   const { graph } = branches;
   return (
     <svg className={styles.graph} viewBox="0 0 640 260" role="img" aria-label="Схема веток документа">
-      <path className={styles.lineMain} d="M20,150 H610" stroke="#454A6B" strokeWidth="2.5" fill="none" />
+      <path className={styles.lineMain} d="M20,150 H610" stroke="#3B4E47" strokeWidth="2.5" fill="none" />
       <path
         className={styles.lineBranch}
         d="M160,150 C182,150 182,64 210,64 L350,64 C378,64 378,150 400,150"
@@ -46,7 +46,7 @@ function BranchGraph() {
       <path
         className={styles.lineReview}
         d="M260,150 C282,150 282,214 310,214 L440,214 C468,214 468,150 500,150"
-        stroke="#3B82F6"
+        stroke="#9CC5B6"
         strokeWidth="2.5"
         fill="none"
         opacity="0.85"
@@ -68,7 +68,7 @@ function BranchGraph() {
         className={styles.label}
         x="20"
         y="176"
-        fill="#AEB2CC"
+        fill="#A0B5A6"
         fontSize="12.5"
         fontFamily="Manrope, sans-serif"
       >
@@ -78,7 +78,7 @@ function BranchGraph() {
         className={styles.label}
         x="210"
         y="42"
-        fill="#C9B6FB"
+        fill="#B5D4B6"
         fontSize="12.5"
         fontFamily="Manrope, sans-serif"
       >
@@ -88,7 +88,7 @@ function BranchGraph() {
         className={styles.label}
         x="310"
         y="240"
-        fill="#9DC0FB"
+        fill="#9CC5B6"
         fontSize="12.5"
         fontFamily="Manrope, sans-serif"
       >
@@ -98,7 +98,7 @@ function BranchGraph() {
         className={styles.label}
         x="520"
         y="176"
-        fill="#E6E7F5"
+        fill="#E0E8DF"
         fontSize="12.5"
         fontFamily="Manrope, sans-serif"
       >

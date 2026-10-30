@@ -21,7 +21,7 @@
 .banner {
   background: var(--surface-ink);
   color: var(--text-on-dark-soft);
-  box-shadow: 0 16px 32px rgba(20, 23, 42, 0.2);
+  box-shadow: 0 16px 32px rgba(22, 33, 30, 0.2);
 }
 
 .banner strong {
@@ -39,7 +39,7 @@
 
 .bannerMuted {
   background: var(--surface-violet-soft);
-  border: 1px solid rgba(139, 92, 246, 0.3);
+  border: 1px solid color-mix(in srgb, var(--brand-violet) 30%, transparent);
   color: var(--text-body);
 }
 

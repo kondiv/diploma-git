@@ -27,11 +27,10 @@ public sealed class ClaimsCurrentIdentityProvider(IHttpContextAccessor httpConte
         if (username.IsError)
             return username.Errors;
 
-        var emailVerified = GetRequiredClaim(principal, "email_verified");
-        if (emailVerified.IsError)
-            return emailVerified.Errors;
-
-        if (!bool.TryParse(emailVerified.Value, out var isEmailVerified))
+        var verificationClaims = principal.FindAll("email_verified").ToArray();
+        var isEmailVerified = false;
+        if (verificationClaims.Length > 1 || verificationClaims.Length == 1
+            && !bool.TryParse(verificationClaims[0].Value, out isEmailVerified))
             return UserErrors.InvalidEmailVerifiedClaim;
 
         var email = principal.FindFirst("email")?.Value;

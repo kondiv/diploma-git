@@ -39,23 +39,3 @@ public sealed record DocumentStructureDefinition
             Required = true
         };
 }
-
-public sealed record DocumentSectionDefinition
-{
-    public required string Key { get; init; }
-    public required string Title { get; init; }
-    public DocumentSectionKind Kind { get; init; }
-    public bool Required { get; init; }
-    public bool Repeatable { get; init; }
-    public IReadOnlyCollection<DocumentSectionDefinition> Children { get; init; } = [];
-}
-
-public enum DocumentSectionKind
-{
-    TitlePage,
-    TableOfContents,
-    Structural,
-    Chapter,
-    Bibliography,
-    Appendix
-}

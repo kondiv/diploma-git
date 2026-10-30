@@ -8,6 +8,11 @@ namespace DiplomaGit.Infrastructure.Persistence.Repositories;
 
 public sealed class DocumentRepository(AppDbContext dbContext) : IDocumentRepository
 {
+    public async Task<bool> IsStyleInUseAsync(Guid styleId, CancellationToken cancellationToken = default) =>
+        await dbContext.Documents.AnyAsync(document => document.StyleId == styleId, cancellationToken)
+        || await dbContext.DocumentTemplates.AnyAsync(template => template.StyleId == styleId, cancellationToken);
+
+    public void RemoveStyle(DocumentStyle style) => dbContext.DocumentStyles.Remove(style);
     public Task<Document?> GetAsync(
         Guid documentId,
         bool trackChanges,

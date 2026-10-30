@@ -5,6 +5,10 @@ namespace DiplomaGit.Application.Users.Errors;
 
 public static class UserErrors
 {
+    public static Error EmailVerificationRequired => Error.Forbidden(
+        "User.EmailVerificationRequired",
+        "Подтвердите email и обновите сессию, чтобы создавать группы и отправлять приглашения.");
+
     public static Error Unauthenticated => Error.Unauthorized(
         "User.Unauthenticated",
         "Для выполнения операции необходимо войти в систему.");

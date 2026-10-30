@@ -47,10 +47,13 @@ func registerBackendRoutes(r chi.Router, proxy http.Handler) {
 		// DocumentStylesController, GroupDocumentStylesController and DocumentShareLinksController.
 		{"GET", "/v1/documents", "user"},
 		{"POST", "/v1/documents", "user"},
+		{"POST", "/v1/documents/import", "user"},
 		{"GET", "/v1/documents/{documentId}", "user"},
 		{"PUT", "/v1/documents/{documentId}", "user"},
 		{"DELETE", "/v1/documents/{documentId}", "user"},
 		{"GET", "/v1/documents/{documentId}/file", "user"},
+		{"GET", "/v1/documents/{documentId}/layout", "user"},
+		{"POST", "/v1/documents/{documentId}/layout", "user"},
 		{"PUT", "/v1/documents/{documentId}/style", "user"},
 		{"GET", "/v1/documents/{documentId}/users", "user"},
 		{"POST", "/v1/documents/{documentId}/share-links", "user"},
@@ -61,6 +64,11 @@ func registerBackendRoutes(r chi.Router, proxy http.Handler) {
 		{"GET", "/v1/document-styles", "user"},
 		{"POST", "/v1/document-styles", "user"},
 		{"PUT", "/v1/document-styles/{styleId}", "user"},
+		{"DELETE", "/v1/document-styles/{styleId}", "user"},
+		{"GET", "/v1/document-templates", "user"},
+		{"POST", "/v1/document-templates", "user"},
+		{"PUT", "/v1/document-templates/{templateId}", "user"},
+		{"POST", "/v1/groups/{groupId}/document-templates", "user"},
 		{"POST", "/v1/groups/{groupId}/document-styles", "user"},
 	}
 	for _, route := range routes {

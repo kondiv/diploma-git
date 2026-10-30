@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type DependencyList } from 'react';
+import { subscribeStateChanges, type StateChangeKind } from './stateSync';
+import { ApiError } from './client';
 
 interface QueryState<T> {
   data: T | undefined;
@@ -7,6 +9,8 @@ interface QueryState<T> {
 }
 
 interface QueryOptions {
+  /** Invalidate read models after a server event; editors opt out to preserve local input. */
+  sync?: StateChangeKind[];
   /**
    * Показывать прежние данные, пока загружаются данные для новых зависимостей.
    * Подходит для поиска по тому же списку; для другого ресурса (другая группа, документ)
@@ -32,6 +36,22 @@ export function useApiQuery<T>(
   const keepPreviousRef = useRef(options.keepPreviousData ?? false);
   keepPreviousRef.current = options.keepPreviousData ?? false;
   const lastReloadKey = useRef(reloadKey);
+  const syncRef = useRef(options.sync);
+  syncRef.current = options.sync;
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = subscribeStateChanges((kind) => {
+      const kinds = syncRef.current;
+      if (!kinds?.length || (kind !== 'Reconnect' && !kinds.includes(kind))) return;
+      // Coalesce bursts, with a fixed deadline so a busy group cannot postpone refresh forever.
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        setReloadKey((key) => key + 1);
+      }, 150);
+    });
+    return () => { unsubscribe(); clearTimeout(timer); };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -47,7 +67,11 @@ export function useApiQuery<T>(
         if (!controller.signal.aborted) setState({ data, error: undefined, isLoading: false });
       })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) setState((previous) => ({ ...previous, error, isLoading: false }));
+        if (!controller.signal.aborted) setState((previous) => ({
+          data: error instanceof ApiError && (error.status === 403 || error.status === 404) ? undefined : previous.data,
+          error,
+          isLoading: false,
+        }));
       });
 
     return () => controller.abort();

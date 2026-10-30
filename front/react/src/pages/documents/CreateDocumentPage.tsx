@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { errorMessage } from '../../api/client';
 import { DOCUMENT_TITLE_MAX_LENGTH, documentsApi, stylesApi } from '../../api/documents';
+import { templatesApi } from '../../api/documentTemplates';
 import { usersApi } from '../../api/users';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useCurrentUser } from '../../auth/currentUserContext';
@@ -23,13 +24,16 @@ export function CreateDocumentPage() {
   const toast = useToast();
   const [searchParams] = useSearchParams();
 
-  const groups = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id]);
-  const styleList = useApiQuery((signal) => stylesApi.list(signal), []);
+  const groups = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id], { sync: ['Group'] });
 
   const [title, setTitle] = useState('');
   const [touched, setTouched] = useState(false);
   const [space, setSpace] = useState(searchParams.get('group') ?? PERSONAL);
-  // `null` — стиль по умолчанию сервера (системный ГОСТ).
+  const styleList = useApiQuery((signal) => space === PERSONAL ? stylesApi.list(signal) : stylesApi.listForGroup(space, signal), [space]);
+  // Без явного выбора используем стиль шаблона или системный профиль.
+  const templates = useApiQuery((signal) => templatesApi.list(space === PERSONAL ? null : space, signal), [space]);
+  const [templateId, setTemplateId] = useState('');
+  const selectedTemplate = templates.data?.find((template) => template.id === templateId && (space === PERSONAL ? template.groupId === null : template.groupId === space));
   const [styleId, setStyleId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -41,12 +45,13 @@ export function CreateDocumentPage() {
       ? `Не длиннее ${TITLE_MAX_LENGTH} символов.`
       : null;
   const selectedGroup = groups.data?.find((group) => group.groupId === space);
-  // Групповой документ может использовать системный, личный или стиль этой группы.
+  // Групповой документ использует системный профиль или независимый стиль этой группы.
   const availableStyles = (styleList.data ?? []).filter(
-    (style) => style.isSystem || style.groupId === null || style.groupId === selectedGroup?.groupId,
+    (style) => style.isSystem || (space === PERSONAL ? style.groupId === null : style.groupId === selectedGroup?.groupId),
   );
-  const effectiveStyleId = availableStyles.some((style) => style.id === styleId) ? styleId : null;
   const defaultStyleId = availableStyles.find((style) => style.isSystem)?.id ?? null;
+  const effectiveStyleId = availableStyles.some((style) => style.id === styleId)
+    ? styleId : selectedTemplate?.styleId ?? defaultStyleId;
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -57,8 +62,8 @@ export function CreateDocumentPage() {
     setSubmitError(null);
     try {
       const document = selectedGroup
-        ? await documentsApi.createForGroup(selectedGroup.groupId, trimmed, effectiveStyleId)
-        : await documentsApi.create(trimmed, effectiveStyleId);
+        ? await documentsApi.createForGroup(selectedGroup.groupId, trimmed, effectiveStyleId, selectedTemplate?.id ?? null)
+        : await documentsApi.create(trimmed, effectiveStyleId, selectedTemplate?.id ?? null);
       toast.show(`Файл «${document.title}» создан.`);
       navigate(`/app/documents/${document.id}`);
     } catch (reason) {
@@ -73,7 +78,7 @@ export function CreateDocumentPage() {
         back={{ to: '/app', label: 'Мои файлы' }}
         eyebrow="Новая работа"
         title="Создание документа"
-        description="Документ сохраняется на сервере в формате DOCX. Структуру разделов задаёт шаблон по умолчанию."
+        description="Документ сохраняется на сервере в формате DOCX. Выберите сохранённую структуру или начните с пустой работы."
       />
 
       <div className={styles.layout}>
@@ -110,7 +115,7 @@ export function CreateDocumentPage() {
                 id={id}
                 aria-describedby={describedBy}
                 value={space}
-                onChange={(event) => setSpace(event.target.value)}
+                onChange={(event) => { setSpace(event.target.value); setStyleId(null); setTemplateId(''); }}
               >
                 <option value={PERSONAL}>Личное пространство</option>
                 {(groups.data ?? []).map((group) => (
@@ -123,6 +128,15 @@ export function CreateDocumentPage() {
           </Field>
         </Panel>
 
+        <Panel title="Шаблон структуры" actions={<AppButton to="/app/templates" size="sm">Настроить шаблоны</AppButton>}>
+          {templates.error != null && <p role="alert">{errorMessage(templates.error)}</p>}
+          <Field label="Начальная структура">{(id) => <Select id={id} value={selectedTemplate?.id ?? ''} onChange={(event) => setTemplateId(event.target.value)}>
+            <option value="">Без шаблона</option>{templates.data?.filter((template) => space === PERSONAL ? template.groupId === null : template.groupId === space)
+              .map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+          </Select>}</Field>
+          {selectedTemplate && <><p>Шаблон задаёт структуру. Стиль оформления можно выбрать ниже.</p><ol>{selectedTemplate.structure.sections.filter((section) => section.kind !== 'TitlePage')
+            .map((section) => <li key={section.key}>{section.title}</li>)}</ol></>}
+        </Panel>
         <Panel
           title="Стиль оформления"
           description="Поля страницы, шрифты и отступы применяются к DOCX на сервере при каждом сохранении."
@@ -140,7 +154,7 @@ export function CreateDocumentPage() {
           {styleList.error ? <p className={styles.styleError}>{errorMessage(styleList.error)}</p> : null}
           <div className={styles.styles} role="radiogroup" aria-label="Стиль оформления">
             {availableStyles.map((style) => {
-              const checked = (effectiveStyleId ?? defaultStyleId) === style.id;
+              const checked = effectiveStyleId === style.id;
               return (
                 <label key={style.id} className={checked ? styles.styleActive : styles.style}>
                   <input
@@ -148,7 +162,7 @@ export function CreateDocumentPage() {
                     name="style"
                     value={style.id}
                     checked={checked}
-                    onChange={() => setStyleId(style.isSystem ? null : style.id)}
+                    onChange={() => setStyleId(style.id)}
                     className={styles.radio}
                   />
                   <span className={styles.radioMark} aria-hidden="true" />

@@ -30,6 +30,9 @@ public sealed class CollaborationService(
         CancellationToken cancellationToken = default) =>
         RunAsync<InvitationResponse>(async user =>
         {
+            if (!user.EmailVerified)
+                return Users.Errors.UserErrors.EmailVerificationRequired;
+
             var managed = await ManageAsync(groupId, user, cancellationToken);
             if (managed.IsError)
                 return managed.Errors;
@@ -72,6 +75,9 @@ public sealed class CollaborationService(
         CancellationToken cancellationToken = default) =>
         RunAsync<InvitationResponse>(async user =>
         {
+            if (!user.EmailVerified)
+                return Users.Errors.UserErrors.EmailVerificationRequired;
+
             var managed = await ManageAsync(groupId, user, cancellationToken);
             if (managed.IsError)
                 return managed.Errors;

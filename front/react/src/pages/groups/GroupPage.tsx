@@ -42,7 +42,7 @@ export function GroupPage() {
   const navigate = useNavigate();
   const toast = useToast();
 
-  const query = useApiQuery((signal) => groupsApi.get(groupId, signal), [groupId]);
+  const query = useApiQuery((signal) => groupsApi.get(groupId, signal), [groupId], { sync: ['Group'] });
   const [dialog, setDialog] = useState<PendingDialog>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -189,7 +189,7 @@ export function GroupPage() {
 
               return (
                 <li key={member.userId} className={styles.member}>
-                  <Avatar name={member.name} avatarUrl={isSelf ? user.avatarUrl : null} size={44} />
+                  <Avatar name={member.name} avatarUrl={isSelf ? user.avatarUrl : member.avatarUrl} size={44} />
                   <div className={styles.memberInfo}>
                     <span className={styles.memberName}>
                       {member.name}

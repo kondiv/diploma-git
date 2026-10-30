@@ -37,7 +37,7 @@
 }
 
 .darkViolet {
-  background: rgba(139, 92, 246, 0.2);
+  background: color-mix(in srgb, var(--brand-violet) 20%, transparent);
   color: var(--accent-on-dark-violet);
   font-size: 11px;
   padding: 4px 10px;

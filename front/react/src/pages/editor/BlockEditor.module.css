@@ -6,9 +6,9 @@
 
 .block {
   position: relative;
-  min-height: 1.5em;
+  min-height: 1lh;
   /* Горизонтальные отступы задаёт стиль элемента (inline), поэтому здесь только вертикальный зазор */
-  padding: 1px 0;
+  padding: 0;
   border-radius: 4px;
   outline: none;
   white-space: pre-wrap;
@@ -30,7 +30,7 @@
 
 .block:empty::after {
   content: attr(data-placeholder);
-  color: #b4b7cc;
+  color: #a3ada6;
   font-weight: 400;
   font-style: normal;
   text-transform: none;
@@ -38,22 +38,22 @@
 }
 
 .block:hover {
-  background: rgba(139, 92, 246, 0.04);
+  background: rgb(var(--editor-active-rgb, 139 92 246) / 0.04);
 }
 
 .active,
 .active:hover {
-  background: rgba(139, 92, 246, 0.07);
+  background: rgb(var(--editor-active-rgb, 139 92 246) / 0.07);
 }
 
 /* Фрагмент с открытым комментарием — подчёркнут, как на макете */
 .commented {
-  background: linear-gradient(90deg, rgba(139, 92, 246, 0.12), rgba(59, 130, 246, 0.1));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--brand-violet) 12%, transparent), color-mix(in srgb, var(--brand-blue) 10%, transparent));
   box-shadow: inset 2px 0 0 var(--brand-violet);
 }
 
 .highlighted {
-  background: rgba(139, 92, 246, 0.2) !important;
+  background: color-mix(in srgb, var(--brand-violet) 20%, transparent) !important;
   box-shadow: inset 3px 0 0 var(--brand-primary);
 }
 
@@ -67,7 +67,7 @@
   padding: 16px;
   border: 1.5px dashed var(--border-dashed);
   border-radius: 8px;
-  background: repeating-linear-gradient(45deg, #faf8ff, #faf8ff 10px, #f4f7ff 10px, #f4f7ff 20px);
+  background: repeating-linear-gradient(45deg, #f7faf5, #f7faf5 10px, #f1f5ef 10px, #f1f5ef 20px);
   font-family: var(--font-body);
   font-size: 13px;
   color: var(--text-muted);

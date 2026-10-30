@@ -33,6 +33,7 @@ export function InvitationPage() {
   const query = useApiQuery(
     (signal) => invitationsApi.get(invitationId, signal),
     [invitationId, user.id, user.emailVerified],
+    { sync: ['Invitation', 'Group'] },
   );
 
   /** После подтверждения email в Keycloak нужен новый access token и обновлённый профиль. */

@@ -1,0 +1,20 @@
+[
+  {
+    "name": "saved-document",
+    "blocks": 9,
+    "xmlParts": 14,
+    "equal": true
+  },
+  {
+    "name": "rich-document",
+    "blocks": 21,
+    "xmlParts": 14,
+    "equal": true
+  },
+  {
+    "name": "landscape",
+    "blocks": 21,
+    "xmlParts": 14,
+    "equal": true
+  }
+]

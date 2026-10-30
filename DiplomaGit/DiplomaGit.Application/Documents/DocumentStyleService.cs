@@ -118,6 +118,28 @@ public sealed class DocumentStyleService(
         return await SaveAsync(style, cancellationToken);
     }
 
+    public async Task<ErrorOr<Success>> DeleteAsync(Guid styleId, CancellationToken cancellationToken = default)
+    {
+        var user = await currentUserProvider.GetAsync(cancellationToken);
+        if (user.IsError) return user.Errors;
+
+        var style = await documentRepository.GetStyleAsync(styleId, true, cancellationToken);
+        if (style is null || style.IsSystem) return DocumentErrors.StyleNotFound;
+
+        if (style.GroupId is { } groupId)
+        {
+            var group = await groupRepository.GetAsync(groupId, user.Value.Id, false, cancellationToken);
+            if (group is null || !group.Group.EnsureCanManage(user.Value.Id)) return DocumentErrors.Forbidden;
+        }
+        else if (style.CreatedByUserId != user.Value.Id) return DocumentErrors.StyleNotFound;
+
+        if (await documentRepository.IsStyleInUseAsync(styleId, cancellationToken)) return DocumentErrors.StyleInUse;
+        documentRepository.RemoveStyle(style);
+        var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (saved.IsError) unitOfWork.ClearTrackedChanges();
+        return saved;
+    }
+
     private async Task<ErrorOr<DocumentStyleResponse>> SaveAsync(
         DocumentStyle style,
         CancellationToken cancellationToken)

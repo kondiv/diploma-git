@@ -28,11 +28,12 @@ export function ProfilePage() {
   const [avatarBusy, setAvatarBusy] = useState<'upload' | 'delete' | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
 
-  const groups = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id]);
+  const groups = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id], { sync: ['Group'] });
   // Входящие приглашения доступны только с подтверждённым email.
   const invitations = useApiQuery(
     (signal) => (user.emailVerified ? invitationsApi.listIncoming(signal) : Promise.resolve([])),
     [user.id, user.emailVerified],
+    { sync: ['Invitation', 'Group'] },
   );
   const pendingInvitations = (invitations.data ?? []).filter((invitation) => invitation.status === 'Pending');
 
