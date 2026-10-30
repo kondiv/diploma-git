@@ -5,6 +5,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -73,15 +74,21 @@ func Load() (*Config, error) {
 		}
 	}
 
-	rps, err := strconv.ParseFloat(getEnv("RATE_LIMIT_RPS", "1"), 64)
+	rps, err := strconv.ParseFloat(getEnv("RATE_LIMIT_RPS", "10"), 64)
 	if err != nil {
 		return nil, fmt.Errorf("invalid RATE_LIMIT_RPS: %w", err)
 	}
+	if rps <= 0 || math.IsNaN(rps) || math.IsInf(rps, 0) {
+		return nil, fmt.Errorf("RATE_LIMIT_RPS must be a finite positive number")
+	}
 	cfg.RateLimitRPS = rps
 
-	burst, err := strconv.Atoi(getEnv("RATE_LIMIT_BURST", "5"))
+	burst, err := strconv.Atoi(getEnv("RATE_LIMIT_BURST", "30"))
 	if err != nil {
 		return nil, fmt.Errorf("invalid RATE_LIMIT_BURST: %w", err)
+	}
+	if burst <= 0 {
+		return nil, fmt.Errorf("RATE_LIMIT_BURST must be positive")
 	}
 	cfg.RateLimitBurst = burst
 

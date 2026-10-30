@@ -25,6 +25,7 @@ services:
       VITE_USE_POLLING: "true"
       # Dev-сервер Vite проксирует /api на gateway внутри сети compose
       API_PROXY_TARGET: http://gateway:8080
+      VITE_OIDC_AUTHORITY: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/myrealm
     healthcheck:
       disable: true
 

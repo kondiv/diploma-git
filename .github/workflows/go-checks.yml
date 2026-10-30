@@ -1,0 +1,52 @@
+name: Gateway Go checks
+
+on:
+  push:
+    paths:
+      - 'authgateway/**'
+      - '.github/workflows/**'
+      - 'myrealm.json'
+      - 'front/react/keycloak/**'
+      - 'compose*.yaml'
+  pull_request:
+    paths:
+      - 'authgateway/**'
+      - '.github/workflows/**'
+      - 'myrealm.json'
+      - 'front/react/keycloak/**'
+      - 'compose*.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go-checks:
+    name: Gateway tests and vet
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: authgateway
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        id: setup
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: authgateway/go.mod
+          cache-dependency-path: authgateway/go.sum
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run tests including HTTP contracts
+        run: go test -count=1 ./...
+
+      - name: Run go vet
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: go vet ./...
