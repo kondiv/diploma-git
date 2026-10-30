@@ -1,37 +1,37 @@
-/* Страницы входа Keycloak в стиле BranchEd. Токены повторяют front/react/src/styles/tokens.css. */
+/* Страницы входа Keycloak в стиле BranchEd. Токены повторяют front/react/src/styles/tokens.css (зелёная тема приложения). */
 :root {
-  --font-body: 'Manrope', 'Segoe UI', system-ui, sans-serif;
-  --font-heading: 'Space Grotesk', 'Segoe UI', sans-serif;
-  --brand-violet: #8b5cf6;
-  --brand-blue: #3b82f6;
-  --brand-primary: #7b4fec;
-  --brand-primary-hover: #6338d6;
-  --brand-gradient: linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
+  --font-body: 'Golos Text', 'Segoe UI', system-ui, sans-serif;
+  --font-heading: 'Golos Text', 'Segoe UI', system-ui, sans-serif;
+  --brand-violet: #287363;
+  --brand-blue: #538477;
+  --brand-primary: #287363;
+  --brand-primary-hover: #1f5e50;
+  --brand-gradient: linear-gradient(135deg, #287363 0%, #478773 100%);
   --surface-white: #ffffff;
-  --surface-card: #fbfaff;
-  --surface-violet-soft: #f1ecfe;
-  --surface-app: #f4f4fa;
-  --surface-dark: #14172a;
-  --border-light: #e6e6f2;
-  --text-primary: #20233a;
-  --text-secondary: #5b5f79;
-  --text-body: #454a63;
-  --text-muted: #767c99;
+  --surface-card: #fbfcfa;
+  --surface-violet-soft: #eaf2e9;
+  --surface-app: #f4f5f2;
+  --surface-dark: #202e2c;
+  --border-light: #e3e8e0;
+  --text-primary: #263431;
+  --text-secondary: #65736b;
+  --text-body: #41534a;
+  --text-muted: #829087;
   --text-on-dark: #ffffff;
-  --text-on-dark-muted: #c7cae0;
-  --accent-on-dark: #b79cfa;
+  --text-on-dark-muted: #b8c4bf;
+  --accent-on-dark: #acceb0;
   --danger: #dc2626;
   --danger-soft: #fef2f2;
   --warning: #b45309;
   --warning-soft: #fffbeb;
   --success-strong: #15803d;
   --success-soft: #f0fdf4;
-  --info-soft: #eaf1fe;
-  --radius-sm: 9px;
-  --radius-md: 12px;
-  --radius-xl: 22px;
-  --shadow-cta: 0 12px 28px rgba(123, 79, 236, 0.32);
-  --shadow-card: 0 16px 32px rgba(32, 35, 58, 0.08);
+  --info-soft: #edf3ed;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-xl: 14px;
+  --shadow-cta: 0 10px 24px rgba(40, 115, 99, 0.26);
+  --shadow-card: 0 16px 32px rgba(32, 46, 44, 0.08);
 }
 
 *,
@@ -107,7 +107,7 @@ h2 {
   position: absolute;
   border-radius: 50%;
   filter: blur(70px);
-  opacity: 0.55;
+  opacity: 0.35;
   pointer-events: none;
 }
 
@@ -139,10 +139,23 @@ h2 {
   gap: 12px;
 }
 
-.bd-logo img {
+/* Знак BranchEd — как в боковой панели приложения (components/ui/BrandMark). */
+.bd-mark {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
   height: 40px;
-  width: auto;
-  display: block;
+  border: 1.5px solid #6b8b7d;
+  border-radius: 10px;
+  color: #b5d4b6;
+  transform: rotate(-7deg);
+}
+
+.bd-logo-compact .bd-mark {
+  border-color: color-mix(in srgb, var(--brand-primary) 55%, transparent);
+  background: var(--surface-violet-soft);
+  color: var(--brand-primary);
 }
 
 .bd-wordmark {
@@ -199,9 +212,10 @@ h2 {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--brand-gradient)
+  background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")
-    center / 13px no-repeat;
+      center / 13px no-repeat,
+    var(--brand-gradient);
 }
 
 .bd-main {
@@ -211,7 +225,7 @@ h2 {
   justify-content: center;
   gap: 20px;
   padding: 48px 24px;
-  background-image: radial-gradient(rgba(123, 79, 236, 0.09) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(40, 115, 99, 0.08) 1px, transparent 1px);
   background-size: 22px 22px;
 }
 
@@ -311,13 +325,13 @@ textarea.bd-input {
 }
 
 .bd-input:hover {
-  border-color: #d3d0ec;
+  border-color: #cbd5c8;
 }
 
 .bd-input:focus {
   outline: none;
   border-color: var(--brand-violet);
-  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.16);
+  box-shadow: 0 0 0 4px rgba(40, 115, 99, 0.16);
 }
 
 .bd-input[aria-invalid='true'] {

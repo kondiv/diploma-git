@@ -11,6 +11,8 @@ import {
   BranchIcon,
   CommitIcon,
   ExportIcon,
+  ListIcon,
+  SettingsIcon,
 } from '../../components/icons';
 import type { BlockType, DocumentBlock } from '../../demo/types';
 import type { DocumentAccess } from '../../documents/access';
@@ -50,9 +52,11 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
   const [gone, setGone] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [inspectorOpen, setInspectorOpen] = useState(() => window.matchMedia('(min-width: 1051px)').matches);
-  // Панель документа (доступ, обсуждения, действия) свёрнута: в правой колонке по умолчанию видна структура.
+  // Структура работы — колонка слева от листа; на узком экране открывается поверх по кнопке.
+  const [outlineOpen, setOutlineOpen] = useState(() => window.matchMedia('(min-width: 1051px)').matches);
+  // Панель документа (доступ, обсуждения, действия) выезжает поверх листа и не занимает место.
   const [panelOpen, setPanelOpen] = useState(false);
+  const closePanel = useCallback(() => setPanelOpen(false), []);
   const [linkText, setLinkText] = useState('');
   const [pendingObject, setPendingObject] = useState<ServerBlock | null>(null);
   const [linkUrl, setLinkUrl] = useState('');
@@ -65,7 +69,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
   const readOnly = forbidden || gone || applyingStyle;
   useEffect(() => {
     const media = window.matchMedia('(min-width: 1051px)');
-    const resize = () => setInspectorOpen(media.matches);
+    const resize = () => setOutlineOpen(media.matches);
     media.addEventListener('change', resize);
     return () => media.removeEventListener('change', resize);
   }, []);
@@ -321,8 +325,13 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
           </span>
         </div>
         <div className={styles.fileActions}>
-          <AppButton size="sm" variant="ghost" aria-expanded={inspectorOpen} onClick={() => setInspectorOpen(!inspectorOpen)}>
-            {inspectorOpen ? 'Скрыть структуру' : 'Структура и действия'}
+          <AppButton size="sm" variant="ghost" icon={<ListIcon size={15} stroke="currentColor" />}
+            aria-expanded={outlineOpen} aria-controls="document-outline" onClick={() => setOutlineOpen(!outlineOpen)}>
+            Структура
+          </AppButton>
+          <AppButton size="sm" variant="ghost" icon={<SettingsIcon size={15} stroke="currentColor" />}
+            aria-expanded={panelOpen} aria-controls="document-panel" onClick={() => setPanelOpen(!panelOpen)}>
+            Панель документа
           </AppButton>
           <AppButton
             size="sm"
@@ -382,7 +391,35 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         onUpdateContents={updateContents}
       />
 
-      <div className={`${styles.workspace} ${inspectorOpen ? '' : styles.workspaceWide}`}>
+      <div className={`${styles.workspace} ${outlineOpen ? '' : styles.workspaceWide}`}>
+        <aside id="document-outline" className={`${styles.side} ${outlineOpen ? styles.sideOpen : styles.sideClosed}`}
+          aria-label="Структура работы">
+          <div className={styles.inspectorHeader}>
+            <strong>Структура работы</strong>
+            <button type="button" aria-label="Скрыть структуру работы" onClick={() => setOutlineOpen(false)}>×</button>
+          </div>
+          <nav className={styles.outline}>
+          {headings.length === 0 ? (
+            <p className={styles.outlineEmpty}>Добавьте заголовки — они появятся здесь.</p>
+          ) : (
+            <ul className={styles.outlineList}>
+              {headings.map((heading) => (
+                <li key={heading.id}>
+                  <button
+                    type="button"
+                    className={heading.id === activeBlockId ? styles.outlineItemActive : styles.outlineItem}
+                    data-level={heading.type.slice(-1)}
+                    onClick={() => controllerRef.current?.focusBlock(heading.id)}
+                  >
+                    <span className={styles.outlineText}>{heading.text || 'Без названия'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </nav>
+        </aside>
+
         <PagedDocument definition={assignedStyle?.definition}>
           {blocks.length === 0 && readOnly ? (
             <p className={styles.outlineEmpty}>Документ пуст.</p>
@@ -405,32 +442,10 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         <DocumentInspector
           documentId={details.id}
           canShare={access.own && !access.groupId}
-          inspectorOpen={inspectorOpen}
-          panelOpen={panelOpen}
+          open={panelOpen}
           readOnly={readOnly}
-          onClose={() => setInspectorOpen(false)}
-          onTogglePanel={() => setPanelOpen(!panelOpen)}
-          onDelete={() => setConfirmDelete(true)}
-          outline={<nav className={styles.outline} aria-label="Структура работы">
-          {headings.length === 0 ? (
-            <p className={styles.outlineEmpty}>Добавьте заголовки — они появятся здесь.</p>
-          ) : (
-            <ul className={styles.outlineList}>
-              {headings.map((heading) => (
-                <li key={heading.id}>
-                  <button
-                    type="button"
-                    className={heading.id === activeBlockId ? styles.outlineItemActive : styles.outlineItem}
-                    data-level={heading.type.slice(-1)}
-                    onClick={() => controllerRef.current?.focusBlock(heading.id)}
-                  >
-                    <span className={styles.outlineText}>{heading.text || 'Без названия'}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </nav>}
+          onClose={closePanel}
+          onDelete={() => { setPanelOpen(false); setConfirmDelete(true); }}
         />
       </div>
 

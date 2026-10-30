@@ -15,7 +15,7 @@
     <link rel="icon" type="image/png" href="${url.resourcesPath}/img/favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <#if properties.styles?has_content>
         <#list properties.styles?split(' ') as style>
             <link href="${url.resourcesPath}/${style}" rel="stylesheet" />
@@ -53,7 +53,7 @@
     <aside class="bd-brand" aria-hidden="true">
         <div class="bd-brand-inner">
             <div class="bd-logo">
-                <img src="${url.resourcesPath}/img/logo.png" alt="" />
+                <span class="bd-mark"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M18 8.6a7 7 0 0 1-7 7"/></svg></span>
                 <span class="bd-wordmark">Branch<span class="bd-grad-text">Ed</span></span>
             </div>
             <p class="bd-eyebrow">Курсовые · дипломные · выпускные работы</p>
@@ -69,7 +69,7 @@
     <main class="bd-main">
         <div id="kc-header" class="${properties.kcHeaderClass!}">
             <div class="bd-logo bd-logo-compact">
-                <img src="${url.resourcesPath}/img/logo.png" alt="" />
+                <span class="bd-mark"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M18 8.6a7 7 0 0 1-7 7"/></svg></span>
                 <span class="bd-wordmark">Branch<span class="bd-grad-text">Ed</span></span>
             </div>
         </div>
