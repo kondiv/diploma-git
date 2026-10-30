@@ -28,10 +28,12 @@ public static partial class DocumentMapper
     public static DocumentDetailsResponse ToDetailsResponse(
         Document source,
         DocumentContent content,
+        string commitSha,
         DocumentStyleResponse? style = null) => new()
         {
             Id = source.Id,
             Title = source.Title,
+            CommitSha = commitSha,
             StyleId = source.StyleId,
             Style = style,
             Content = content

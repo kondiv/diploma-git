@@ -5,6 +5,9 @@ namespace DiplomaGit.Application.Contracts.Documents.Models;
 
 public sealed record DocumentBlock
 {
+    /// <summary>Stable server identifier used by text comments.</summary>
+    public Guid? BlockId { get; init; }
+
     /// <summary>Серверный идентификатор элемента исходного импортированного DOCX.</summary>
     public string? SourceId
     {

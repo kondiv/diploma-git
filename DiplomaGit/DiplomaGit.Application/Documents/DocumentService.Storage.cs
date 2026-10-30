@@ -14,6 +14,24 @@ namespace DiplomaGit.Application.Documents;
 
 public sealed partial class DocumentService
 {
+    private async Task<ErrorOr<DocumentSnapshot>> ReadSnapshotAsync(
+        Document document,
+        CancellationToken cancellationToken)
+    {
+        if (document.StorageKey is null)
+            return new DocumentSnapshot(new DocumentContent(), HashContent([]));
+        var storedFile = await documentFileStorage.DownloadAsync(document.StorageKey, cancellationToken);
+        
+        if (storedFile.IsError) 
+            return storedFile.Errors;
+        
+        var content = documentContentCodec.Read(storedFile.Value.Content);
+        return content.IsError
+            ? content.Errors 
+               : new DocumentSnapshot(
+            DocumentBlockIdentity.Ensure(content.Value), HashContent(storedFile.Value.Content));
+    }
+
     private async Task<ErrorOr<DocumentContent>> ReadContentAsync(
         Document document,
         CancellationToken cancellationToken)
@@ -24,9 +42,9 @@ public sealed partial class DocumentService
         var storedFile = await documentFileStorage.DownloadAsync(
             document.StorageKey,
             cancellationToken);
-        return storedFile.IsError
-            ? storedFile.Errors
-            : documentContentCodec.Read(storedFile.Value.Content);
+        if (storedFile.IsError)
+            return storedFile.Errors;
+        return documentContentCodec.Read(storedFile.Value.Content);
     }
 
     private static string CreateStorageKey(Guid documentId) =>
@@ -40,4 +58,9 @@ public sealed partial class DocumentService
             .ToArray());
         return $"{safeTitle}.docx";
     }
+
+    private static string HashContent(byte[] content) =>
+        Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
+
+    private sealed record DocumentSnapshot(DocumentContent Content, string CommitSha);
 }

@@ -99,9 +99,9 @@ public sealed partial class DocumentService
         CancellationToken cancellationToken,
         DocumentContent? initialContent = null)
     {
-        var encodedContent = documentContentCodec.Write(
-            initialContent ?? DiplomaGit.Application.Documents.DocumentContentFactory.AcademicDraft(),
-            style?.Definition);
+        var content = DocumentBlockIdentity.Ensure(
+            initialContent ?? DiplomaGit.Application.Documents.DocumentContentFactory.AcademicDraft());
+        var encodedContent = documentContentCodec.Write(content, style?.Definition);
         if (encodedContent.IsError)
             return encodedContent.Errors;
 

@@ -103,6 +103,7 @@ internal static partial class WordDocumentFormatting
 
         return new DocumentBlock
         {
+            BlockId = ReadBlockId(paragraph),
             Type = blockType,
             Text = string.Concat(runs.Select(run => run.Text)),
             Runs = runs.Any(run => run.Link is not null || run.Bold.HasValue) ? runs : null,
@@ -230,6 +231,14 @@ internal static partial class WordDocumentFormatting
     {
         return paragraph.Elements(W + "bookmarkStart")
             .Select(bookmark => (string?)bookmark.Attribute(W + "name"))
-            .FirstOrDefault(name => name is not null && !name.StartsWith("_dg_toc_", StringComparison.Ordinal));
+            .FirstOrDefault(name => name is not null
+                && !name.StartsWith("_dg_toc_", StringComparison.Ordinal)
+                && !name.StartsWith("_dgb_", StringComparison.Ordinal));
+    }
+
+    private static Guid? ReadBlockId(XElement element)
+    {
+        var value = (string?)element.DescendantsAndSelf().Attributes(BlockIdentity + "id").FirstOrDefault();
+        return value is not null && Guid.TryParseExact(value, "N", out var id) ? id : null;
     }
 }

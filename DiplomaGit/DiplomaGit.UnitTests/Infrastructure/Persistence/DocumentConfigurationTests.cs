@@ -17,6 +17,7 @@ public sealed class DocumentConfigurationTests
         var document = context.Model.FindEntityType(typeof(Document))!;
         var template = context.Model.FindEntityType(typeof(DocumentTemplate))!;
         var style = context.Model.FindEntityType(typeof(DocumentStyle))!;
+        var comment = context.Model.FindEntityType(typeof(DocumentComment))!;
 
         Assert.Equal("text", document.FindProperty(nameof(Document.StorageKey))!.GetColumnType());
         Assert.Equal("jsonb", document.FindProperty(nameof(Document.ContentJson))!.GetColumnType());
@@ -24,6 +25,7 @@ public sealed class DocumentConfigurationTests
         Assert.Equal("jsonb", style.FindProperty(nameof(DocumentStyle.FormattingJson))!.GetColumnType());
         Assert.Null(template.FindProperty(nameof(DocumentTemplate.IsSystem)));
         Assert.Null(style.FindProperty(nameof(DocumentStyle.IsSystem)));
+        Assert.Equal("deleted_at_utc", comment.FindProperty(nameof(DocumentComment.DeletedAtUtc))!.GetColumnName());
 
         var templateReference = Assert.Single(document.GetForeignKeys(),
             fk => fk.PrincipalEntityType == template);
@@ -72,7 +74,8 @@ public sealed class DocumentConfigurationTests
                      typeof(DocumentTemplate),
                      typeof(DocumentStyle),
                      typeof(DocumentShareLink),
-                     typeof(DocumentUserAccess)
+                     typeof(DocumentUserAccess),
+                     typeof(DocumentComment)
                  })
         {
             var entity = model.FindEntityType(type)!;

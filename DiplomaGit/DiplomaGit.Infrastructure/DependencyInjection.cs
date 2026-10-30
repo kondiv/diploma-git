@@ -52,6 +52,7 @@ public static class DependencyInjection
         services.AddScoped<IAvatarDeletionRepository, AvatarDeletionRepository>();
         services.AddScoped<IGroupRepository, GroupRepository>();
         services.AddScoped<IDocumentRepository, DocumentRepository>();
+        services.AddScoped<IDocumentCommentRepository, DocumentCommentRepository>();
         services.AddScoped<IDocumentTemplateRepository, DocumentTemplateRepository>();
         services.AddScoped<IInvitationRepository, InvitationRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
