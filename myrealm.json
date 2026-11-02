@@ -32,10 +32,10 @@
   "registrationAllowed": true,
   "registrationEmailAsUsername": false,
   "rememberMe": false,
-  "verifyEmail": false,
+  "verifyEmail": true,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
-  "resetPasswordAllowed": false,
+  "resetPasswordAllowed": true,
   "editUsernameAllowed": false,
   "bruteForceProtected": false,
   "permanentLockout": false,
@@ -725,14 +725,14 @@
       "alwaysDisplayInConsole": false,
       "clientAuthenticatorType": "client-secret",
       "redirectUris": [
-        "http://localhost:5173/*",
-        "http://localhost:4000/*",
-        "http://localhost:3000/*"
+        "${FRONTEND_DEV_ORIGIN}/auth/callback",
+        "${FRONTEND_ORIGIN}/auth/callback",
+        "${FRONTEND_ALT_ORIGIN}/auth/callback"
       ],
       "webOrigins": [
-        "http://localhost:5173",
-        "http://localhost:4000",
-        "http://localhost:3000"
+        "${FRONTEND_DEV_ORIGIN}",
+        "${FRONTEND_ORIGIN}",
+        "${FRONTEND_ALT_ORIGIN}"
       ],
       "notBefore": 0,
       "bearerOnly": false,
@@ -746,7 +746,7 @@
       "protocol": "openid-connect",
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:5173/*##http://localhost:4000/*##http://localhost:3000/*"
+        "post.logout.redirect.uris": "${FRONTEND_DEV_ORIGIN}/##${FRONTEND_ORIGIN}/##${FRONTEND_ALT_ORIGIN}/"
       },
       "fullScopeAllowed": true,
       "defaultClientScopes": [
@@ -1498,7 +1498,17 @@
     "xXSSProtection": "1; mode=block",
     "strictTransportSecurity": "max-age=31536000; includeSubDomains"
   },
-  "smtpServer": {},
+  "smtpServer": {
+    "host": "${SMTP_HOST}",
+    "port": "${SMTP_PORT}",
+    "from": "${SMTP_FROM}",
+    "fromDisplayName": "${SMTP_FROM_DISPLAY_NAME}",
+    "auth": "true",
+    "starttls": "true",
+    "ssl": "false",
+    "user": "${SMTP_USER}",
+    "password": "${SMTP_PASSWORD}"
+  },
   "eventsEnabled": false,
   "eventsListeners": [
     "jboss-logging"

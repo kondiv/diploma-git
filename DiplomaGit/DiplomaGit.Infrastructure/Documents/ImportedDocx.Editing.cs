@@ -51,7 +51,7 @@ internal static partial class ImportedDocx
     {
         var contentChanged = updated.Text != previous.Text
             || updated.Type != previous.Type
-            || updated.Image != previous.Image
+            || !EquivalentImages(updated.Image, previous.Image)
             || !EquivalentTables(updated.Table, previous.Table);
         var captionChanged = updated.Caption != previous.Caption
             || updated.CaptionPrefix != previous.CaptionPrefix;
@@ -61,6 +61,13 @@ internal static partial class ImportedDocx
             throw new InvalidDataException("Сложный объект доступен только для чтения.");
         }
     }
+
+    private static bool EquivalentImages(DocumentImage? first, DocumentImage? second) =>
+        first is null || second is null ? first is null && second is null
+        : first.DataBase64 == second.DataBase64 && first.ContentType == second.ContentType
+          && first.AltText == second.AltText
+          && decimal.Round(first.WidthMm, 4) == decimal.Round(second.WidthMm, 4)
+          && decimal.Round(first.HeightMm, 4) == decimal.Round(second.HeightMm, 4);
 
     private static XElement CreateImportedParagraph(
         ImportedDocxPackage package,

@@ -46,6 +46,59 @@ public sealed class DocxImportTests
     }
 
     [Fact]
+    public void SelectedStyleDoesNotDuplicateExistingPageBreakBeforeHeading()
+    {
+        var source = RewritePart(ExternalDocxFixture.Create(), "word/document.xml", document =>
+        {
+            var body = document.Root!.Element(W + "body")!;
+            var section = body.Element(W + "sectPr")!;
+            section.AddBeforeSelf(
+                new XElement(W + "p",
+                    new XElement(W + "pPr", new XElement(W + "pStyle", new XAttribute(W + "val", "Heading1"))),
+                    new XElement(W + "r", new XElement(W + "br", new XAttribute(W + "type", "page")))),
+                new XElement(W + "p",
+                    new XElement(W + "pPr", new XElement(W + "pStyle", new XAttribute(W + "val", "Heading1"))),
+                    new XElement(W + "r", new XElement(W + "t", "ВВЕДЕНИЕ"))),
+                new XElement(W + "p",
+                    new XElement(W + "pPr", new XElement(W + "pStyle", new XAttribute(W + "val", "Heading1"))),
+                    new XElement(W + "r", new XElement(W + "t", "СЛЕДУЮЩАЯ ГЛАВА"))));
+        });
+        var imported = codec.Import(source).Value;
+
+        var result = codec.ApplyImportedStyle(imported, DocumentStyleDefinition.Gost7322017());
+
+        Assert.False(result.IsError);
+        var paragraphs = Part(result.Value.Content, "word/document.xml").Root!.Element(W + "body")!
+            .Elements(W + "p").TakeLast(3).ToArray();
+        Assert.Equal("0", (string?)paragraphs[0].Element(W + "pPr")!.Element(W + "pageBreakBefore")?.Attribute(W + "val"));
+        Assert.Equal("0", (string?)paragraphs[1].Element(W + "pPr")!.Element(W + "pageBreakBefore")?.Attribute(W + "val"));
+        Assert.Equal("1", (string?)paragraphs[2].Element(W + "pPr")!.Element(W + "pageBreakBefore")?.Attribute(W + "val"));
+        Assert.NotNull(paragraphs[0].Descendants(W + "br")
+            .SingleOrDefault(element => (string?)element.Attribute(W + "type") == "page"));
+    }
+
+    [Fact]
+    public void SelectedStylePreservesNestedListIndentInSavedDocx()
+    {
+        var source = RewritePart(ExternalDocxFixture.Create(), "word/document.xml", document =>
+        {
+            var item = document.Descendants(W + "p").Single(p => p.Element(W + "pPr")?.Element(W + "numPr") is not null);
+            var nested = new XElement(item);
+            nested.Descendants(W + "ilvl").Single().SetAttributeValue(W + "val", 1);
+            item.AddAfterSelf(nested);
+        });
+        var imported = codec.Import(source).Value;
+        var result = codec.ApplyImportedStyle(imported, DocumentStyleDefinition.Gost7322017());
+        Assert.False(result.IsError);
+        var items = Part(result.Value.Content, "word/document.xml").Descendants(W + "p")
+            .Where(p => p.Element(W + "pPr")?.Element(W + "numPr") is not null).ToArray();
+        var first = decimal.Parse(items[0].Element(W + "pPr")!.Element(W + "ind")!.Attribute(W + "start")!.Value, System.Globalization.CultureInfo.InvariantCulture);
+        var second = decimal.Parse(items[1].Element(W + "pPr")!.Element(W + "ind")!.Attribute(W + "start")!.Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(second > first);
+        Assert.NotNull(items[1].Element(W + "pPr")!.Element(W + "ind")!.Attribute(W + "hanging"));
+    }
+
+    [Fact]
     public void ListingCaptionStaysWithFollowingCodeTableWithoutRewritingItsStyle()
     {
         var source = RewritePart(ExternalDocxFixture.Create(), "word/document.xml", document =>
@@ -69,6 +122,25 @@ public sealed class DocxImportTests
         var after = Part(saved.Value, "word/document.xml").Descendants(W + "tbl").First();
         Assert.True(XNode.DeepEquals(before, after));
         Assert.True(XNode.DeepEquals(before.PreviousNode, after.PreviousNode));
+    }
+
+    [Fact]
+    public void TableCaptionStaysWithFollowingImportedTable()
+    {
+        var source = RewritePart(ExternalDocxFixture.Create(), "word/document.xml", document =>
+        {
+            var table = document.Descendants(W + "tbl").First();
+            table.AddBeforeSelf(new XElement(W + "p",
+                new XElement(W + "r", new XElement(W + "t", "Таблица 2.1 - Результаты"))));
+        });
+
+        var imported = codec.Import(source).Value.Content;
+        var projection = codec.Read(imported).Value;
+
+        var caption = projection.Blocks.Single(block => block.Text.StartsWith("Таблица 2.1", StringComparison.Ordinal));
+        Assert.True(caption.KeepWithNextBlock);
+        Assert.Equal(DocumentBlockType.Table, projection.Blocks.ElementAt(
+            projection.Blocks.ToList().IndexOf(caption) + 1).Type);
     }
 
     [Fact]
@@ -107,7 +179,7 @@ public sealed class DocxImportTests
                      xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
                      xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
                   <w:pPr><w:jc w:val="center"/></w:pPr>
-                  <w:r><w:drawing><wp:inline><wp:extent cx="3600000" cy="5400000"/>
+                  <w:r><w:drawing><wp:inline><wp:extent cx="3600001" cy="5400001"/>
                     <a:graphic><a:graphicData><a:blip r:embed="picture"/></a:graphicData></a:graphic>
                   </wp:inline></w:drawing></w:r>
                 </w:p>
@@ -137,7 +209,11 @@ public sealed class DocxImportTests
         var imported = codec.Import(stream.ToArray()).Value.Content;
         var projection = codec.Read(imported).Value;
         var block = projection.Blocks.First();
-        var saved = codec.UpdateImported(imported, projection);
+        var browserBlocks = projection.Blocks.Select(item => item.Image is null ? item : item with
+        {
+            Image = item.Image with { WidthMm = (decimal)(double)(3600001m / 36000m), HeightMm = (decimal)(double)(5400001m / 36000m) }
+        }).ToArray();
+        var saved = codec.UpdateImported(imported, projection with { Blocks = browserBlocks });
 
         Assert.Equal(DocumentBlockType.Image, block.Type);
         Assert.Equal(100m, block.Image!.WidthMm);
@@ -214,7 +290,10 @@ public sealed class DocxImportTests
         Assert.True(entries[0].DottedLeader);
         Assert.Equal(12.7m, entries[1].Formatting.LeftIndentMm);
         Assert.False(saved.IsError);
-        Assert.True(XNode.DeepEquals(Part(imported, "word/document.xml").Descendants(W + "sdt").First(),
+        var importedContents = Part(imported, "word/document.xml").Descendants(W + "sdt").First();
+        Assert.Contains(importedContents.Descendants(W + "tab"),
+            tab => (string?)tab.Attribute(W + "val") == "right");
+        Assert.True(XNode.DeepEquals(importedContents,
             Part(saved.Value, "word/document.xml").Descendants(W + "sdt").First()));
     }
 

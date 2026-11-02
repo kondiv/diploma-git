@@ -11,7 +11,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: "5000"
       Jwt__Authority: http://keycloak:8080/realms/myrealm
-      Jwt__Issuer: http://localhost:8081/realms/myrealm
+      Jwt__Issuer: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/myrealm
       Jwt__Audience: my-gateway-client
       Jwt__RequireHttpsMetadata: "false"
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=diplomagit;Username=diplomagit;Password=diplomagit"
@@ -82,10 +82,19 @@ services:
     environment:
       KEYCLOAK_ADMIN: admin
       KEYCLOAK_ADMIN_PASSWORD: admin
-      KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HTTP_PORT: 8080
       KC_HEALTH_ENABLED: "true"
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_FROM_DISPLAY_NAME: ${SMTP_FROM_DISPLAY_NAME:-DiplomaGit}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:4000}
+      FRONTEND_DEV_ORIGIN: ${FRONTEND_DEV_ORIGIN:-http://localhost:5173}
+      FRONTEND_ALT_ORIGIN: ${FRONTEND_ALT_ORIGIN:-http://localhost:3000}
     ports:
       - "8081:8080"
     volumes:
@@ -109,13 +118,13 @@ services:
     environment:
       APP_ENV: development
       PORT: 8080
-      KEYCLOAK_ISSUER_URL: http://localhost:8081/realms/myrealm
+      KEYCLOAK_ISSUER_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/myrealm
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/myrealm/protocol/openid-connect/certs
       KEYCLOAK_AUDIENCE: my-gateway-client
       BACKEND_URL: http://diplomagit:5000
-      ALLOWED_ORIGINS: http://localhost:4000
-      RATE_LIMIT_RPS: "2"
-      RATE_LIMIT_BURST: "10"
+      ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:4000},${FRONTEND_DEV_ORIGIN:-http://localhost:5173},${FRONTEND_ALT_ORIGIN:-http://localhost:3000}
+      RATE_LIMIT_RPS: "${RATE_LIMIT_RPS:-10}"
+      RATE_LIMIT_BURST: "${RATE_LIMIT_BURST:-30}"
     depends_on:
       keycloak:
         condition: service_healthy
@@ -130,6 +139,8 @@ services:
       context: front/react
       dockerfile: Dockerfile
       target: final
+      args:
+        VITE_OIDC_AUTHORITY: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/myrealm
     ports:
       - "4000:80"
     depends_on:

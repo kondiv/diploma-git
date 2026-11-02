@@ -12,8 +12,5 @@ public sealed record FormulaLayoutDefinition
     public int BlankLinesBefore { get; init; } = 1;
     public int BlankLinesAfter { get; init; } = 1;
 
-    public static FormulaLayoutDefinition Gost => new()
-    {
-        Numbering = CounterDefinition.WithinSection
-    };
+    public static FormulaLayoutDefinition Gost => DocumentStyleDefinition.Gost7322017().BlockStyles.Get(SemanticBlockKind.Formula).Formula!;
 }

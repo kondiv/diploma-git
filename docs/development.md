@@ -30,6 +30,29 @@ dotnet build --configuration Release
 
 CI выполняет те же restore/build/test для изменений внутри `DiplomaGit/**`.
 
+### Go Gateway: проверки GW-6
+
+Workflow `.github/workflows/go-checks.yml` запускается на push и pull request при
+изменении `authgateway/**`, workflows, `myrealm.json`, `front/react/keycloak/**`
+или `compose*.yaml`. Предусмотрен ручной запуск `workflow_dispatch`.
+Версия Go берётся из `authgateway/go.mod`, ключ кэша зависимостей — из `go.sum`.
+
+Из каталога `authgateway` выполняются `go mod download`, `go test -count=1 ./...`
+и `go vet ./...`. Отключение кэша результатов тестов обеспечивает выполнение
+HTTP-контрактов на каждом запуске. Ошибка тестов или vet делает job неуспешным;
+vet выполняется и после падения тестов, если установка Go прошла успешно.
+
+Используется полный checkout: тест конфигурации Keycloak читает realm и SPA-клиент
+за пределами Go-модуля. Тестовые JWKS и backend поднимаются внутри тестов;
+Docker, настоящий Keycloak, SMTP, база и production-секреты не требуются.
+Это проверка контрактов и конфигурации, а не сквозная приёмка GW-3.
+
+Проверка в PR называется `Gateway tests and vet`. Workflow сам не меняет правила
+защиты main. Если проверку сделать обязательной, нужно учитывать фильтры paths:
+для PR без подходящих файлов workflow не запускается. Сборка Docker остаётся
+отдельной проверкой и не заменяет Go-тесты. Фактический запуск в GitHub можно
+подтвердить после публикации изменений; локальный успех его не заменяет.
+
 ### Конфигурация пользовательского модуля
 
 Backend принимает внешнюю идентичность только из самостоятельно проверенного JWT. Секция `Jwt` содержит `Authority` для discovery/JWKS, ожидаемые `Issuer` и `Audience`, а также `RequireHttpsMetadata`. Для локального HTTP Keycloak последний параметр может быть `false`; в production он должен оставаться `true`. В контейнерной конфигурации `Authority` может указывать на внутренний адрес Keycloak, тогда как `Issuer` обязан точно совпадать со значением `iss` в токене. Gateway всегда передаёт исходный заголовок `Authorization` дальше, сохраняет `/api/v1/...` и удаляет все клиентские `X-User-*`. Настройка `FORWARD_ORIGINAL_TOKEN` удалена. Compose задаёт внутренние адреса discovery/JWKS Keycloak и общий публичный issuer; audience в mapper, Gateway и backend равна `my-gateway-client`. Применение ролей и профиля к существующему realm описано в [документации Gateway](../authgateway/internal/docs/keycloak-integration.md). В Development интерфейс Scalar позволяет вручную указать Keycloak access token без префикса `Bearer`; запросы к endpoint'ам с `[Authorize]` получают заголовок `Authorization: Bearer <token>`.
@@ -250,3 +273,5 @@ SignalR: подключаться через gateway к `/api/v1/notifications/h
 Миграция: `20261005_000521_invitations_and_notifications.sql`. Ранее подготовленный пустой скрипт `20261004_234134_create_group_invitations.sql` оставлен без изменений.
 
 По решению владельца для этого локального среза используется один корректный скрипт `20261005_000521_invitations_and_notifications.sql`: он сразу создаёт `lifetime integer` с возможностью NULL и ограничением 1–30. Переходная миграция удалена. Изменения ещё не выпущенной локальной схемы приглашений вносятся в этот скрипт. Если прежняя версия уже применена, для проверки нужна чистая/пересозданная локальная БД: DbUp не запускает повторно скрипт с уже записанным именем. Автоматического преобразования старых данных нет. Клиент передаёт число/null вместо прежнего строкового срока.
+
+Регистрация, подтверждение email, восстановление пароля, SMTP, адреса окружения и параметры rate limiting: [инструкция GW-2](email-verification.md). Для существующего realm изменения применяются через Admin Console без удаления тома; frontend callback ограничен `/auth/callback`.

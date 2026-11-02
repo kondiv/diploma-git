@@ -67,6 +67,7 @@ internal static partial class ImportedDocx
         }
         KeepImagesWithCaptions(blocks);
         KeepListingCaptionsWithCode(blocks);
+        KeepTableCaptionsWithTables(blocks);
         if (package.Document.Descendants(W + "sectPr").Count() > 1)
             warnings.Add("В документе несколько секций. Их параметры сохранены в файле; предпросмотр использует параметры последней секции.");
         if (package.Body.Descendants(W + "headerReference").Any() || package.Body.Descendants(W + "footerReference").Any())

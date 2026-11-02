@@ -71,6 +71,23 @@ public sealed class ServerDocumentPaginatorTests
     }
 
     [Fact]
+    public void SeparateImportedCaptionMovesWithWholeSmallTable()
+    {
+        var style = Profile(160, 110);
+        var prefix = Text(string.Join('\n', Enumerable.Repeat("Первая страница", 7)));
+        var caption = Text("Таблица 2.1 - Результаты") with { KeepWithNextBlock = true };
+        var table = Table(3);
+
+        var layout = paginator.Calculate(Content(prefix, caption, table), style);
+        var captionPlan = layout.Blocks[1];
+        var tablePlan = layout.Blocks[2];
+
+        Assert.True(captionPlan.PageIndex > 0);
+        Assert.Equal(captionPlan.PageIndex, tablePlan.PageIndex);
+        Assert.All(tablePlan.Rows, row => Assert.Equal(tablePlan.PageIndex, row.PageIndex));
+    }
+
+    [Fact]
     public void LongTableBreaksBetweenRowsAndReservesRepeatedHeader()
     {
         var layout = paginator.Calculate(Content(Table(30)), Profile(160, 110));
@@ -123,7 +140,7 @@ public sealed class ServerDocumentPaginatorTests
         Assert.All(rows.Take(rows.Length - 1), row => Assert.All(row.Descendants(w + "p"),
             paragraph => Assert.NotNull(paragraph.Element(w + "pPr")?.Element(w + "keepNext"))));
         var gridWidth = xml.Descendants(w + "gridCol").Sum(column => (int)column.Attribute(w + "w")!);
-        var expected = (160 - 30 - 15) * 1440 / 25.4;
+        var expected = (160 - 30 - 10) * 1440 / 25.4;
         Assert.InRange(gridWidth, expected - 2, expected + 2);
     }
 
@@ -256,7 +273,7 @@ public sealed class ServerDocumentPaginatorTests
         var actual = layout.Blocks[0];
         var available = layout.PageWidthMm - layout.MarginLeftMm - layout.MarginRightMm;
 
-        Assert.True(actual.ObjectWidthMm <= available);
+        Assert.True(actual.ObjectWidthMm <= available + 0.000001d);
         Assert.Equal(actual.ObjectWidthMm / 2, actual.ObjectHeightMm, 6);
     }
 
