@@ -16,6 +16,7 @@ internal static partial class ImportedDocx
 
         foreach (var paragraph in package.Body.Descendants(W + "p").ToArray())
         {
+            if (paragraph.Ancestors().Any(IsContentsObject)) continue;
             var block = ReadParagraph(paragraph, resolver, relationships, numbering);
             var kind = paragraph.Ancestors(W + "tc").Any()
                 ? SemanticBlockKind.TableCell
@@ -23,10 +24,28 @@ internal static partial class ImportedDocx
             var blockStyle = style.BlockStyles.Styles.FirstOrDefault(item => item.Kind == kind)
                 ?? WordDocumentFormatting.GetBlockStyle(style, block.Type);
             var paragraphStyle = blockStyle.Paragraph;
+            var previousSibling = paragraph.ElementsBeforeSelf().LastOrDefault();
+            var followsExplicitPageBreak = previousSibling?.Name == W + "p"
+                && HasTrailingPageBreak(previousSibling);
+            if (paragraphStyle.PageBreakBefore
+                && (IsStandalonePageBreak(paragraph) || followsExplicitPageBreak))
+            {
+                paragraphStyle = paragraphStyle with { PageBreakBefore = false };
+            }
             var runs = paragraph.Descendants(W + "r").ToArray();
             var boldRuns = runs.ToDictionary(run => run, run => resolver.Paragraph(paragraph, run).Bold);
 
             WordDocumentFormatting.ApplyImportedParagraph(paragraph, paragraphStyle);
+            // Нумерация исходного файла сохраняется; её отступы нельзя заменять обычным абзацем.
+            if (block.ListLevel is { } level && blockStyle.List is { } list)
+            {
+                var properties = paragraph.Element(W + "pPr")!;
+                properties.Elements(W + "ind").Remove();
+                properties.Add(new XElement(W + "ind",
+                    new XAttribute(W + "left", Math.Round((list.LeftIndentMm + (level - 1) * list.LevelIndentStepMm) * 1440 / 25.4m)),
+                    new XAttribute(W + "hanging", Math.Round(list.HangingIndentMm * 1440 / 25.4m))));
+                WordDocumentFormatting.NormalizeImportedProperties(properties);
+            }
             foreach (var run in runs)
             {
                 var runStyle = paragraphStyle with { Bold = paragraphStyle.Bold || boldRuns[run] };

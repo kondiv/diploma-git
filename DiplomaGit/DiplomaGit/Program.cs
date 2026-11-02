@@ -1,5 +1,6 @@
 using DiplomaGit;
 using DiplomaGit.Infrastructure;
+using DiplomaGit.Infrastructure.Documents;
 using DiplomaGit.Logging;
 using DiplomaGit.OpenApi;
 using DiplomaGit.Notifications;
@@ -15,6 +16,7 @@ builder.Services
     .AddPresentation(builder.Configuration);
 
 var app = builder.Build();
+await app.Services.SynchronizeSystemDocumentStyleAsync();
 
 app.UseStructuredRequestLogging();
 

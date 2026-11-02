@@ -47,7 +47,7 @@ internal static partial class WordDocumentFormatting
                 new XElement(W + "lvlText", new XAttribute(W + "val", marker)),
                 new XElement(W + "lvlJc", new XAttribute(W + "val", "left")),
                 new XElement(W + "pPr", new XElement(W + "ind",
-                    new XAttribute(W + "left", MillimetersToTwips(list.LeftIndentMm + index * 12.5m)),
+                    new XAttribute(W + "left", MillimetersToTwips(list.LeftIndentMm + index * list.LevelIndentStepMm)),
                     new XAttribute(W + "hanging", MillimetersToTwips(list.HangingIndentMm)))), runProperties));
         }
         
@@ -90,7 +90,7 @@ internal static partial class WordDocumentFormatting
         properties.Element(W + "numPr")?.Remove();
         properties.Element(W + "ind")?.Remove();
         properties.Add(new XElement(W + "ind",
-            new XAttribute(W + "left", MillimetersToTwips(list.LeftIndentMm + (level - 1) * 12.5m)),
+            new XAttribute(W + "left", MillimetersToTwips(list.LeftIndentMm + (level - 1) * list.LevelIndentStepMm)),
             new XAttribute(W + "right", MillimetersToTwips(rightIndentMm)),
             new XAttribute(W + "hanging", MillimetersToTwips(list.HangingIndentMm))));
         

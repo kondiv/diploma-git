@@ -7,6 +7,20 @@ namespace DiplomaGit.UnitTests.Domain.Documents;
 public sealed class DocumentModelTests
 {
     [Fact]
+    public void GostJsonProducesIndependentValidatedSnapshots()
+    {
+        var first = DocumentStyleDefinition.Gost7322017();
+        var second = DocumentStyleDefinition.Gost7322017();
+        DocumentDefinitionValidator.Validate(first);
+        Assert.NotSame(first.BlockStyles.Styles, second.BlockStyles.Styles);
+        Assert.Equal(12.5m, first.BlockStyles.Get(SemanticBlockKind.NumberedList).List!.LevelIndentStepMm);
+        Assert.Equal(TableLayoutDefinition.Gost, first.BlockStyles.Get(SemanticBlockKind.Table).Table);
+        var changed = first with { Layout = first.Layout with { Page = first.Layout.Page with { MarginLeftMm = 42 } } };
+        Assert.Equal(42, changed.Layout.Page.MarginLeftMm);
+        Assert.Equal(30, second.Layout.Page.MarginLeftMm);
+    }
+
+    [Fact]
     public void AdditionalHeadingLevelsAreOptionalAndTheirSettingsSurviveSerialization()
     {
         var definition = DocumentStyleDefinition.Gost7322017();
@@ -244,8 +258,28 @@ public sealed class DocumentModelTests
     public void GostStyleContainsEverySupportedSemanticBlockAndSectionOverride()
     {
         var definition = DocumentStyleDefinition.Gost7322017();
+        var heading1 = definition.BlockStyles.Get(SemanticBlockKind.Heading1).Paragraph;
+        var heading2 = definition.BlockStyles.Get(SemanticBlockKind.Heading2).Paragraph;
+        var figureCaption = definition.BlockStyles.Get(SemanticBlockKind.FigureCaption).Paragraph;
+        var tableCaption = definition.BlockStyles.Get(SemanticBlockKind.TableCaption).Paragraph;
+        var tableHeader = definition.BlockStyles.Get(SemanticBlockKind.TableHeader).Paragraph;
+        var table = definition.BlockStyles.Get(SemanticBlockKind.Table).Table!;
 
         Assert.Equal(DocumentStyleDefinition.CurrentSchemaVersion, definition.SchemaVersion);
+        Assert.Equal(10, definition.Layout.Page.MarginRightMm);
+        Assert.Equal(12.7m, definition.Layout.HeaderFooter.FooterDistanceMm);
+        Assert.Equal(3, definition.Layout.PageNumbering.StartAt);
+        Assert.True(definition.Layout.PageNumbering.ShowOnFirstPage);
+        Assert.Equal(18, heading1.FontSizePt);
+        Assert.Equal(16, heading2.FontSizePt);
+        Assert.Equal(8.47m, heading2.SpaceBeforeMm);
+        Assert.Equal(12, figureCaption.FontSizePt);
+        Assert.True(figureCaption.Bold);
+        Assert.True(tableCaption.Italic);
+        Assert.Equal(10, tableHeader.FontSizePt);
+        Assert.True(tableHeader.Bold);
+        Assert.Equal(1, table.BorderWidthPt);
+        Assert.Equal(TableWidthMode.Fixed, table.WidthMode);
         Assert.Equal(
             Enum.GetValues<SemanticBlockKind>().Where(kind => kind <= SemanticBlockKind.TitlePage).Order(),
             definition.BlockStyles.Styles.Select(style => style.Kind).Order());
