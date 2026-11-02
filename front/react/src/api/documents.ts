@@ -1,6 +1,7 @@
 import { apiDownload, apiRequest } from './client';
 import type {
   DocumentAccessLevel,
+  DocumentComment,
   DocumentContent,
   DocumentDetails,
   DocumentListItem,
@@ -12,7 +13,7 @@ import type {
   DocumentUserAccess,
 } from './models/documents';
 export type * from './models/documents';
-export { DOCUMENT_TITLE_MAX_LENGTH } from './models/documents';
+export { COMMENT_SELECTION_MAX_LENGTH, COMMENT_TEXT_MAX_LENGTH, DOCUMENT_TITLE_MAX_LENGTH } from './models/documents';
 
 const documentPath = (documentId: string) => `/api/v1/documents/${documentId}`;
 
@@ -42,7 +43,7 @@ export const documentsApi = {
    * Ревизий нет: при параллельной записи сохраняется последняя версия (см. DOC-10).
    */
   update: (documentId: string, input: { title?: string; styleId?: string; content: DocumentContent }) =>
-    apiRequest<{ updated_at_utc: string }>(documentPath(documentId), { method: 'PUT', body: input }),
+    apiRequest<{ updated_at_utc: string; commitSha: string }>(documentPath(documentId), { method: 'PUT', body: input }),
 
   applyStyle: (documentId: string, styleId: string) =>
     apiRequest<DocumentDetails>(`${documentPath(documentId)}/style`, { method: 'PUT', body: { styleId } }),
@@ -70,6 +71,25 @@ export const documentsApi = {
   /** Активирует ссылку: текущий пользователь получает доступ, ссылка становится использованной. */
   claimShareLink: (token: string) =>
     apiRequest<DocumentShareLinkClaim>(`/api/v1/document-share-links/${encodeURIComponent(token)}/claim`),
+};
+
+/** `/api/v1/documents/{id}/comments` — комментарии к фрагментам текста. */
+export const commentsApi = {
+  list: (documentId: string, signal?: AbortSignal) =>
+    apiRequest<DocumentComment[]>(`${documentPath(documentId)}/comments`, { signal }),
+
+  /** `commitSha` — версия, которую видит пользователь; если документ с тех пор сохранён, сервер ответит 409. */
+  create: (documentId: string, input: { commitSha: string; blockId: string; rangeStart: number; rangeEnd: number; text: string }) =>
+    apiRequest<DocumentComment>(`${documentPath(documentId)}/comments`, { method: 'POST', body: input }),
+
+  resolve: (documentId: string, commentId: string) =>
+    apiRequest<DocumentComment>(`${documentPath(documentId)}/comments/${commentId}/resolve`, { method: 'POST' }),
+
+  reopen: (documentId: string, commentId: string) =>
+    apiRequest<DocumentComment>(`${documentPath(documentId)}/comments/${commentId}/reopen`, { method: 'POST' }),
+
+  remove: (documentId: string, commentId: string) =>
+    apiRequest<void>(`${documentPath(documentId)}/comments/${commentId}`, { method: 'DELETE' }),
 };
 
 /** Токен из API-адреса `.../document-share-links/{token}/claim`. */

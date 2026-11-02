@@ -36,6 +36,27 @@ export function StyleEditorPage() {
   return <StyleEditor key={style.id} stored={style} canEdit={canEdit} onSaved={(saved) => query.setData({ memberships, style: saved })} />;
 }
 
+/** Группы элементов оформления по назначению — для навигации редактора стиля. */
+const ELEMENT_GROUPS: { label: string; match: (key: string) => boolean }[] = [
+  { label: 'Страница', match: (key) => key === 'layout' || key === 'TitlePage' },
+  { label: 'Текст', match: (key) => ['Body', 'Note', 'inlineStyles'].includes(key) },
+  { label: 'Заголовки', match: (key) => key === 'StructuralHeading' || /^Heading\d$/.test(key) },
+  { label: 'Списки', match: (key) => /List$/.test(key) || key === 'BibliographyItem' },
+  { label: 'Содержание', match: (key) => key.startsWith('TocEntry') },
+  { label: 'Рисунки и таблицы', match: (key) => key.startsWith('Figure') || key.startsWith('Table') },
+  { label: 'Формулы и сноски', match: (key) => key.startsWith('Formula') || key === 'Footnote' },
+  { label: 'Приложения', match: (key) => key.startsWith('Appendix') },
+  { label: 'Документ', match: () => true },
+];
+
+function groupTabs<T extends { key: string }>(tabs: T[]) {
+  const rest = [...tabs];
+  return ELEMENT_GROUPS.map((group) => ({
+    label: group.label,
+    tabs: rest.filter((tab) => group.match(tab.key)).map((tab) => rest.splice(rest.indexOf(tab), 1)[0]),
+  })).filter((group) => group.tabs.length > 0);
+}
+
 function StyleEditor({ stored, canEdit, onSaved }: { stored: DocumentStyle; canEdit: boolean; onSaved: (style: DocumentStyle) => void }) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -99,10 +120,12 @@ function StyleEditor({ stored, canEdit, onSaved }: { stored: DocumentStyle; canE
     {readOnly && <p className={styles.readonly}>{stored.isSystem ? 'Системный профиль защищён. Создайте копию для своих настроек.' : 'Изменение недоступно. Можно создать личную копию.'}</p>}
     {formError && <p className={styles.readonly} role="alert">{formError}</p>}
     <div className={styles.editor}>
-      <aside className={styles.elements}><span className={styles.asideTitle}>Настройки оформления</span><ul>
-        {tabs.map((tab) => <li key={tab.key}><button type="button" className={section === tab.key ? styles.elementActive : styles.element}
-          aria-current={section === tab.key || undefined} onClick={() => setSection(tab.key)}>{tab.label}</button></li>)}
-      </ul>
+      <aside className={styles.elements}><span className={styles.asideTitle}>Настройки оформления</span>
+        {groupTabs(tabs).map((group) => <div key={group.label} className={styles.elementGroup}>
+          <span className={styles.elementGroupLabel}>{group.label}</span>
+          <ul>{group.tabs.map((tab) => <li key={tab.key}><button type="button" className={section === tab.key ? styles.elementActive : styles.element}
+            aria-current={section === tab.key || undefined} onClick={() => setSection(tab.key)}>{tab.label}</button></li>)}</ul>
+        </div>)}
         {!readOnly && <Field label="Добавить уровень заголовка" className={styles.addLevel}>{(id) =>
           <Select id={id} value="" onChange={(event) => {
             if (!event.target.value) return;

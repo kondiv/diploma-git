@@ -13,7 +13,7 @@ import { PageHeader } from '../../components/app/PageHeader';
 import { PromptDialog } from '../../components/app/PromptDialog';
 import { EmptyState, ErrorState, LoadingState } from '../../components/app/StateViews';
 import { useToast } from '../../components/app/toastContext';
-import { CommentIcon, ExportIcon, FilePlusIcon, PenIcon, SearchIcon, TrashIcon } from '../../components/icons';
+import { CommentIcon, ExportIcon, FilePlusIcon, PenIcon, SearchIcon, TrashIcon, UploadIcon } from '../../components/icons';
 import { useDemoData } from '../../demo/useDemoData';
 import type { DemoDocument } from '../../demo/types';
 import { contentHiddenForGlobalAdmin } from '../../documents/access';
@@ -218,6 +218,13 @@ export function HomePage() {
             </span>
             <span className={styles.createTitle}>Создать файл</span>
             <span className={styles.createHint}>Выберите стиль — оформление настроится само</span>
+          </Link>
+          <Link to="/app/documents/import" className={styles.createCard}>
+            <span className={`${styles.createIcon} grad-bg`}>
+              <UploadIcon size={30} stroke="#FFFFFF" />
+            </span>
+            <span className={styles.createTitle}>Загрузить документ</span>
+            <span className={styles.createHint}>Файл Word (.docx) — с его оформлением или с выбранным стилем</span>
           </Link>
           {entries.map((entry) => (
             <ServerDocumentCard

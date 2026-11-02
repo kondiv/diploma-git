@@ -45,6 +45,17 @@ function isAvailableTextBlock(type: string, style: DocumentStyle | null) {
   return style?.definition.blockStyles.styles.some((block) => block.kind === `Heading${type.slice(-1)}`);
 }
 
+/** Виды абзацев по назначению: в списке выбора заголовки, списки и приложения идут отдельными группами. */
+const BLOCK_GROUPS: { label: string; types: BlockType[] }[] = [
+  { label: 'Текст', types: ['body', 'note'] },
+  {
+    label: 'Заголовки',
+    types: ['structural-heading', 'heading-1', 'heading-2', 'heading-3', 'heading-4', 'heading-5', 'heading-6', 'heading-7', 'heading-8', 'heading-9'],
+  },
+  { label: 'Списки', types: ['numbered-list', 'unordered-list', 'lettered-list', 'bibliography-item'] },
+  { label: 'Приложения', types: ['appendix-label', 'appendix-title'] },
+];
+
 // Кнопки панели не забирают фокус у абзаца: иначе пропало бы выделение для «Ж» и вида блока.
 const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
 
@@ -54,7 +65,9 @@ export function DocumentToolbar({
 }: DocumentToolbarProps) {
   const { open: insertOpen, toggle: toggleInsert, close: closeInsert, ref: insertRef } = usePopover();
   const { open: propertiesOpen, toggle: toggleProperties, ref: propertiesRef } = usePopover();
-  const blockOptions = Object.entries(BLOCK_LABELS).filter(([type]) => isAvailableTextBlock(type, assignedStyle));
+  const blockGroups = BLOCK_GROUPS
+    .map((group) => ({ ...group, types: group.types.filter((type) => isAvailableTextBlock(type, assignedStyle)) }))
+    .filter((group) => group.types.length > 0);
   const assignedStyleMissing = assignedStyle && !availableStyles?.some((style) => style.id === assignedStyle.id);
 
   const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -88,7 +101,11 @@ export function DocumentToolbar({
       <div className={styles.toolGroup}>
         <select className={styles.blockSelect} aria-label="Вид блока" disabled={readOnly} value={activeType ?? 'body'}
           onChange={(event) => onSetType(event.target.value as BlockType)}>
-          {blockOptions.map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+          {blockGroups.map((group) => (
+            <optgroup key={group.label} label={group.label}>
+              {group.types.map((type) => <option key={type} value={type}>{BLOCK_LABELS[type]}</option>)}
+            </optgroup>
+          ))}
         </select>
         <button type="button" className={styles.tool} disabled={readOnly}
           title="Жирный (Ctrl+B)" aria-label="Жирный"

@@ -1,16 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate } from 'react-router';
 import { ApiError, errorMessage } from '../../api/client';
-import { DOCUMENT_TITLE_MAX_LENGTH, documentsApi, stylesApi, type DocumentDetails } from '../../api/documents';
+import {
+  COMMENT_SELECTION_MAX_LENGTH,
+  DOCUMENT_TITLE_MAX_LENGTH,
+  commentsApi,
+  documentsApi,
+  stylesApi,
+  type DocumentComment,
+  type DocumentDetails,
+} from '../../api/documents';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useCurrentUser } from '../../auth/currentUserContext';
 import { AppButton } from '../../components/app/AppButton';
 import { Badge } from '../../components/app/Badge';
 import { ConfirmDialog } from '../../components/app/ConfirmDialog';
 import { useToast } from '../../components/app/toastContext';
 import {
   BranchIcon,
+  CommentIcon,
   CommitIcon,
   ExportIcon,
+  ListIcon,
+  SettingsIcon,
 } from '../../components/icons';
 import type { BlockType, DocumentBlock } from '../../demo/types';
 import type { DocumentAccess } from '../../documents/access';
@@ -31,6 +43,18 @@ import { DocumentInspector } from './DocumentInspector';
 import type { SaveStatus } from './SaveStatus';
 import { DocumentToolbar } from './DocumentToolbar';
 import { BlockPropertiesPanel } from './BlockPropertiesPanel';
+import {
+  anchorComment,
+  caretPosition,
+  clearCommentHighlights,
+  paintCommentHighlights,
+  scrollToAnchor,
+  selectionAnchor,
+  supportsTextHighlights,
+  type TextAnchor,
+} from './commentAnchors';
+import { DocumentComments, type CommentDraft } from './DocumentComments';
+import commentStyles from './DocumentComments.module.css';
 
 // Сохранение рабочего DOCX ограничено паузой, чтобы не исчерпывать лимит gateway.
 const AUTOSAVE_DELAY_MS = 1500;
@@ -50,13 +74,19 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
   const [gone, setGone] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [inspectorOpen, setInspectorOpen] = useState(() => window.matchMedia('(min-width: 1051px)').matches);
-  // Панель документа (доступ, обсуждения, действия) свёрнута: в правой колонке по умолчанию видна структура.
+  // Структура работы — колонка слева от листа; на узком экране открывается поверх по кнопке.
+  const [outlineOpen, setOutlineOpen] = useState(() => window.matchMedia('(min-width: 1051px)').matches);
+  // Панель документа (доступ, обсуждения, действия) выезжает поверх листа и не занимает место.
   const [panelOpen, setPanelOpen] = useState(false);
+  const closePanel = useCallback(() => setPanelOpen(false), []);
   const [linkText, setLinkText] = useState('');
   const [pendingObject, setPendingObject] = useState<ServerBlock | null>(null);
   const [linkUrl, setLinkUrl] = useState('');
   const [assignedStyle, setAssignedStyle] = useState(details.style);
+  // Версия сохранённого DOCX: новый комментарий привязывается именно к ней.
+  const commitSha = useRef(details.commitSha);
+  // Пустой документ показывает один абзац; его UUID сохраняется вместе с первым набранным текстом.
+  const placeholderId = useMemo(() => crypto.randomUUID(), []);
   const [applyingStyle, setApplyingStyle] = useState(false);
   const styleChangeInFlight = useRef(false);
   const availableStyles = useApiQuery((signal) => access.groupId
@@ -65,7 +95,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
   const readOnly = forbidden || gone || applyingStyle;
   useEffect(() => {
     const media = window.matchMedia('(min-width: 1051px)');
-    const resize = () => setInspectorOpen(media.matches);
+    const resize = () => setOutlineOpen(media.matches);
     media.addEventListener('change', resize);
     return () => media.removeEventListener('change', resize);
   }, []);
@@ -96,10 +126,11 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
     const run = (async () => {
       setStatus({ kind: 'saving' });
       try {
-        await documentsApi.update(details.id, {
+        const result = await documentsApi.update(details.id, {
           title: trimmedTitle && trimmedTitle !== savedTitle ? trimmedTitle : undefined,
           content: toServerContent(snapshot.blocks),
         });
+        commitSha.current = result.commitSha;
         savedBlocksRef.current = snapshot.blocks;
         setSavedBlocks(snapshot.blocks);
         if (trimmedTitle) setSavedTitle(trimmedTitle);
@@ -187,6 +218,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
     try {
       if (!await save()) return;
       const result = await documentsApi.applyStyle(details.id, styleId);
+      commitSha.current = result.commitSha;
       const updated = toEditorBlocks(result.content);
       setAssignedStyle(result.style);
       setBlocks(updated);
@@ -252,6 +284,139 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
     setBlocks((previous) => previous.map((block) => block.id === activeBlock.id
       ? { ...block, source: { ...source, ...changes } }
       : block));
+  };
+
+  // ---------- Комментарии к фрагментам ----------
+  const { user } = useCurrentUser();
+  const comments = useApiQuery((signal) => commentsApi.list(details.id, signal), [details.id], { sync: ['Document'] });
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  // Колонка комментариев занимает место справа; на экране уже 1700 px структура на это время скрывается.
+  const outlineHiddenForComments = useRef(false);
+  const toggleComments = (open: boolean) => {
+    setCommentsOpen(open);
+    setPanelOpen(false);
+    if (open && outlineOpen && window.innerWidth < 1700) {
+      outlineHiddenForComments.current = true;
+      setOutlineOpen(false);
+    } else if (!open && outlineHiddenForComments.current) {
+      outlineHiddenForComments.current = false;
+      setOutlineOpen(true);
+    }
+  };
+  const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<CommentDraft | null>(null);
+  const [selection, setSelection] = useState<(CommentDraft & { x: number; y: number; tooLong: boolean }) | null>(null);
+  const [pendingCommentDelete, setPendingCommentDelete] = useState<DocumentComment | null>(null);
+  const workspace = useRef<HTMLDivElement>(null);
+  const canModerate = (access.own && !access.groupId) || ['admin', 'Manager', 'Reviewer'].includes(access.groupRole ?? '');
+  const commentList = comments.data;
+  const anchors = useMemo(
+    () => new Map((commentList ?? []).map((comment) => [comment.id, anchorComment(comment, blocks)] as const)),
+    [commentList, blocks],
+  );
+  const openComments = (commentList ?? []).filter((comment) => comment.status === 'Open' && !comment.isDeleted);
+  // Активный фрагмент: черновик нового комментария или выбранный комментарий.
+  const activeAnchor: TextAnchor | null = draft ?? (activeCommentId ? anchors.get(activeCommentId) ?? null : null);
+  const textHighlights = supportsTextHighlights();
+
+  // Подсвечиваются только сами фрагменты; после перерисовки и пагинации диапазоны строятся заново.
+  useEffect(() => {
+    const visible = openComments.map((comment) => anchors.get(comment.id)).filter((anchor): anchor is TextAnchor => Boolean(anchor));
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => paintCommentHighlights(visible, activeAnchor));
+    });
+    return () => { cancelAnimationFrame(outer); cancelAnimationFrame(inner); };
+  });
+  useEffect(() => clearCommentHighlights, []);
+
+  // Плавающая кнопка «Комментировать» над выделенным фрагментом.
+  useEffect(() => {
+    const update = () => {
+      const anchor = selectionAnchor(workspace.current);
+      const range = anchor ? window.getSelection()?.getRangeAt(0) : null;
+      if (!anchor || !range) { setSelection(null); return; }
+      const rect = range.getBoundingClientRect();
+      setSelection({ ...anchor, x: rect.left + rect.width / 2, y: rect.top, tooLong: anchor.end - anchor.start > COMMENT_SELECTION_MAX_LENGTH });
+    };
+    document.addEventListener('selectionchange', update);
+    document.addEventListener('scroll', update, true);
+    return () => {
+      document.removeEventListener('selectionchange', update);
+      document.removeEventListener('scroll', update, true);
+    };
+  }, []);
+
+  const startComment = () => {
+    if (!selection || selection.tooLong) return;
+    setDraft({ blockId: selection.blockId, start: selection.start, end: selection.end, text: selection.text });
+    setActiveCommentId(null);
+    if (!commentsOpen) toggleComments(true);
+    setSelection(null);
+    window.getSelection()?.removeAllRanges();
+  };
+
+  const selectComment = (comment: DocumentComment) => {
+    setDraft(null);
+    setActiveCommentId(comment.id);
+    const anchor = anchors.get(comment.id);
+    if (anchor) scrollToAnchor(anchor);
+    else document.getElementById(`block-${comment.blockId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
+
+  const submitDraft = async (text: string) => {
+    if (!draft) return;
+    try {
+      // Комментарий привязывается к сохранённой версии: несохранённые правки сначала уходят на сервер.
+      if (!readOnly && latest.current.blocks !== savedBlocksRef.current && !(await save())) {
+        toast.show('Не удалось сохранить документ — комментарий не отправлен.', 'error');
+        return;
+      }
+      while (inFlight.current) await inFlight.current;
+      const block = savedBlocksRef.current.find((item) => item.id === draft.blockId);
+      let { start, end } = draft;
+      if (block && block.text.slice(start, end) !== draft.text) {
+        const first = block.text.indexOf(draft.text);
+        if (first < 0 || block.text.indexOf(draft.text, first + 1) >= 0) {
+          toast.show('Фрагмент изменился, пока вы писали комментарий. Выделите его заново.', 'error');
+          return;
+        }
+        start = first;
+        end = first + draft.text.length;
+      }
+      const created = await commentsApi.create(details.id, {
+        commitSha: commitSha.current, blockId: draft.blockId, rangeStart: start, rangeEnd: end, text,
+      });
+      comments.setData((list) => [...(list ?? []), created]);
+      setDraft(null);
+      setActiveCommentId(created.id);
+    } catch (reason) {
+      toast.show(errorMessage(reason), 'error');
+    }
+  };
+
+  const replaceComment = (updated: DocumentComment) =>
+    comments.setData((list) => (list ?? []).map((comment) => (comment.id === updated.id ? updated : comment)));
+
+  const setCommentResolved = async (comment: DocumentComment, resolved: boolean) => {
+    try {
+      replaceComment(await (resolved ? commentsApi.resolve : commentsApi.reopen)(details.id, comment.id));
+      if (resolved && activeCommentId === comment.id) setActiveCommentId(null);
+    } catch (reason) {
+      toast.show(errorMessage(reason), 'error');
+    }
+  };
+
+  // Клик по подсвеченному тексту выбирает его комментарий, если панель комментариев открыта.
+  const activateCommentAtCaret = () => {
+    if (!commentsOpen) return;
+    const caret = caretPosition(workspace.current);
+    if (!caret) return;
+    const hit = openComments.find((comment) => {
+      const anchor = anchors.get(comment.id);
+      return anchor && anchor.blockId === caret.blockId && caret.offset >= anchor.start && caret.offset <= anchor.end;
+    });
+    if (hit) { setDraft(null); setActiveCommentId(hit.id); }
   };
 
   const statusText = (() => {
@@ -321,8 +486,21 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
           </span>
         </div>
         <div className={styles.fileActions}>
-          <AppButton size="sm" variant="ghost" aria-expanded={inspectorOpen} onClick={() => setInspectorOpen(!inspectorOpen)}>
-            {inspectorOpen ? 'Скрыть структуру' : 'Структура и действия'}
+          <AppButton size="sm" variant="ghost" icon={<ListIcon size={15} stroke="currentColor" />}
+            aria-label="Структура работы" title="Структура работы"
+            aria-expanded={outlineOpen} aria-controls="document-outline" onClick={() => setOutlineOpen(!outlineOpen)}>
+            <span className={styles.compactLabel}>Структура</span>
+          </AppButton>
+          <AppButton size="sm" variant="ghost" icon={<CommentIcon size={15} stroke="currentColor" />}
+            aria-expanded={commentsOpen} aria-controls="document-comments"
+            onClick={() => toggleComments(!commentsOpen)}>
+            Комментарии{openComments.length > 0 && <Badge tone="violet">{openComments.length}</Badge>}
+          </AppButton>
+          <AppButton size="sm" variant="ghost" icon={<SettingsIcon size={15} stroke="currentColor" />}
+            aria-label="Панель документа" title="Панель документа: доступ и действия"
+            aria-expanded={panelOpen} aria-controls="document-panel"
+            onClick={() => { setPanelOpen(!panelOpen); setCommentsOpen(false); }}>
+            <span className={styles.compactLabel}>Панель документа</span>
           </AppButton>
           <AppButton
             size="sm"
@@ -382,36 +560,16 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         onUpdateContents={updateContents}
       />
 
-      <div className={`${styles.workspace} ${inspectorOpen ? '' : styles.workspaceWide}`}>
-        <PagedDocument definition={assignedStyle?.definition}>
-          {blocks.length === 0 && readOnly ? (
-            <p className={styles.outlineEmpty}>Документ пуст.</p>
-          ) : (
-            <BlockEditor
-              blocks={blocks.length ? blocks : [{ id: 'first', type: 'body', text: '' }]}
-              onChange={setBlocks}
-              style={style}
-              numbers={numbers}
-              activeBlockId={activeBlockId}
-              onActiveChange={setActiveBlockId}
-              commentedIds={EMPTY_SET}
-              highlightedId={null}
-              controllerRef={controllerRef}
-              readOnly={readOnly}
-            />
-          )}
-        </PagedDocument>
-
-        <DocumentInspector
-          documentId={details.id}
-          canShare={access.own && !access.groupId}
-          inspectorOpen={inspectorOpen}
-          panelOpen={panelOpen}
-          readOnly={readOnly}
-          onClose={() => setInspectorOpen(false)}
-          onTogglePanel={() => setPanelOpen(!panelOpen)}
-          onDelete={() => setConfirmDelete(true)}
-          outline={<nav className={styles.outline} aria-label="Структура работы">
+      <div ref={workspace}
+        className={[styles.workspace, outlineOpen ? null : styles.workspaceWide, commentsOpen ? styles.workspaceComments : null].filter(Boolean).join(' ')}
+        onMouseUp={activateCommentAtCaret} onKeyUp={activateCommentAtCaret}>
+        <aside id="document-outline" className={`${styles.side} ${outlineOpen ? styles.sideOpen : styles.sideClosed}`}
+          aria-label="Структура работы">
+          <div className={styles.inspectorHeader}>
+            <strong>Структура работы</strong>
+            <button type="button" aria-label="Скрыть структуру работы" onClick={() => setOutlineOpen(false)}>×</button>
+          </div>
+          <nav className={styles.outline}>
           {headings.length === 0 ? (
             <p className={styles.outlineEmpty}>Добавьте заголовки — они появятся здесь.</p>
           ) : (
@@ -430,9 +588,89 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
               ))}
             </ul>
           )}
-        </nav>}
+        </nav>
+        </aside>
+
+        <PagedDocument definition={assignedStyle?.definition}>
+          {blocks.length === 0 && readOnly ? (
+            <p className={styles.outlineEmpty}>Документ пуст.</p>
+          ) : (
+            <BlockEditor
+              blocks={blocks.length ? blocks : [{ id: placeholderId, type: 'body', text: '' }]}
+              onChange={setBlocks}
+              style={style}
+              numbers={numbers}
+              activeBlockId={activeBlockId}
+              onActiveChange={setActiveBlockId}
+              // Без CSS Custom Highlight API (старые браузеры) подсвечивается хотя бы абзац с комментарием.
+              commentedIds={textHighlights ? EMPTY_SET : new Set(openComments.map((comment) => comment.blockId))}
+              highlightedId={textHighlights ? null : activeAnchor?.blockId ?? null}
+              controllerRef={controllerRef}
+              readOnly={readOnly}
+            />
+          )}
+        </PagedDocument>
+
+        <DocumentInspector
+          documentId={details.id}
+          canShare={access.own && !access.groupId}
+          open={panelOpen}
+          readOnly={readOnly}
+          onClose={closePanel}
+          onDelete={() => { setPanelOpen(false); setConfirmDelete(true); }}
         />
+
+        {commentsOpen && (
+          <DocumentComments
+            comments={comments.data}
+            error={comments.error}
+            anchors={anchors}
+            activeId={activeCommentId}
+            draft={draft}
+            currentUserId={user.id}
+            canModerate={canModerate}
+            onClose={() => { toggleComments(false); setDraft(null); setActiveCommentId(null); }}
+            onRetry={comments.reload}
+            onSelect={selectComment}
+            onSubmitDraft={submitDraft}
+            onCancelDraft={() => setDraft(null)}
+            onSetResolved={setCommentResolved}
+            onDelete={async (comment) => setPendingCommentDelete(comment)}
+          />
+        )}
       </div>
+
+      {selection && !draft && (
+        <button
+          type="button"
+          className={commentStyles.selectionButton}
+          style={{ left: selection.x, top: selection.y }}
+          disabled={selection.tooLong}
+          title={selection.tooLong ? `Комментировать можно фрагмент до ${COMMENT_SELECTION_MAX_LENGTH} символов` : undefined}
+          // Кнопка не должна снимать выделение до того, как мы его прочитаем.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={startComment}
+        >
+          <CommentIcon size={14} stroke="currentColor" />
+          {selection.tooLong ? 'Слишком длинный фрагмент' : 'Комментировать'}
+        </button>
+      )}
+
+      {pendingCommentDelete && (
+        <ConfirmDialog
+          title="Удалить комментарий?"
+          description="Комментарий исчезнет из обсуждения. Отменить удаление нельзя."
+          confirmLabel="Удалить"
+          tone="danger"
+          onClose={() => setPendingCommentDelete(null)}
+          onConfirm={async () => {
+            await commentsApi.remove(details.id, pendingCommentDelete.id);
+            comments.setData((list) => (list ?? []).filter((comment) => comment.id !== pendingCommentDelete.id));
+            if (activeCommentId === pendingCommentDelete.id) setActiveCommentId(null);
+            setPendingCommentDelete(null);
+          }}
+        />
+      )}
 
       {confirmDelete && (
         <ConfirmDialog
