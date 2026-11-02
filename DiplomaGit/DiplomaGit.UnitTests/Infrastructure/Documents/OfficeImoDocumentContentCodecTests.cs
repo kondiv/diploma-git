@@ -13,6 +13,28 @@ namespace DiplomaGit.UnitTests.Infrastructure.Documents;
 public sealed class OfficeImoDocumentContentCodecTests
 {
     [Fact]
+    public void NestedListIndentStepComesFromProfile()
+    {
+        var style = DocumentStyleDefinition.Gost7322017();
+        var definition = style.BlockStyles.Get(SemanticBlockKind.NumberedList);
+        style = style with { BlockStyles = style.BlockStyles with { Styles = style.BlockStyles.Styles
+            .Select(block => block.Kind == SemanticBlockKind.NumberedList ? block with
+            { List = definition.List! with { LevelIndentStepMm = 7 } } : block).ToArray() } };
+        var encoded = new OfficeImoDocumentContentCodec().Write(new DocumentContent { Blocks = [
+            new DocumentBlock { Type = DocumentBlockType.NumberedList, Text = "Подпункт", ListLevel = 2 }
+        ] }, style);
+        Assert.False(encoded.IsError);
+        using var stream = new MemoryStream(encoded.Value);
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+        using var part = zip.GetEntry("word/document.xml")!.Open();
+        var document = XDocument.Load(part);
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        var indent = document.Descendants(w + "p").First().Element(w + "pPr")!.Element(w + "ind")!;
+        var left = (string?)(indent.Attribute(w + "start") ?? indent.Attribute(w + "left"));
+        Assert.Equal(Math.Round(19.5m * 1440 / 25.4m).ToString(System.Globalization.CultureInfo.InvariantCulture), left);
+    }
+
+    [Fact]
     public void DefaultHeadingAndListNumberingUsePeriodsAndSeparateDecimalFromBulletLists()
     {
         // Arrange
@@ -63,7 +85,7 @@ public sealed class OfficeImoDocumentContentCodecTests
         Assert.Equal("•", (string?)LevelFor(5).Element(w + "lvlText")!.Attribute(w + "val"));
         var headingFont = paragraphs[1].Elements(w + "r").First().Element(w + "rPr")!;
         Assert.Equal("Times New Roman", (string?)headingFont.Element(w + "rFonts")!.Attribute(w + "ascii"));
-        Assert.Equal("28", (string?)headingFont.Element(w + "sz")!.Attribute(w + "val"));
+        Assert.Equal("36", (string?)headingFont.Element(w + "sz")!.Attribute(w + "val"));
         Assert.Equal("1", (string?)headingFont.Element(w + "b")!.Attribute(w + "val"));
         var listFont = LevelFor(3).Element(w + "rPr")!;
         Assert.Equal("Times New Roman", (string?)listFont.Element(w + "rFonts")!.Attribute(w + "ascii"));
@@ -407,8 +429,8 @@ public sealed class OfficeImoDocumentContentCodecTests
             Assert.Equal(WordParagraphAlignment.Both, paragraph.ParagraphAlignment);
         });
         Assert.Equal(3d, document.Sections[0].Margins.LeftCentimeters!.Value, precision: 3);
-        Assert.Equal(1.5d, document.Sections[0].Margins.RightCentimeters!.Value, precision: 3);
-        Assert.True(document.Sections[0].DifferentFirstPage);
-        Assert.Equal(1, document.Sections[0].PageNumberSettings.StartNumber);
+        Assert.Equal(1d, document.Sections[0].Margins.RightCentimeters!.Value, precision: 3);
+        Assert.False(document.Sections[0].DifferentFirstPage);
+        Assert.Equal(3, document.Sections[0].PageNumberSettings.StartNumber);
     }
 }

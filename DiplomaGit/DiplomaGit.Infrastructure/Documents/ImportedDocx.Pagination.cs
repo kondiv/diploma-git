@@ -66,4 +66,22 @@ internal static partial class ImportedDocx
                 };
         }
     }
+
+    private static void KeepTableCaptionsWithTables(List<DocumentBlock> blocks)
+    {
+        for (var index = 0; index + 1 < blocks.Count; index++)
+        {
+            var caption = blocks[index];
+            var table = blocks[index + 1];
+            if (caption.Type != DocumentBlockType.Paragraph || caption.PageBreakAfter
+                || table.Type != DocumentBlockType.Table)
+                continue;
+
+            if (Regex.IsMatch(caption.Text, @"^\s*(Таблица|Table)\s+\d", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                blocks[index] = caption with
+                {
+                    KeepWithNextBlock = true
+                };
+        }
+    }
 }

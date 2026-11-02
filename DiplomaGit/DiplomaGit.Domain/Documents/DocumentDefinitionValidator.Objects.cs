@@ -14,6 +14,7 @@ public static partial class DocumentDefinitionValidator
         if (list.Level is < 1 or > 9)
             throw new ArgumentOutOfRangeException(nameof(list), "Уровень списка должен быть от 1 до 9.");
         ValidateNonNegativeMillimeters(list.LeftIndentMm, nameof(list.LeftIndentMm), 100);
+        ValidateNonNegativeMillimeters(list.LevelIndentStepMm, nameof(list.LevelIndentStepMm), 100);
         ValidateNonNegativeMillimeters(list.HangingIndentMm, nameof(list.HangingIndentMm), 100);
         if (list.HangingIndentMm > list.LeftIndentMm)
             throw new ArgumentException("Висячий отступ списка не может превышать левый отступ.");

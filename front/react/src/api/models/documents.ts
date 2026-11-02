@@ -4,6 +4,8 @@ export type ServerBlockType = 'Paragraph' | 'StructuralHeading' | 'Heading1' | '
 
 export interface ServerBlock {
   type: ServerBlockType;
+  /** Постоянный идентификатор блока: к нему привязаны комментарии. Новые блоки получают UUID в редакторе. */
+  blockId?: string | null;
   text: string;
   runs?: { text: string; link: string | null; bold?: boolean | null }[] | null;
   listId?: string | null;
@@ -121,7 +123,39 @@ export interface DocumentDetails {
   styleId: string | null;
   style: DocumentStyle | null;
   content: DocumentContent;
+  /** SHA-256 сохранённого DOCX: версия, к которой привязывается новый комментарий. */
+  commitSha: string;
 }
+
+export type DocumentCommentStatus = 'Open' | 'Resolved';
+
+/** `GET /documents/{id}/comments`: комментарий к фрагменту `[rangeStart, rangeEnd)` текста блока. */
+export interface DocumentComment {
+  id: string;
+  documentId: string;
+  authorUserId: string;
+  authorName: string;
+  commitSha: string;
+  blockId: string;
+  rangeStart: number;
+  rangeEnd: number;
+  selectedTextHash: string;
+  selectedTextSnapshot: string;
+  text: string;
+  status: DocumentCommentStatus;
+  /** Фрагмент изменился так, что сервер не смог однозначно найти его заново. */
+  isAnchorStale: boolean;
+  resolvedByUserId: string | null;
+  resolvedAtUtc: string | null;
+  isDeleted: boolean;
+  deletedAtUtc: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+/** Длина комментируемого фрагмента ограничена сервером. */
+export const COMMENT_SELECTION_MAX_LENGTH = 300;
+export const COMMENT_TEXT_MAX_LENGTH = 4000;
 
 export const DOCUMENT_TITLE_MAX_LENGTH = 200;
 

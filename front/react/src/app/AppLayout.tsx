@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { AppButton } from '../components/app/AppButton';
 import { NotificationsMenu } from '../components/app/NotificationsMenu';
 import { UserMenu } from '../components/app/UserMenu';
-import { BookmarkIcon, BranchIcon, FilePlusIcon, PlusIcon, WandIcon } from '../components/icons';
+import { BookmarkIcon, BranchIcon, FilePlusIcon, PlusIcon, UploadIcon, WandIcon } from '../components/icons';
 import { useCurrentUser } from '../auth/currentUserContext';
 import { legalDocuments } from '../content/legal/documents';
 import { useLegalDialog } from '../features/legal-consent/legalDialogContext';
@@ -20,7 +20,7 @@ export function AppLayout() {
   const { openDocument } = useLegalDialog();
   const { user } = useCurrentUser();
   const { pathname } = useLocation();
-  const editor = /^\/app\/documents\/[^/]+$/.test(pathname) && !pathname.endsWith('/new');
+  const editor = /^\/app\/documents\/[^/]+$/.test(pathname) && !/\/(new|import)$/.test(pathname);
   const [menuOpen, setMenuOpen] = useState(false);
 
   // Окна согласия, тосты и порталы рендерятся вне .shell — тема включается на весь документ.
@@ -57,6 +57,7 @@ export function AppLayout() {
           <div className={styles.breadcrumb}><Link to="/app">Мои работы</Link><span>/</span>{section}</div>
           <div className={styles.actions}>
             <AppButton to="/app/groups/new" aria-label="Создать группу" variant="ghost" size="sm" icon={<PlusIcon size={16} stroke="currentColor" />}><span className={styles.hideNarrow}>Создать группу</span></AppButton>
+            <AppButton to="/app/documents/import" aria-label="Загрузить документ" variant="ghost" size="sm" icon={<UploadIcon size={16} stroke="currentColor" />}><span className={styles.hideNarrow}>Загрузить</span></AppButton>
             <AppButton to="/app/documents/new" aria-label="Новый документ" variant="primary" size="sm" icon={<FilePlusIcon size={17} stroke="currentColor" />}><span className={styles.hideNarrow}>Новый документ</span></AppButton>
             <NotificationsMenu /><UserMenu />
           </div>

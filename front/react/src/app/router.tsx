@@ -40,6 +40,12 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'documents/import',
+            lazy: page(() =>
+              import('../pages/documents/ImportDocumentPage').then((m) => m.ImportDocumentPage),
+            ),
+          },
+          {
             path: 'documents/:documentId',
             lazy: page(() => import('../pages/editor/ServerEditorPage').then((m) => m.ServerEditorPage)),
           },

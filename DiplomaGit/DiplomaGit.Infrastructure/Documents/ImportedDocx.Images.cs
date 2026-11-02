@@ -73,8 +73,8 @@ internal static partial class ImportedDocx
                 DataBase64 = Convert.ToBase64String(bytes),
                 ContentType = mime,
                 AltText = (string?)element.Descendants().FirstOrDefault(item => item.Name.LocalName == "docPr")?.Attribute("descr") ?? "",
-                WidthMm = width / 36000,
-                HeightMm = height / 36000
+                WidthMm = decimal.Round(width / 36000, 4),
+                HeightMm = decimal.Round(height / 36000, 4)
             }
         };
     }

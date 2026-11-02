@@ -146,6 +146,11 @@ DTO и бизнес-проверки определены в backend. Созда
 | GET | `/documents/{d}/file` | — | 200, DOCX, `Content-Disposition` |
 | PUT | `/documents/{d}/style` | `{ "styleId": "UUID" }` | 200 DocumentDetailsResponse |
 | GET | `/documents/{d}/users` | — | 200 DocumentUserAccessResponse[] |
+| GET | `/documents/{d}/comments` | — | 200 DocumentCommentResponse[] |
+| POST | `/documents/{d}/comments` | `{ "commitSha": "…", "blockId": "UUID", "rangeStart": 0, "rangeEnd": 4, "text": "…" }` | 201 DocumentCommentResponse |
+| POST | `/documents/{d}/comments/{commentId}/resolve` | — | 200 DocumentCommentResponse |
+| POST | `/documents/{d}/comments/{commentId}/reopen` | — | 200 DocumentCommentResponse |
+| DELETE | `/documents/{d}/comments/{commentId}` | — | 204 |
 | POST | `/documents/{d}/share-links` | `{ "permission": "Comment" }` | 201 DocumentShareLinkResponse |
 | GET | `/document-share-links/{token}/claim` | — | 200 DocumentShareLinkClaimResponse |
 | GET | `/groups/{g}/documents` | — | 200 DocumentListItemResponse[] |
