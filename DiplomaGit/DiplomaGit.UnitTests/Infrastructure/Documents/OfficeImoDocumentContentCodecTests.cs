@@ -35,7 +35,7 @@ public sealed class OfficeImoDocumentContentCodecTests
     }
 
     [Fact]
-    public void DefaultHeadingAndListNumberingUsePeriodsAndSeparateDecimalFromBulletLists()
+    public void DefaultGostHeadingsAndListsUseStandardNumbering()
     {
         // Arrange
         var codec = new OfficeImoDocumentContentCodec();
@@ -76,16 +76,16 @@ public sealed class OfficeImoDocumentContentCodecTests
             Assert.Equal((index - 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 (string?)paragraphs[index].Element(w + "pPr")!.Element(w + "outlineLvl")!.Attribute(w + "val"));
         }
-        Assert.Equal("1. ТЕОРЕТИЧЕСКАЯ ЧАСТЬ", string.Concat(paragraphs[1].Descendants(w + "t").Select(text => text.Value)));
-        Assert.Equal("1.1. Подраздел", string.Concat(paragraphs[2].Descendants(w + "t").Select(text => text.Value)));
+        Assert.Equal("1 ТЕОРЕТИЧЕСКАЯ ЧАСТЬ", string.Concat(paragraphs[1].Descendants(w + "t").Select(text => text.Value)));
+        Assert.Equal("1.1 Подраздел", string.Concat(paragraphs[2].Descendants(w + "t").Select(text => text.Value)));
         Assert.Equal("decimal", (string?)LevelFor(3).Element(w + "numFmt")!.Attribute(w + "val"));
-        Assert.Equal("%1.", (string?)LevelFor(3).Element(w + "lvlText")!.Attribute(w + "val"));
+        Assert.Equal("%1)", (string?)LevelFor(3).Element(w + "lvlText")!.Attribute(w + "val"));
         Assert.Equal("space", (string?)LevelFor(3).Element(w + "suff")!.Attribute(w + "val"));
         Assert.Equal("bullet", (string?)LevelFor(5).Element(w + "numFmt")!.Attribute(w + "val"));
-        Assert.Equal("•", (string?)LevelFor(5).Element(w + "lvlText")!.Attribute(w + "val"));
+        Assert.Equal("—", (string?)LevelFor(5).Element(w + "lvlText")!.Attribute(w + "val"));
         var headingFont = paragraphs[1].Elements(w + "r").First().Element(w + "rPr")!;
         Assert.Equal("Times New Roman", (string?)headingFont.Element(w + "rFonts")!.Attribute(w + "ascii"));
-        Assert.Equal("36", (string?)headingFont.Element(w + "sz")!.Attribute(w + "val"));
+        Assert.Equal("28", (string?)headingFont.Element(w + "sz")!.Attribute(w + "val"));
         Assert.Equal("1", (string?)headingFont.Element(w + "b")!.Attribute(w + "val"));
         var listFont = LevelFor(3).Element(w + "rPr")!;
         Assert.Equal("Times New Roman", (string?)listFont.Element(w + "rFonts")!.Attribute(w + "ascii"));
