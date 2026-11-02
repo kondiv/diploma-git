@@ -1,1 +1,5 @@
-﻿<Project Sdk="Microsoft.NET.Sdk" />
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="Documents/Profiles/gost-7-32-2017.json" LogicalName="DiplomaGit.Gost7322017.json" />
+  </ItemGroup>
+</Project>

@@ -38,6 +38,10 @@ internal static partial class WordDocumentFormatting
         var drawing = CreateImageDrawing(image, id, index + 1, cx, cy);
 
         paragraph.Elements().Where(e => e.Name != W + "pPr").Remove();
+        paragraph.Element(W + "pPr")!.Elements(W + "ind").Remove();
+        paragraph.Element(W + "pPr")!.Add(new XElement(W + "ind",
+            new XAttribute(W + "left", 0), new XAttribute(W + "right", 0),
+            new XAttribute(W + "firstLine", 0)));
         Set(paragraph.Element(W + "pPr")!, "jc", ToCamelCase(style.BlockStyles.Get(SemanticBlockKind.Figure).ObjectLayout?.Alignment ?? TextAlignment.Center));
         paragraph.Add(new XElement(W + "r", drawing));
     }

@@ -10,11 +10,5 @@ public sealed record FootnoteLayoutDefinition
     public decimal SeparatorThicknessPt { get; init; }
     public bool RestartEachPage { get; init; }
 
-    public static FootnoteLayoutDefinition Gost => new()
-    {
-        MarkerFormat = FootnoteMarkerFormat.ArabicSuperscript,
-        SeparatorWidthMm = 30,
-        SeparatorThicknessPt = 0.5m,
-        RestartEachPage = false
-    };
+    public static FootnoteLayoutDefinition Gost => DocumentStyleDefinition.Gost7322017().BlockStyles.Get(SemanticBlockKind.Footnote).Footnote!;
 }

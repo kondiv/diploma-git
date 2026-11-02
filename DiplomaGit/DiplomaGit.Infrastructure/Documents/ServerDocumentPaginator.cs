@@ -106,9 +106,12 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
             if ((item.Style.KeepWithNext || block.KeepWithNextBlock) && index + 1 < blocks.Length)
             {
                 var next = measured[index + 1];
+                var nextFragment = block.KeepWithNextBlock && next.HeightMm <= bodyHeight
+                    ? next.HeightMm
+                    : next.TableRows.Count > 0 ? next.CaptionHeightMm + next.TableRows[0].HeightMm
+                    : next.Lines.Count > 0 ? next.Lines[0].HeightMm : next.HeightMm;
                 needed = item.HeightMm + Math.Max((double)item.Style.SpaceAfterMm, (double)next.Style.SpaceBeforeMm)
-                    + (next.TableRows.Count > 0 ? next.CaptionHeightMm + next.TableRows[0].HeightMm
-                        : next.Lines.Count > 0 ? next.Lines[0].HeightMm : next.HeightMm);
+                    + nextFragment;
             }
 
             if (y > top + 0.01 && y + spacing + Math.Min(needed, bodyHeight) > bottom + 0.01)
@@ -241,7 +244,7 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
         {
             paragraph = paragraph with
             {
-                LeftIndentMm = list.LeftIndentMm + ((block.ListLevel ?? list.Level) - 1) * 12.5m,
+                LeftIndentMm = list.LeftIndentMm + ((block.ListLevel ?? list.Level) - 1) * list.LevelIndentStepMm,
                 FirstLineIndentMm = -list.HangingIndentMm
             };
         }
