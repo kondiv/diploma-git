@@ -129,6 +129,7 @@ internal static partial class WordDocumentFormatting
     {
         var continuation = new XElement(paragraph.Name, paragraph.Attributes(),
             new XAttribute(Pagination + "continuation", "1"));
+        continuation.Attributes().Where(attribute => attribute.Name.Namespace == PageSections).Remove();
         if (paragraph.Element(W + "pPr") is { } properties) continuation.Add(new XElement(properties));
         XElement cursor = marker;
         XElement? tail = null;

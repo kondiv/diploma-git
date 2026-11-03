@@ -62,11 +62,13 @@ internal static partial class WordDocumentFormatting
             WriteBlockIdentities(document, paragraphs, blocks);
 
             WriteObjects(zip, body, paragraphs, blocks, style, relationships, definitions);
+            WritePageSetupMetadata(document, content);
             ApplyLayout(zip, document, style.Layout,
                 style.BlockStyles.Get(SemanticBlockKind.Body).Paragraph.Advanced.DefaultTabStopMm);
             var pagination = new ServerDocumentPaginator().Calculate(content, style);
             ApplyServerPagination(document, content, pagination);
             ApplyNumberedSection(zip, document, relationships, pagination, style.Layout.PageNumbering);
+            if (content.Blocks.Any(block => block.PageSetup is not null)) ApplyPageSections(document, style);
             NormalizeOrder(document);
             NormalizeOrder(definitions);
             NativeDocumentProfile.Store(document, definitions, style);
