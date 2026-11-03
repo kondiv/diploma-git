@@ -14,7 +14,7 @@ internal static partial class WordDocumentFormatting
             return ReadCaptionedObject(archive, element, relationships) with { BlockId = ReadBlockId(element) };
 
         if (element.Name == W + "tbl")
-            return ReadTableObject(element) with { BlockId = ReadBlockId(element) };
+            return ReadTableObject(archive, element, relationships) with { BlockId = ReadBlockId(element) };
 
         if (tag == "DiplomaGitToc")
             return new DocumentBlock { BlockId = ReadBlockId(element), Type = DocumentBlockType.TableOfContents, Text = string.Empty };
@@ -61,21 +61,89 @@ internal static partial class WordDocumentFormatting
     private static string? ReadRunStyleId(XElement run) =>
         (string?)run.Element(W + "rPr")?.Element(W + "rStyle")?.Attribute(W + "val");
 
-    private static DocumentBlock ReadTableObject(XElement table)
+    private static DocumentBlock ReadTableObject(
+        ZipArchive archive,
+        XElement table,
+        XDocument relationships)
     {
-        var rows = table.Elements(W + "tr")
-            .Select(row => (IReadOnlyList<string>)row.Elements(W + "tc")
-                .Select(cell => string.Join("\n", cell.Elements(W + "p").Select(ReadParagraphText)))
+        var nativeRows = table.Elements(W + "tr")
+            .Select(row => row.Elements(W + "tc").ToArray())
+            .ToArray();
+        var rows = nativeRows
+            .Select(row => (IReadOnlyList<string>)row.Select(ReadTableCellText).ToArray())
+            .ToArray();
+        var cellContents = nativeRows
+            .Select(row => (IReadOnlyList<DocumentTableCellContent>)row
+                .Select(cell => ReadTableCellContent(archive, cell, relationships))
                 .ToArray())
             .ToArray();
         var hasHeaderRow = (string?)table.Element(W + "tblPr")?.Element(W + "tblLook")?.Attribute(W + "firstRow") == "1"
             || table.Element(W + "tr")?.Element(W + "trPr")?.Element(W + "tblHeader") is not null;
+        var hasEmbeddedObjects = cellContents
+            .SelectMany(row => row)
+            .Any(content => content.NestedTable is not null || content.Images.Count > 0);
 
         return new DocumentBlock
         {
             Type = DocumentBlockType.Table,
             Text = string.Empty,
-            Table = new DocumentTable { Rows = rows, HeaderRow = hasHeaderRow }
+            Table = new DocumentTable
+            {
+                Rows = rows,
+                HeaderRow = hasHeaderRow,
+                ColumnWidthsPercent = ReadColumnWidths(table),
+                RowHeightsMm = table.Elements(W + "tr").Select(row =>
+                    ((decimal?)row.Element(W + "trPr")?.Element(W + "trHeight")?.Attribute(W + "val") ?? 0) * 25.4m / 1440m).ToArray(),
+                CellContents = hasEmbeddedObjects ? cellContents : null
+            }
+        };
+    }
+
+    private static decimal[]? ReadColumnWidths(XElement table)
+    {
+        var widths = table.Element(W + "tblGrid")?.Elements(W + "gridCol")
+            .Select(column => (decimal?)column.Attribute(W + "w") ?? 0).ToArray();
+        if (widths is null || widths.Sum() <= 0) return null;
+        var total = widths.Sum();
+        return widths.Select(width => width / total * 100).ToArray();
+    }
+
+    private static string ReadTableCellText(XElement cell)
+    {
+        var paragraphs = cell.Elements(W + "p")
+            .Where(paragraph => !paragraph.Descendants(W + "drawing").Any())
+            .Select(ReadParagraphText)
+            .Where(text => text.Length > 0);
+
+        return string.Join("\n", paragraphs);
+    }
+
+    private static DocumentTableCellContent ReadTableCellContent(
+        ZipArchive archive,
+        XElement cell,
+        XDocument relationships)
+    {
+        var nestedTable = cell.Elements(W + "tbl").FirstOrDefault();
+        var images = cell.Elements(W + "p")
+            .Select(paragraph => new
+            {
+                Paragraph = paragraph,
+                Reference = paragraph.Descendants(A + "blip").FirstOrDefault()
+            })
+            .Where(item => item.Reference is not null)
+            .Select(item => ReadImageObject(
+                archive,
+                item.Paragraph,
+                item.Reference!,
+                relationships).Image!)
+            .ToArray();
+
+        return new DocumentTableCellContent
+        {
+            NestedTable = nestedTable is null
+                ? null
+                : ReadTableObject(archive, nestedTable, relationships).Table,
+            Images = images
         };
     }
 

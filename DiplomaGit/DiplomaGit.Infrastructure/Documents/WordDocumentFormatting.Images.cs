@@ -11,19 +11,6 @@ internal static partial class WordDocumentFormatting
     private static void WriteImageObject(ZipArchive zip, XElement paragraph, DocumentImage image,
         int index, DocumentStyleDefinition style, XDocument relationships)
     {
-        var file = "media/dg" + index + (image.ContentType == "image/png" ? ".png" : ".jpg");
-        var entry = zip.CreateEntry("word/" + file);
-        
-        using (var target = entry.Open()) target.Write(Convert.FromBase64String(image.DataBase64));
-        
-        var id = "dgImage" + index;
-        relationships.Root!.Add(new XElement(Rel + "Relationship", new XAttribute("Id", id),
-            new XAttribute("Type", R.NamespaceName + "/image"), new XAttribute("Target", file)));
-        
-        var types = ReadXmlPart(zip, "[Content_Types].xml");
-        types.Root!.Add(new XElement(Ct + "Override", new XAttribute("PartName", "/word/" + file), new XAttribute("ContentType", image.ContentType)));
-        WriteXmlPart(zip, "[Content_Types].xml", types);
-        
         var pageWidth = style.Layout.Page.WidthMm ?? ((style.Layout.Page.Size, style.Layout.Page.Orientation) switch
         {
             (PageSize.A3, PageOrientation.Landscape) => 420m, (PageSize.A3, _) => 297m,
@@ -32,10 +19,7 @@ internal static partial class WordDocumentFormatting
         
         var maxWidth = (pageWidth - style.Layout.Page.MarginLeftMm - style.Layout.Page.MarginRightMm - style.Layout.Page.GutterMm)
             * (style.BlockStyles.Get(SemanticBlockKind.Figure).ObjectLayout?.MaxWidthPercent ?? 100) / 100;
-        var scale = Math.Min(1m, maxWidth / image.WidthMm);
-        var cx = ToIntegerString(image.WidthMm * scale * 36000);
-        var cy = ToIntegerString(image.HeightMm * scale * 36000);
-        var drawing = CreateImageDrawing(image, id, index + 1, cx, cy);
+        var drawing = AddImage(zip, relationships, image, index, maxWidth);
 
         paragraph.Elements().Where(e => e.Name != W + "pPr").Remove();
         paragraph.Element(W + "pPr")!.Elements(W + "ind").Remove();
@@ -44,6 +28,43 @@ internal static partial class WordDocumentFormatting
             new XAttribute(W + "firstLine", 0)));
         Set(paragraph.Element(W + "pPr")!, "jc", ToCamelCase(style.BlockStyles.Get(SemanticBlockKind.Figure).ObjectLayout?.Alignment ?? TextAlignment.Center));
         paragraph.Add(new XElement(W + "r", drawing));
+    }
+
+    private static XElement AddImage(
+        ZipArchive zip,
+        XDocument relationships,
+        DocumentImage image,
+        int index,
+        decimal maxWidthMm)
+    {
+        var extension = image.ContentType == "image/png" ? ".png" : ".jpg";
+        var file = "media/dg" + index + extension;
+        var entry = zip.CreateEntry("word/" + file);
+
+        using (var target = entry.Open())
+        {
+            target.Write(Convert.FromBase64String(image.DataBase64));
+        }
+
+        var relationshipId = "dgImage" + index;
+        relationships.Root!.Add(new XElement(
+            Rel + "Relationship",
+            new XAttribute("Id", relationshipId),
+            new XAttribute("Type", R.NamespaceName + "/image"),
+            new XAttribute("Target", file)));
+
+        var types = ReadXmlPart(zip, "[Content_Types].xml");
+        types.Root!.Add(new XElement(
+            Ct + "Override",
+            new XAttribute("PartName", "/word/" + file),
+            new XAttribute("ContentType", image.ContentType)));
+        WriteXmlPart(zip, "[Content_Types].xml", types);
+
+        var scale = Math.Min(1m, maxWidthMm / image.WidthMm);
+        var width = ToIntegerString(image.WidthMm * scale * 36000);
+        var height = ToIntegerString(image.HeightMm * scale * 36000);
+
+        return CreateImageDrawing(image, relationshipId, index + 1, width, height);
     }
 
     private static XElement CreateImageDrawing(DocumentImage image, string relationshipId,

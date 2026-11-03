@@ -37,7 +37,11 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
 
         RuleFor(request => request.Content.Blocks)
             .Must(blocks => blocks.Where(block => block?.SourceId is null || !block.IsReadOnly)
-                .Sum(block => (long)(block?.Image?.DataBase64?.Length ?? 0)) <= 12_000_000)
+                .Sum(block => (long)(block?.Image?.DataBase64?.Length ?? 0)
+                    + (block?.Table is null
+                        ? 0
+                        : DocumentObjectValidation.EnumerateTableImages(block.Table)
+                            .Sum(image => (long)image.DataBase64.Length))) <= 12_000_000)
             .WithMessage("Общий размер изображений превышает 9 МБ.")
             .When(request => request.Content?.Blocks is not null);
 
@@ -53,7 +57,7 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
 
         RuleFor(request => request.Content.Blocks)
             .Must(blocks => blocks.Sum(block => (long)(block?.Text?.Length ?? 0)
-                + (block?.Table?.Rows?.Sum(row => row?.Sum(cell => (long)(cell?.Length ?? 0)) ?? 0) ?? 0))
+                + (block?.Table is null ? 0 : DocumentObjectValidation.CountTableCharacters(block.Table)))
                 <= DocumentConstraints.ContentMaxCharacters)
             .WithMessage($"Документ может содержать не более {DocumentConstraints.ContentMaxCharacters} символов.")
             .WithErrorCode("Documents.Content.Size")
@@ -84,7 +88,7 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
         RuleForEach(request => request.Content.Blocks).ChildRules(block =>
         {
             block.RuleFor(item => item).Must(item => DocumentObjectValidation.IsValid(item, validateImageData))
-                .WithMessage("Некорректная таблица или изображение. Таблица: до 100×20 ячеек; PNG/JPEG: до 2 МБ, размеры 1–500 мм.");
+                .WithMessage("Некорректная таблица или изображение. Таблица: до 100×20 ячеек и 4 уровней вложенности; PNG/JPEG: до 2 МБ, размеры 1–500 мм.");
             block.RuleFor(item => item.Type)
                 .IsInEnum()
                 .WithErrorCode("Documents.Content.BlockType");
