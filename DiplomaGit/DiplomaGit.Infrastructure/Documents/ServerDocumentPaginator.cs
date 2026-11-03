@@ -267,21 +267,33 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
                         && table.CellFormatting[row] is { } formats && column < formats.Count
                         ? formats[column] : null;
                     var cellStyle = imported ?? style.BlockStyles.Get(kind).Paragraph;
-                    var cellWidth = tableWidth / table.Rows[row].Count - (double)settings.CellPaddingMm * 2
-                        - (double)(cellStyle.LeftIndentMm + cellStyle.RightIndentMm);
+                    var columnWidth = tableWidth * (double)(table.ColumnWidthsPercent?[column] ?? 100m / table.Rows[row].Count) / 100;
+                    var contentWidth = (double)TableCellGeometry.ContentWidthMm((decimal)columnWidth, settings);
+                    var cellWidth = Math.Max(0.1, contentWidth - (double)(cellStyle.LeftIndentMm + cellStyle.RightIndentMm));
                     var cellLines = DocumentTextMeasurer.Lines(table.Rows[row][column], cellStyle, cellWidth);
+                    var cellContent = table.CellContents is not null
+                        && row < table.CellContents.Count
+                        && column < table.CellContents[row].Count
+                        ? table.CellContents[row][column]
+                        : null;
+                    var embeddedHeight = MeasureEmbeddedCellHeight(cellContent, style, contentWidth);
                     measuredCells.Add(new MeasuredTableCell(
                         column,
                         (double)(settings.CellPaddingMm + cellStyle.SpaceBeforeMm),
                         (double)(settings.CellPaddingMm + cellStyle.SpaceAfterMm)
                             + (double)settings.BorderWidthPt * 25.4 / 72,
-                        cellLines));
+                        cellLines,
+                        embeddedHeight + Math.Max(0, (double)(table.RowHeightsMm?[row] ?? 0)
+                            - cellLines.Sum(line => line.HeightMm) - embeddedHeight
+                            - (double)(settings.CellPaddingMm * 2 + cellStyle.SpaceBeforeMm + cellStyle.SpaceAfterMm))));
                     maxHeight = Math.Max(maxHeight, cellLines.Sum(line => line.HeightMm)
+                        + embeddedHeight
                         + (double)(cellStyle.SpaceBeforeMm + cellStyle.SpaceAfterMm));
                 }
 
                 var rowHeight = maxHeight + (double)settings.CellPaddingMm * 2
                     + (double)settings.BorderWidthPt * 25.4 / 72;
+                rowHeight = Math.Max(rowHeight, (double)(table.RowHeightsMm?[row] ?? 0));
                 measuredRows.Add(new MeasuredTableRow(rowHeight, measuredCells));
             }
 
@@ -344,6 +356,75 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
         }
 
         return item;
+    }
+
+    private static double MeasureEmbeddedCellHeight(
+        DocumentTableCellContent? content,
+        DocumentStyleDefinition style,
+        double availableWidthMm)
+    {
+        if (content is null)
+        {
+            return 0;
+        }
+
+        var imagesHeight = content.Images.Sum(image =>
+        {
+            var scale = Math.Min(1, availableWidthMm / (double)image.WidthMm);
+            return (double)image.HeightMm * scale;
+        });
+
+        return imagesHeight + MeasureNestedTableHeight(content.NestedTable, style, availableWidthMm);
+    }
+
+    private static double MeasureNestedTableHeight(
+        DocumentTable? table,
+        DocumentStyleDefinition style,
+        double availableWidthMm)
+    {
+        if (table is null)
+        {
+            return 0;
+        }
+
+        var settings = style.BlockStyles.Get(SemanticBlockKind.Table).Table ?? TableLayoutDefinition.Gost;
+        var tableWidth = availableWidthMm * (double)settings.WidthPercent / 100;
+        var totalHeight = 0d;
+
+        for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
+        {
+            var rowHeight = 0d;
+            for (var columnIndex = 0; columnIndex < table.Rows[rowIndex].Count; columnIndex++)
+            {
+                var kind = rowIndex == 0 && table.HeaderRow
+                    ? SemanticBlockKind.TableHeader
+                    : SemanticBlockKind.TableCell;
+                var cellStyle = style.BlockStyles.Get(kind).Paragraph;
+                var columnWidth = tableWidth * (double)(table.ColumnWidthsPercent?[columnIndex] ?? 100m / table.Rows[rowIndex].Count) / 100;
+                var contentWidth = (double)TableCellGeometry.ContentWidthMm((decimal)columnWidth, settings);
+                var cellWidth = Math.Max(0.1, contentWidth - (double)(cellStyle.LeftIndentMm + cellStyle.RightIndentMm));
+                var textHeight = DocumentTextMeasurer
+                    .Lines(table.Rows[rowIndex][columnIndex], cellStyle, cellWidth)
+                    .Sum(line => line.HeightMm);
+                var content = table.CellContents is not null
+                    && rowIndex < table.CellContents.Count
+                    && columnIndex < table.CellContents[rowIndex].Count
+                    ? table.CellContents[rowIndex][columnIndex]
+                    : null;
+                var contentHeight = MeasureEmbeddedCellHeight(content, style, contentWidth);
+                rowHeight = Math.Max(
+                    rowHeight,
+                    textHeight
+                    + contentHeight
+                    + (double)(cellStyle.SpaceBeforeMm + cellStyle.SpaceAfterMm)
+                    + (double)settings.CellPaddingMm * 2);
+            }
+
+            totalHeight += Math.Max(rowHeight, (double)(table.RowHeightsMm?[rowIndex] ?? 0))
+                + (double)settings.BorderWidthPt * 25.4 / 72;
+        }
+
+        return totalHeight;
     }
 
     private static List<string> ContentsText(
@@ -410,6 +491,7 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
                 top += line.HeightMm;
             }
 
+            top += cell.EmbeddedHeightMm;
             top += cell.InsetBottomMm;
             if (page > endPage || page == endPage && top > endTop)
             {

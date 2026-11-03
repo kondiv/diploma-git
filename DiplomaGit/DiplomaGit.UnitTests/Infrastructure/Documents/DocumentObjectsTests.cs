@@ -10,6 +10,132 @@ namespace DiplomaGit.UnitTests.Infrastructure.Documents;
 public sealed class DocumentObjectsTests
 {
     [Fact]
+    public void CellObjectsFitInsidePaddingAtEveryNestingLevel()
+    {
+        var image = new DocumentImage
+        {
+            DataBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=",
+            ContentType = "image/png",
+            WidthMm = 120,
+            HeightMm = 60
+        };
+        DocumentTable Table(DocumentTable? nested) => new()
+        {
+            Rows = [["", ""]],
+            HeaderRow = false,
+            ColumnWidthsPercent = [35, 65],
+            CellContents = [[new(), new() { Images = [image], NestedTable = nested }]]
+        };
+        var content = new DocumentContent
+        {
+            Blocks = [new() { Type = DocumentBlockType.Table, Text = "", Table = Table(Table(Table(null))) }]
+        };
+        var saved = new OfficeImoDocumentContentCodec().Write(content);
+        Assert.False(saved.IsError);
+
+        using var stream = new MemoryStream(saved.Value);
+        using var word = WordprocessingDocument.Open(stream, false);
+        Assert.Empty(new OpenXmlValidator(DocumentFormat.OpenXml.FileFormatVersions.Office2013).Validate(word));
+        var xml = System.Xml.Linq.XElement.Parse(word.MainDocumentPart!.Document!.OuterXml);
+        System.Xml.Linq.XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        System.Xml.Linq.XNamespace wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+        foreach (var table in xml.Descendants(w + "tbl"))
+        {
+            var properties = table.Element(w + "tblPr")!;
+            var margins = properties.Element(w + "tblCellMar")!;
+            var padding = (double)margins.Element(w + "left")!.Attribute(w + "w")!
+                + (double)margins.Element(w + "right")!.Attribute(w + "w")!;
+            Assert.Equal("dxa", (string?)properties.Element(w + "tblW")!.Attribute(w + "type"));
+            foreach (var cell in table.Elements(w + "tr").SelectMany(row => row.Elements(w + "tc")))
+            {
+                var availableTwips = (double)cell.Element(w + "tcPr")!.Element(w + "tcW")!.Attribute(w + "w")! - padding;
+                foreach (var nested in cell.Elements(w + "tbl"))
+                {
+                    var nestedWidth = nested.Element(w + "tblGrid")!.Elements(w + "gridCol")
+                        .Sum(column => (double)column.Attribute(w + "w")!);
+                    Assert.True(nestedWidth <= availableTwips);
+                }
+                foreach (var extent in cell.Elements(w + "p").SelectMany(paragraph => paragraph.Descendants(wp + "extent")))
+                {
+                    var widthTwips = (double)extent.Attribute("cx")! / 635;
+                    var heightTwips = (double)extent.Attribute("cy")! / 635;
+                    Assert.True(widthTwips <= availableTwips);
+                    Assert.InRange(widthTwips / heightTwips, 1.999, 2.001);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void NestedTableAndCellImageSurviveDocxRoundTrip()
+    {
+        var image = new DocumentImage
+        {
+            DataBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=",
+            ContentType = "image/png",
+            WidthMm = 20,
+            HeightMm = 20,
+            AltText = "Рисунок в ячейке"
+        };
+        var nestedTable = new DocumentTable
+        {
+            HeaderRow = false,
+            Rows =
+            [
+                ["1", "2"],
+                ["3", "4"]
+            ]
+        };
+        var content = new DocumentContent
+        {
+            Blocks =
+            [
+                new DocumentBlock
+                {
+                    Type = DocumentBlockType.Table,
+                    Text = string.Empty,
+                    Table = new DocumentTable
+                    {
+                        Rows = [["Внешняя ячейка"]],
+                        ColumnWidthsPercent = [100],
+                        RowHeightsMm = [45],
+                        CellContents =
+                        [
+                            [new DocumentTableCellContent
+                            {
+                                NestedTable = nestedTable,
+                                Images = [image]
+                            }]
+                        ]
+                    }
+                }
+            ]
+        };
+        var codec = new OfficeImoDocumentContentCodec();
+
+        var written = codec.Write(content);
+
+        Assert.False(written.IsError);
+        using (var stream = new MemoryStream(written.Value))
+        using (var word = WordprocessingDocument.Open(stream, false))
+        {
+            Assert.Empty(new OpenXmlValidator(DocumentFormat.OpenXml.FileFormatVersions.Office2013).Validate(word));
+            Assert.Equal(2, word.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.Table>().Count());
+            Assert.Single(word.MainDocumentPart.ImageParts);
+        }
+
+        var reopened = codec.Read(written.Value);
+
+        Assert.False(reopened.IsError);
+        var restoredTable = Assert.Single(reopened.Value.Blocks).Table!;
+        Assert.Equal(100m, restoredTable.ColumnWidthsPercent![0]);
+        Assert.InRange(restoredTable.RowHeightsMm![0], 44.9m, 45.1m);
+        var cell = Assert.Single(Assert.Single(reopened.Value.Blocks).Table!.CellContents!.Single());
+        Assert.Equal(image, Assert.Single(cell.Images));
+        Assert.Equal("4", cell.NestedTable!.Rows[1][1]);
+    }
+
+    [Fact]
     public void RepeatedSourceLinksKeepOneBibliographyBookmarkAcrossSaves()
     {
         // Arrange
@@ -228,7 +354,7 @@ public sealed class DocumentObjectsTests
         var footers = string.Join("\n", word.MainDocumentPart!.FooterParts.Select(part => part.Footer!.OuterXml));
         Assert.DoesNotContain(" IF ", footers);
         Assert.DoesNotContain("instrText", footers);
-        var sections = word.MainDocumentPart.Document.Body!
+        var sections = word.MainDocumentPart!.Document!.Body!
             .Elements<DocumentFormat.OpenXml.Wordprocessing.SectionProperties>().Single();
         Assert.Equal("0", sections.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.TitlePage>()!
             .GetAttribute("val", "http://schemas.openxmlformats.org/wordprocessingml/2006/main").Value);

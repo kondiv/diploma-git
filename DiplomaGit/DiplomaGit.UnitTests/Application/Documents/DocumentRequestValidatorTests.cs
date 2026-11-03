@@ -8,6 +8,41 @@ namespace DiplomaGit.UnitTests.Application.Documents;
 public sealed class DocumentRequestValidatorTests
 {
     [Fact]
+    public async Task TableAllowsNestedTableAndImageInCell()
+    {
+        var image = new DocumentImage
+        {
+            DataBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=",
+            ContentType = "image/png",
+            WidthMm = 10,
+            HeightMm = 10
+        };
+        var table = new DocumentTable
+        {
+            Rows = [["Ячейка"]],
+            CellContents =
+            [
+                [new DocumentTableCellContent
+                {
+                    NestedTable = new DocumentTable { Rows = [["Вложенная"]] },
+                    Images = [image]
+                }]
+            ]
+        };
+        var request = new UpdateDocumentRequest
+        {
+            Content = new DocumentContent
+            {
+                Blocks = [new DocumentBlock { Type = DocumentBlockType.Table, Text = string.Empty, Table = table }]
+            }
+        };
+
+        var result = await new UpdateDocumentRequestValidator().ValidateAsync(request);
+
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
     public async Task ObjectsRejectMissingPayloadsRaggedTablesAndInvalidImageBytes()
     {
         DocumentBlock[] invalid = [

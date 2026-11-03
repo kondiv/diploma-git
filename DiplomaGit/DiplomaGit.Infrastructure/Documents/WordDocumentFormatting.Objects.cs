@@ -34,6 +34,7 @@ internal static partial class WordDocumentFormatting
     {
         var footnotes = CreateFootnotesDocument();
         var noteId = 0;
+        var imageIndex = 0;
 
         for (var index = 0; index < blocks.Length; index++)
         {
@@ -43,12 +44,19 @@ internal static partial class WordDocumentFormatting
             switch (block.Type)
             {
                 case DocumentBlockType.Table when block.Table is { } table:
-                    var nativeTable = WriteTableObject(paragraph, table, style);
+                    var nativeTable = WriteTableObject(
+                        zip,
+                        paragraph,
+                        table,
+                        style,
+                        relationships,
+                        availableWidthMm: null,
+                        ref imageIndex);
                     WrapCaption(nativeTable, block, blocks, index, style, definitions);
                     break;
 
                 case DocumentBlockType.Image when block.Image is { } image:
-                    WriteImageObject(zip, paragraph, image, index, style, relationships);
+                    WriteImageObject(zip, paragraph, image, imageIndex++, style, relationships);
                     WrapCaption(paragraph, block, blocks, index, style, definitions);
                     break;
 
