@@ -92,6 +92,10 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
             block.RuleFor(item => item.Type)
                 .IsInEnum()
                 .WithErrorCode("Documents.Content.BlockType");
+            block.RuleFor(item => item).Must(item => item.PageSetup is null
+                || Enum.IsDefined(item.PageSetup.Size) && Enum.IsDefined(item.PageSetup.Orientation)
+                    && item.SourceId is null)
+                .WithMessage("Некорректные параметры секции страницы.");
 
             block.RuleFor(item => item.Text)
                 .NotNull()

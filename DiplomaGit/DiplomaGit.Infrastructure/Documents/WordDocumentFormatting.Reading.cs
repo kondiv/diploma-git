@@ -66,17 +66,18 @@ internal static partial class WordDocumentFormatting
 
         foreach (var element in body.Elements())
         {
+            if (element.Attribute(PageSections + "boundary") is not null) continue;
             var objectBlock = ReadObject(archive, element, relationships);
             if (objectBlock is not null)
             {
-                blocks.Add(objectBlock);
+                blocks.Add(objectBlock with { PageSetup = ReadPageSetup(element) });
                 continue;
             }
 
             if (element.Name != W + "p" || ReadStyleId(element) == "DiplomaGitTableTail")
                 continue;
 
-            blocks.Add(ReadTextBlock(element, hyperlinkTargets, numbering, seenLists));
+            blocks.Add(ReadTextBlock(element, hyperlinkTargets, numbering, seenLists) with { PageSetup = ReadPageSetup(element) });
         }
 
         return blocks;

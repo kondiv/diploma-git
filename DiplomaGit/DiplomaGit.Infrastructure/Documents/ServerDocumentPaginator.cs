@@ -31,6 +31,8 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
         }
 
         var blocks = content.Blocks.ToArray();
+        var sectionStyles = new List<DocumentStyleDefinition>();
+        var currentStyle = style;
         var measured = new List<MeasuredDocumentBlock>();
         var numbering = new DocumentLayoutNumbering();
         var markers = blocks.Select(block => numbering.Next(block, style)).ToArray();
@@ -38,18 +40,26 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
         for (var index = 0; index < blocks.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            measured.Add(MeasureBlock(blocks[index], style, bodyWidth, markers[index], contentsText));
+            currentStyle = DocumentSectionStyle.Apply(currentStyle, blocks[index].PageSetup);
+            sectionStyles.Add(currentStyle);
+            var sectionPage = currentStyle.Layout.Page;
+            var sectionWidth = sectionPage.WidthMm ?? (sectionPage.Orientation == PageOrientation.Landscape
+                ? (sectionPage.Size == PageSize.A3 ? 420m : 297m)
+                : (sectionPage.Size == PageSize.A3 ? 297m : 210m));
+            measured.Add(MeasureBlock(blocks[index], currentStyle, (double)sectionWidth - left - right, markers[index], contentsText));
         }
 
         var result = new List<DocumentBlockLayout>();
         var warnings = new HashSet<string>();
         var pageIndex = 0;
+        var pages = new List<DocumentPageLayout> { new(width, height) };
         var y = top;
         var previousAfter = 0d;
 
         void NextPage()
         {
             pageIndex++;
+            pages.Add(new DocumentPageLayout(width, height));
             y = top;
             previousAfter = 0;
             if (pageIndex >= 2000)
@@ -62,6 +72,24 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
         {
             cancellationToken.ThrowIfCancellationRequested();
             var block = blocks[index];
+            if (block.PageSetup is not null)
+            {
+                if (index > 0 && y > top + 0.01) NextPage();
+                var sectionPage = sectionStyles[index].Layout.Page;
+                width = (double?)sectionPage.WidthMm ?? (double)(sectionPage.Orientation == PageOrientation.Landscape
+                    ? (sectionPage.Size == PageSize.A3 ? 420 : 297)
+                    : (sectionPage.Size == PageSize.A3 ? 297 : 210));
+                height = (double?)sectionPage.HeightMm ?? (double)(sectionPage.Orientation == PageOrientation.Landscape
+                    ? (sectionPage.Size == PageSize.A3 ? 297 : 210)
+                    : (sectionPage.Size == PageSize.A3 ? 420 : 297));
+                bottom = height - (double)page.MarginBottomMm;
+                bodyHeight = bottom - top;
+                bodyWidth = width - left - right;
+                if (bodyHeight <= 0 || bodyWidth <= 0)
+                    throw new ArgumentException("Поля не оставляют места для содержимого секции.", nameof(style));
+                pages[pageIndex] = new DocumentPageLayout(width, height);
+                previousAfter = 0;
+            }
             var item = measured[index];
             if (block.Type == DocumentBlockType.PageBreak)
             {
@@ -103,7 +131,8 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
             {
                 needed = item.Lines[0].HeightMm;
             }
-            if ((item.Style.KeepWithNext || block.KeepWithNextBlock) && index + 1 < blocks.Length)
+            if ((item.Style.KeepWithNext || block.KeepWithNextBlock) && index + 1 < blocks.Length
+                && blocks[index + 1].PageSetup is null)
             {
                 var next = measured[index + 1];
                 var nextFragment = block.KeepWithNextBlock && next.HeightMm <= bodyHeight
@@ -176,6 +205,7 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
                 });
                 y = placed.EndTopMm;
                 pageIndex = placed.EndPageIndex;
+                while (pages.Count <= pageIndex) pages.Add(new DocumentPageLayout(width, height));
                 if (placed.EndPageIndex > rows[^1].PageIndex)
                 {
                     warnings.Add("Высокая строка таблицы перенесена по строкам текста; повтор заголовка внутри неё во внешнем DOCX может отличаться.");
@@ -219,8 +249,9 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
 
         return new DocumentLayout
         {
-            PageWidthMm = width,
-            PageHeightMm = height,
+            Pages = pages,
+            PageWidthMm = pages[0].WidthMm,
+            PageHeightMm = pages[0].HeightMm,
             MarginTopMm = top,
             MarginBottomMm = height - bottom,
             MarginLeftMm = left,

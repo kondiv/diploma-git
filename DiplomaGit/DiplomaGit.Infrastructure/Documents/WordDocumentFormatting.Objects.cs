@@ -35,10 +35,12 @@ internal static partial class WordDocumentFormatting
         var footnotes = CreateFootnotesDocument();
         var noteId = 0;
         var imageIndex = 0;
+        var sectionStyle = style;
 
         for (var index = 0; index < blocks.Length; index++)
         {
             var block = blocks[index];
+            sectionStyle = DocumentSectionStyle.Apply(sectionStyle, block.PageSetup);
             var paragraph = paragraphs[index];
 
             switch (block.Type)
@@ -48,7 +50,7 @@ internal static partial class WordDocumentFormatting
                         zip,
                         paragraph,
                         table,
-                        style,
+                        sectionStyle,
                         relationships,
                         availableWidthMm: null,
                         ref imageIndex);
@@ -56,7 +58,7 @@ internal static partial class WordDocumentFormatting
                     break;
 
                 case DocumentBlockType.Image when block.Image is { } image:
-                    WriteImageObject(zip, paragraph, image, imageIndex++, style, relationships);
+                    WriteImageObject(zip, paragraph, image, imageIndex++, sectionStyle, relationships);
                     WrapCaption(paragraph, block, blocks, index, style, definitions);
                     break;
 
