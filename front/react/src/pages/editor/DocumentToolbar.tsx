@@ -1,24 +1,23 @@
-import type { ChangeEvent, ReactNode } from 'react';
+import { useRef, type ChangeEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { DocumentStyle, ServerBlock } from '../../api/documents';
 import { usePopover } from '../../components/app/usePopover';
 import {
+  BookmarkIcon,
   BulletListIcon,
   ChevronDownIcon,
-  ColumnsIcon,
-  CommentIcon,
-  DocumentIcon,
   ImageIcon,
   LinkIcon,
-  ListIcon,
   NumberedListIcon,
-  PlusIcon,
+  PageBreakIcon,
   SettingsIcon,
+  TableIcon,
+  TocIcon,
+  WandIcon,
 } from '../../components/icons';
 import { BLOCK_LABELS } from '../../demo/styleDefaults';
 import type { BlockType } from '../../demo/types';
 import { SERVER_BLOCK_TYPES } from '../../documents/serverModel';
-import { OBJECT_TYPES } from './DocumentObject';
 import styles from './ServerEditorPage.module.css';
 
 interface DocumentToolbarProps {
@@ -39,22 +38,22 @@ interface DocumentToolbarProps {
   onUpdateContents: () => void;
 }
 
-function isAvailableTextBlock(type: string, style: DocumentStyle | null) {
-  if (OBJECT_TYPES.has(type) || ['figure-caption', 'table-caption'].includes(type)) return false;
-  if (!type.startsWith('heading-') || Number(type.slice(-1)) <= 4) return true;
-  return style?.definition.blockStyles.styles.some((block) => block.kind === `Heading${type.slice(-1)}`);
+/** Заголовки ниже 4-го уровня доступны, только если они настроены в стиле документа. */
+function isAvailableHeading(type: BlockType, style: DocumentStyle | null) {
+  return Boolean(style?.definition.blockStyles.styles.some((block) => block.kind === `Heading${type.slice(-1)}`));
 }
 
-/** Виды абзацев по назначению: в списке выбора заголовки, списки и приложения идут отдельными группами. */
-const BLOCK_GROUPS: { label: string; types: BlockType[] }[] = [
-  { label: 'Текст', types: ['body', 'note'] },
-  {
-    label: 'Заголовки',
-    types: ['structural-heading', 'heading-1', 'heading-2', 'heading-3', 'heading-4', 'heading-5', 'heading-6', 'heading-7', 'heading-8', 'heading-9'],
-  },
-  { label: 'Списки', types: ['numbered-list', 'unordered-list', 'lettered-list', 'bibliography-item'] },
-  { label: 'Приложения', types: ['appendix-label', 'appendix-title'] },
+/** Частые виды абзацев — отдельными кнопками; редкие собраны в меню «Ещё», чтобы панель оставалась компактной. */
+const TEXT_BUTTONS: { type: BlockType; glyph: string; label: string }[] = [
+  { type: 'body', glyph: 'Т', label: BLOCK_LABELS.body },
+  { type: 'structural-heading', glyph: 'АА', label: 'Структурный заголовок: ВВЕДЕНИЕ, ЗАКЛЮЧЕНИЕ' },
+  { type: 'heading-1', glyph: 'H1', label: BLOCK_LABELS['heading-1'] },
+  { type: 'heading-2', glyph: 'H2', label: BLOCK_LABELS['heading-2'] },
+  { type: 'heading-3', glyph: 'H3', label: BLOCK_LABELS['heading-3'] },
+  { type: 'heading-4', glyph: 'H4', label: BLOCK_LABELS['heading-4'] },
 ];
+const DEEP_HEADINGS: BlockType[] = ['heading-5', 'heading-6', 'heading-7', 'heading-8', 'heading-9'];
+const OTHER_TYPES: BlockType[] = ['note', 'appendix-label', 'appendix-title'];
 
 // Кнопки панели не забирают фокус у абзаца: иначе пропало бы выделение для «Ж» и вида блока.
 const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
@@ -63,50 +62,73 @@ export function DocumentToolbar({
   readOnly, activeType, assignedStyle, availableStyles, hasStylesError, blockProperties, onReloadStyles,
   onApplyStyle, onSetType, onToggleBold, onInsertImage, onCreateTable, onInsertObject, onUpdateContents,
 }: DocumentToolbarProps) {
-  const { open: insertOpen, toggle: toggleInsert, close: closeInsert, ref: insertRef } = usePopover();
+  const { open: moreOpen, toggle: toggleMore, close: closeMore, ref: moreRef } = usePopover();
   const { open: propertiesOpen, toggle: toggleProperties, ref: propertiesRef } = usePopover();
-  const blockGroups = BLOCK_GROUPS
-    .map((group) => ({ ...group, types: group.types.filter((type) => isAvailableTextBlock(type, assignedStyle)) }))
-    .filter((group) => group.types.length > 0);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const moreTypes = [...DEEP_HEADINGS.filter((type) => isAvailableHeading(type, assignedStyle)), ...OTHER_TYPES];
+  const moreActive = Boolean(activeType && moreTypes.includes(activeType));
   const assignedStyleMissing = assignedStyle && !availableStyles?.some((style) => style.id === assignedStyle.id);
 
   const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) onInsertImage(file);
     event.target.value = '';
-    closeInsert();
   };
 
-  const listButton = (type: BlockType, label: string, icon: ReactNode) => {
+  // Повторное нажатие возвращает абзац к обычному тексту.
+  const toggleType = (type: BlockType) => onSetType(activeType === type && type !== 'body' ? 'body' : type);
+
+  const typeButton = (type: BlockType, label: string, content: ReactNode) => {
     const supported = SERVER_BLOCK_TYPES.has(type);
     return (
-      <button type="button"
+      <button key={type} type="button"
         className={activeType === type ? styles.toolActive : styles.tool}
         onMouseDown={keepFocus}
-        onClick={() => onSetType(activeType === type ? 'body' : type)}
+        onClick={() => toggleType(type)}
         aria-pressed={activeType === type}
         aria-label={label}
         disabled={readOnly || !supported}
         title={supported ? label : 'Этот вид блока пока не поддерживается.'}
       >
-        {icon}
+        {content}
       </button>
     );
   };
 
-  const insert = (action: () => void) => () => { action(); closeInsert(); };
+  const insertButton = (label: string, content: ReactNode, onClick: () => void) => (
+    <button type="button" className={styles.tool} disabled={readOnly} title={label} aria-label={label}
+      onMouseDown={keepFocus} onClick={onClick}>
+      {content}
+    </button>
+  );
 
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="Оформление абзаца">
+      <div className={styles.toolGroup} role="group" aria-label="Текст и заголовки">
+        {TEXT_BUTTONS.map(({ type, glyph, label }) =>
+          typeButton(type, label, <span className={styles.toolGlyph}>{glyph}</span>))}
+        <div className={styles.menuWrap} ref={moreRef}>
+          <button type="button" className={moreOpen || moreActive ? styles.toolActive : styles.tool} disabled={readOnly}
+            title="Другие виды абзаца" aria-haspopup="menu" aria-expanded={moreOpen}
+            onMouseDown={keepFocus} onClick={toggleMore}>
+            <span className={styles.toolGlyph}>Ещё</span> <ChevronDownIcon size={13} stroke="currentColor" />
+          </button>
+          {moreOpen && (
+            <div className={styles.menu} role="menu">
+              {moreTypes.map((type) => (
+                <button key={type} type="button" role="menuitem" aria-current={activeType === type || undefined}
+                  className={activeType === type ? styles.menuItemActive : styles.menuItem}
+                  onMouseDown={keepFocus}
+                  onClick={() => { toggleType(type); closeMore(); }}>
+                  {BLOCK_LABELS[type]}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
       <div className={styles.toolGroup}>
-        <select className={styles.blockSelect} aria-label="Вид блока" disabled={readOnly} value={activeType ?? 'body'}
-          onChange={(event) => onSetType(event.target.value as BlockType)}>
-          {blockGroups.map((group) => (
-            <optgroup key={group.label} label={group.label}>
-              {group.types.map((type) => <option key={type} value={type}>{BLOCK_LABELS[type]}</option>)}
-            </optgroup>
-          ))}
-        </select>
         <button type="button" className={styles.tool} disabled={readOnly}
           title="Жирный (Ctrl+B)" aria-label="Жирный"
           onMouseDown={keepFocus} onClick={onToggleBold}>
@@ -114,47 +136,32 @@ export function DocumentToolbar({
         </button>
       </div>
 
-      <div className={styles.toolGroup}>
-        {listButton('numbered-list', BLOCK_LABELS['numbered-list'], <NumberedListIcon size={17} stroke="currentColor" />)}
-        {listButton('unordered-list', BLOCK_LABELS['unordered-list'], <BulletListIcon size={17} stroke="currentColor" />)}
+      <div className={styles.toolGroup} role="group" aria-label="Списки">
+        {typeButton('numbered-list', BLOCK_LABELS['numbered-list'], <NumberedListIcon size={17} stroke="currentColor" />)}
+        {typeButton('unordered-list', BLOCK_LABELS['unordered-list'], <BulletListIcon size={17} stroke="currentColor" />)}
+        {typeButton('lettered-list', BLOCK_LABELS['lettered-list'], <span className={styles.toolGlyph}>а)</span>)}
+        {typeButton('bibliography-item', BLOCK_LABELS['bibliography-item'], <BookmarkIcon size={16} stroke="currentColor" />)}
       </div>
 
-      <div className={styles.toolGroup}>
-        <div className={styles.menuWrap} ref={insertRef}>
-          <button type="button" className={insertOpen ? styles.toolActive : styles.tool} disabled={readOnly}
-            aria-haspopup="menu" aria-expanded={insertOpen} onMouseDown={keepFocus} onClick={toggleInsert}>
-            <PlusIcon size={16} stroke="currentColor" /> Вставить <ChevronDownIcon size={14} stroke="currentColor" />
-          </button>
-          {insertOpen && (
-            <div className={styles.menu} role="menu">
-              <label className={styles.menuItem} role="menuitem">
-                <ImageIcon size={17} stroke="currentColor" /> Изображение
-                <input type="file" accept="image/png,image/jpeg" onChange={handleImageChange} />
-              </label>
-              <button type="button" className={styles.menuItem} role="menuitem" onClick={insert(onCreateTable)}>
-                <ColumnsIcon size={17} stroke="currentColor" /> Таблица
-              </button>
-              <button type="button" className={styles.menuItem} role="menuitem"
-                onClick={insert(() => onInsertObject({ type: 'Footnote', text: 'Текст сноски' }))}>
-                <CommentIcon size={17} stroke="currentColor" /> Сноска
-              </button>
-              <button type="button" className={styles.menuItem} role="menuitem" onClick={insert(onUpdateContents)}>
-                <ListIcon size={17} stroke="currentColor" /> Оглавление
-              </button>
-              <button type="button" className={styles.menuItem} role="menuitem"
-                onClick={insert(() => onInsertObject({ type: 'PageBreak', text: '' }))}>
-                <DocumentIcon size={17} stroke="currentColor" /> Разрыв страницы
-              </button>
-            </div>
-          )}
-        </div>
-
+      <div className={styles.toolGroup} role="group" aria-label="Вставка">
+        <button type="button" className={styles.tool} disabled={readOnly} title="Изображение" aria-label="Изображение"
+          onMouseDown={keepFocus} onClick={() => imageInput.current?.click()}>
+          <ImageIcon size={17} stroke="currentColor" />
+        </button>
+        <input ref={imageInput} type="file" accept="image/png,image/jpeg" tabIndex={-1} aria-hidden="true" onChange={handleImageChange} />
+        {insertButton('Таблица', <TableIcon size={17} stroke="currentColor" />, onCreateTable)}
+        {insertButton('Сноска', <span className={styles.toolGlyph}>x<sup>1</sup></span>,
+          () => onInsertObject({ type: 'Footnote', text: 'Текст сноски' }))}
+        {insertButton('Оглавление', <TocIcon size={17} stroke="currentColor" />, onUpdateContents)}
+        {insertButton('Разрыв страницы', <PageBreakIcon size={17} stroke="currentColor" />,
+          () => onInsertObject({ type: 'PageBreak', text: '' }))}
         <div className={styles.menuWrap} ref={propertiesRef}>
           <button type="button" className={propertiesOpen ? styles.toolActive : styles.tool}
             disabled={readOnly || !blockProperties} aria-haspopup="dialog" aria-expanded={propertiesOpen}
+            aria-label="Ссылка, закладка и параметры списка"
             title={blockProperties ? 'Ссылка, закладка и параметры списка' : 'Поставьте курсор в абзац'}
             onMouseDown={keepFocus} onClick={toggleProperties}>
-            <LinkIcon size={16} stroke="currentColor" /> Ссылка <ChevronDownIcon size={14} stroke="currentColor" />
+            <LinkIcon size={16} stroke="currentColor" /> <ChevronDownIcon size={13} stroke="currentColor" />
           </button>
           {propertiesOpen && blockProperties && (
             <div className={styles.menuPanel} role="dialog" aria-label="Ссылка и параметры абзаца">{blockProperties}</div>
@@ -163,7 +170,7 @@ export function DocumentToolbar({
       </div>
 
       <div className={styles.toolGroupEnd}>
-        <select aria-label="Стиль документа" title="Стиль документа" disabled={readOnly || !availableStyles}
+        <select className={styles.styleSelect} aria-label="Стиль документа" title="Стиль документа" disabled={readOnly || !availableStyles}
           value={assignedStyle?.id ?? ''} onChange={(event) => onApplyStyle(event.target.value)}>
           <option value="" disabled>Базовый ГОСТ</option>
           {assignedStyleMissing && <option value={assignedStyle.id}>{assignedStyle.name}</option>}
@@ -174,8 +181,8 @@ export function DocumentToolbar({
         )}
         {!readOnly && assignedStyle && (
           <button type="button" className={styles.tool} onClick={() => onApplyStyle(assignedStyle.id)}
-            title="Заново применить настройки стиля к документу">
-            Применить стиль
+            title="Заново применить настройки стиля к документу" aria-label="Заново применить настройки стиля к документу">
+            <WandIcon size={16} stroke="currentColor" />
           </button>
         )}
         {assignedStyle && (

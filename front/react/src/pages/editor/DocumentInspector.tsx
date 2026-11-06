@@ -75,7 +75,7 @@ export function DocumentInspector({
             size="sm"
             to="/app/documents/import"
             icon={<UploadIcon size={15} stroke="currentColor" />}
-            title="Создать новый документ из файла .docx"
+            title="Создать новый личный документ из файла .docx"
           >
             Загрузить DOCX
           </AppButton>

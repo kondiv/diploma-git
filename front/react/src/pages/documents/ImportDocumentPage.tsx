@@ -1,13 +1,11 @@
 import { useState, type DragEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { errorMessage } from '../../api/client';
 import { DOCUMENT_TITLE_MAX_LENGTH, documentsApi, stylesApi, type DocumentStyle } from '../../api/documents';
-import { usersApi } from '../../api/users';
 import { useApiQuery } from '../../api/useApiQuery';
-import { useCurrentUser } from '../../auth/currentUserContext';
 import { AppButton } from '../../components/app/AppButton';
 import { Badge } from '../../components/app/Badge';
-import { Field, Select, TextInput } from '../../components/app/Field';
+import { Field, TextInput } from '../../components/app/Field';
 import { PageHeader } from '../../components/app/PageHeader';
 import { Panel } from '../../components/app/Panel';
 import { Spinner } from '../../components/app/Spinner';
@@ -20,7 +18,6 @@ import { plural } from '../../utils/format';
 import styles from './CreateDocumentPage.module.css';
 import importStyles from './ImportDocumentPage.module.css';
 
-const PERSONAL = 'personal';
 const ALIGNMENT_LABELS = {
   Left: 'по левому краю',
   Center: 'по центру',
@@ -57,11 +54,8 @@ function baseStyle(list: DocumentStyle[]) {
  * документ и сохраняется его содержимое.
  */
 export function ImportDocumentPage() {
-  const { user } = useCurrentUser();
   const navigate = useNavigate();
   const toast = useToast();
-  const [searchParams] = useSearchParams();
-  const groups = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id], { sync: ['Group'] });
 
   const [fileName, setFileName] = useState<string | null>(null);
   const [parsing, setParsing] = useState(false);
@@ -70,29 +64,17 @@ export function ImportDocumentPage() {
   const [dragging, setDragging] = useState(false);
 
   const [title, setTitle] = useState('');
-  const [space, setSpace] = useState(searchParams.get('group') ?? PERSONAL);
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   const [styleName, setStyleName] = useState('');
   const [styleId, setStyleId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<{ message: string; documentId?: string } | null>(null);
 
-  const styleList = useApiQuery(
-    (signal) => (space === PERSONAL ? stylesApi.list(signal) : stylesApi.listForGroup(space, signal)),
-    [space],
-  );
-  const selectedGroup = groups.data?.find((group) => group.groupId === space);
-  const availableStyles = (styleList.data ?? []).filter(
-    (style) =>
-      style.isSystem ||
-      (space === PERSONAL ? style.groupId === null : style.groupId === selectedGroup?.groupId),
-  );
+  const styleList = useApiQuery((signal) => stylesApi.list(signal), []);
+  const availableStyles = (styleList.data ?? []).filter((style) => style.isSystem || style.groupId === null);
   const effectiveStyleId = availableStyles.some((style) => style.id === styleId)
     ? styleId
     : (availableStyles.find((style) => style.isSystem)?.id ?? null);
-  // Стиль группы создают администратор и руководитель; участник выбирает из готовых.
-  const canCreateGroupStyle = !selectedGroup || selectedGroup.isAdmin || selectedGroup.role === 'Manager';
-  const effectiveMode = canCreateGroupStyle ? mode : 'existing';
 
   const trimmedTitle = title.trim();
   const trimmedStyleName = styleName.trim();
@@ -100,7 +82,7 @@ export function ImportDocumentPage() {
     Boolean(result) &&
     Boolean(trimmedTitle) &&
     !submitting &&
-    (effectiveMode === 'new'
+    (mode === 'new'
       ? Boolean(trimmedStyleName) && Boolean(styleList.data?.length)
       : Boolean(effectiveStyleId));
 
@@ -140,17 +122,12 @@ export function ImportDocumentPage() {
     let documentId: string | undefined;
     try {
       let targetStyleId = effectiveStyleId;
-      if (effectiveMode === 'new') {
+      if (mode === 'new') {
         const definition = styleDefinitionFromDocx(baseStyle(styleList.data!).definition, result.formatting);
-        const created = selectedGroup
-          ? await stylesApi.createForGroup(selectedGroup.groupId, trimmedStyleName, definition)
-          : await stylesApi.create(trimmedStyleName, definition);
+        const created = await stylesApi.create(trimmedStyleName, definition);
         targetStyleId = created.id;
       }
-      const title = trimmedTitle.slice(0, DOCUMENT_TITLE_MAX_LENGTH);
-      const document = selectedGroup
-        ? await documentsApi.createForGroup(selectedGroup.groupId, title, targetStyleId)
-        : await documentsApi.create(title, targetStyleId);
+      const document = await documentsApi.create(trimmedTitle, targetStyleId);
       documentId = document.id;
       await documentsApi.update(document.id, { content: { blocks: result.blocks } });
       toast.show(`Документ «${document.title}» загружен.`);
@@ -192,7 +169,7 @@ export function ImportDocumentPage() {
         back={{ to: '/app', label: 'Мои файлы' }}
         eyebrow="Загрузка"
         title="Загрузка документа"
-        description="Загрузите файл Word: текст, заголовки, списки, таблицы, рисунки и сноски станут блоками редактора. Файл разбирается в браузере — на сервер попадает только результат."
+        description="Загрузите файл Word: текст, заголовки, списки, таблицы, рисунки и сноски станут блоками редактора. Документ появится в личном пространстве."
       />
 
       <div className={styles.layout}>
@@ -264,7 +241,7 @@ export function ImportDocumentPage() {
             <>
               <Field
                 label="Название"
-                counter={{ value: trimmedTitle.length, max: DOCUMENT_TITLE_MAX_LENGTH }}
+                counter={{ value: title.length, max: DOCUMENT_TITLE_MAX_LENGTH }}
                 error={trimmedTitle ? null : 'Введите название работы.'}
               >
                 {(id, describedBy) => (
@@ -272,27 +249,9 @@ export function ImportDocumentPage() {
                     id={id}
                     aria-describedby={describedBy}
                     value={title}
+                    maxLength={DOCUMENT_TITLE_MAX_LENGTH}
                     onChange={(event) => setTitle(event.target.value)}
                   />
-                )}
-              </Field>
-              <Field label="Где хранить">
-                {(id) => (
-                  <Select
-                    id={id}
-                    value={space}
-                    onChange={(event) => {
-                      setSpace(event.target.value);
-                      setStyleId(null);
-                    }}
-                  >
-                    <option value={PERSONAL}>Личное пространство</option>
-                    {(groups.data ?? []).map((group) => (
-                      <option key={group.groupId} value={group.groupId}>
-                        Группа «{group.groupName}»
-                      </option>
-                    ))}
-                  </Select>
                 )}
               </Field>
             </>
@@ -305,16 +264,12 @@ export function ImportDocumentPage() {
             description="Выберите, как оформить загруженный документ. Стиль можно сменить позже в редакторе."
           >
             <div className={styles.styles} role="radiogroup" aria-label="Оформление документа">
-              <label
-                className={effectiveMode === 'new' ? styles.styleActive : styles.style}
-                aria-disabled={!canCreateGroupStyle || undefined}
-              >
+              <label className={mode === 'new' ? styles.styleActive : styles.style}>
                 <input
                   type="radio"
                   name="mode"
                   className={styles.radio}
-                  checked={effectiveMode === 'new'}
-                  disabled={!canCreateGroupStyle}
+                  checked={mode === 'new'}
                   onChange={() => setMode('new')}
                 />
                 <span className={styles.radioMark} aria-hidden="true" />
@@ -323,14 +278,12 @@ export function ImportDocumentPage() {
                     <WandIcon size={16} stroke="currentColor" /> Создать стиль на основе документа
                   </span>
                   <span className={importStyles.choiceHint}>
-                    {canCreateGroupStyle
-                      ? 'Поля страницы, шрифт, интервалы, отступы и заголовки возьмём из файла.'
-                      : 'Стили группы создают администратор и руководитель — выберите готовый стиль.'}
+                    Поля страницы, шрифт, интервалы, отступы и заголовки возьмём из файла.
                   </span>
                 </span>
               </label>
 
-              {effectiveMode === 'new' && (
+              {mode === 'new' && (
                 <div className={importStyles.choiceBody}>
                   <Field label="Название стиля" counter={{ value: trimmedStyleName.length, max: 200 }}>
                     {(id) => (
@@ -373,12 +326,12 @@ export function ImportDocumentPage() {
                 </div>
               )}
 
-              <label className={effectiveMode === 'existing' ? styles.styleActive : styles.style}>
+              <label className={mode === 'existing' ? styles.styleActive : styles.style}>
                 <input
                   type="radio"
                   name="mode"
                   className={styles.radio}
-                  checked={effectiveMode === 'existing'}
+                  checked={mode === 'existing'}
                   onChange={() => setMode('existing')}
                 />
                 <span className={styles.radioMark} aria-hidden="true" />
@@ -390,7 +343,7 @@ export function ImportDocumentPage() {
                 </span>
               </label>
 
-              {effectiveMode === 'existing' && (
+              {mode === 'existing' && (
                 <div className={importStyles.choiceBody}>
                   {styleList.error ? (
                     <p className={styles.styleError}>{errorMessage(styleList.error)}</p>
@@ -411,7 +364,6 @@ export function ImportDocumentPage() {
                           <span className={styles.radioMark} aria-hidden="true" />
                           <span className={styles.styleName}>{style.name}</span>
                           {style.isSystem && <Badge tone="violet">Системный</Badge>}
-                          {style.groupId && <Badge tone="blue">Группа</Badge>}
                           <Link
                             to={`/app/styles/${style.id}`}
                             className={styles.editStyle}

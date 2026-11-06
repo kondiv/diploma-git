@@ -1,0 +1,101 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.card,
+.cardActive {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  background: var(--surface-white);
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.card:hover {
+  border-color: var(--border-dashed);
+  box-shadow: var(--shadow-card);
+}
+
+.cardActive {
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 1px var(--brand-primary);
+}
+
+.card:has(.radio:focus-visible),
+.cardActive:has(.radio:focus-visible) {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+.radio {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+/* Лист обрезается снизу: виден только начало страницы, как на превью файла. */
+.thumb {
+  display: flex;
+  justify-content: center;
+  height: 164px;
+  padding: 14px 18px 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-light);
+  background: var(--surface-soft);
+}
+
+.cardActive .thumb {
+  background: var(--surface-violet-soft);
+}
+
+.sheet {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  max-width: 190px;
+  padding: 14px 12px 0;
+  border-radius: 2px 2px 0 0;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(32, 46, 44, 0.12);
+}
+
+/* Абзацы приходят в размерах документа (пункты и миллиметры), поэтому уменьшается весь фрагмент. */
+.sheetContent {
+  display: block;
+  zoom: 0.5;
+  color: #000;
+}
+
+.sheetLine {
+  display: block;
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px 14px;
+}
+
+.name {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.description {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}

@@ -118,8 +118,8 @@ export function PagedDocument({ children, definition }: { children: ReactNode; d
   } as CSSProperties;
   const numbering = definition?.layout.pageNumbering;
   return <section className={styles.container} style={variables} aria-label="Страницы документа">
-    <div className={styles.count}>Страниц: {pages}</div>
     <div className={styles.viewport}>
+      <div className={styles.count}>Страниц: {pages}</div>
       <div className={styles.strip} style={{ minHeight: pages * metrics.height * mm + (pages - 1) * gap }}>
         {Array.from({ length: pages }, (_, index) => {
           const physical = index + 1;

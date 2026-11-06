@@ -132,7 +132,11 @@ export function TemplatesPage() {
         eyebrow="Структура"
         title="Шаблоны документов"
         description="Задайте порядок разделов и уровни заголовков. При создании документа структура будет заполнена автоматически."
-        actions={<AppButton to="/app/documents/new">Создать документ</AppButton>}
+        actions={
+          <AppButton to={groupId ? `/app/documents/new?group=${groupId}` : '/app/documents/new'}>
+            Создать документ
+          </AppButton>
+        }
       />
 
       <div className={styles.toolbar}>

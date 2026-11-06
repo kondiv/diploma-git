@@ -20,6 +20,7 @@ import {
   BranchIcon,
   CommentIcon,
   CommitIcon,
+  ArrowRightIcon,
   ExportIcon,
   ListIcon,
   SettingsIcon,
@@ -58,6 +59,8 @@ import commentStyles from './DocumentComments.module.css';
 
 // Сохранение рабочего DOCX ограничено паузой, чтобы не исчерпывать лимит gateway.
 const AUTOSAVE_DELAY_MS = 1500;
+// Боковое меню, структура работы и лист A4 вместе занимают примерно столько.
+const OUTLINE_FITS_QUERY = '(min-width: 1321px)';
 
 export function ServerDocumentEditor({ details, access }: { details: DocumentDetails; access: DocumentAccess }) {
   const navigate = useNavigate();
@@ -74,8 +77,8 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
   const [gone, setGone] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  // Структура работы — колонка слева от листа; на узком экране открывается поверх по кнопке.
-  const [outlineOpen, setOutlineOpen] = useState(() => window.matchMedia('(min-width: 1051px)').matches);
+  // Структура работы лежит на холсте слева от листа; по умолчанию открыта, если рядом с ней лист помещается целиком.
+  const [outlineOpen, setOutlineOpen] = useState(() => window.matchMedia(OUTLINE_FITS_QUERY).matches);
   // Панель документа (доступ, обсуждения, действия) выезжает поверх листа и не занимает место.
   const [panelOpen, setPanelOpen] = useState(false);
   const closePanel = useCallback(() => setPanelOpen(false), []);
@@ -94,7 +97,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
 
   const readOnly = forbidden || gone || applyingStyle;
   useEffect(() => {
-    const media = window.matchMedia('(min-width: 1051px)');
+    const media = window.matchMedia(OUTLINE_FITS_QUERY);
     const resize = () => setOutlineOpen(media.matches);
     media.addEventListener('change', resize);
     return () => media.removeEventListener('change', resize);
@@ -486,11 +489,6 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
           </span>
         </div>
         <div className={styles.fileActions}>
-          <AppButton size="sm" variant="ghost" icon={<ListIcon size={15} stroke="currentColor" />}
-            aria-label="Структура работы" title="Структура работы"
-            aria-expanded={outlineOpen} aria-controls="document-outline" onClick={() => setOutlineOpen(!outlineOpen)}>
-            <span className={styles.compactLabel}>Структура</span>
-          </AppButton>
           <AppButton size="sm" variant="ghost" icon={<CommentIcon size={15} stroke="currentColor" />}
             aria-expanded={commentsOpen} aria-controls="document-comments"
             onClick={() => toggleComments(!commentsOpen)}>
@@ -561,14 +559,20 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
       />
 
       <div ref={workspace}
-        className={[styles.workspace, outlineOpen ? null : styles.workspaceWide, commentsOpen ? styles.workspaceComments : null].filter(Boolean).join(' ')}
+        className={[styles.workspace, outlineOpen ? styles.workspaceOutline : null, commentsOpen ? styles.workspaceComments : null].filter(Boolean).join(' ')}
         onMouseUp={activateCommentAtCaret} onKeyUp={activateCommentAtCaret}>
-        <aside id="document-outline" className={`${styles.side} ${outlineOpen ? styles.sideOpen : styles.sideClosed}`}
-          aria-label="Структура работы">
-          <div className={styles.inspectorHeader}>
-            <strong>Структура работы</strong>
-            <button type="button" aria-label="Скрыть структуру работы" onClick={() => setOutlineOpen(false)}>×</button>
-          </div>
+        {!outlineOpen && (
+          <button type="button" className={styles.outlineToggle} aria-label="Показать структуру работы" title="Показать структуру работы"
+            aria-expanded={false} aria-controls="document-outline" onClick={() => setOutlineOpen(true)}>
+            <ListIcon size={17} stroke="currentColor" />
+          </button>
+        )}
+        <aside id="document-outline" className={outlineOpen ? styles.outlinePanel : styles.outlinePanelClosed} aria-label="Структура работы">
+          <button type="button" className={styles.outlineBack} aria-label="Скрыть структуру работы" title="Скрыть структуру работы"
+            aria-expanded={outlineOpen} aria-controls="document-outline" onClick={() => setOutlineOpen(false)}>
+            <ArrowRightIcon size={17} stroke="currentColor" />
+          </button>
+          <strong className={styles.outlineTitle}>Структура работы</strong>
           <nav className={styles.outline}>
           {headings.length === 0 ? (
             <p className={styles.outlineEmpty}>Добавьте заголовки — они появятся здесь.</p>
