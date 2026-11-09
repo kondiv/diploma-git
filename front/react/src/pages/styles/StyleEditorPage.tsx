@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiError, errorMessage } from '../../api/client';
 import { stylesApi, type DocumentStyle, type DocumentStyleDefinition, type StyleObject } from '../../api/documents';
 import { usersApi } from '../../api/users';
@@ -57,8 +57,16 @@ function groupTabs<T extends { key: string }>(tabs: T[]) {
   })).filter((group) => group.tabs.length > 0);
 }
 
+/** Стиль открыт из редактора документа: «назад» ведёт в этот документ, а не к списку стилей. */
+function returnPath(state: unknown) {
+  const value = (state as { returnTo?: unknown } | null)?.returnTo;
+  return typeof value === 'string' && /^\/app\/documents\/[\w-]+$/.test(value) ? value : null;
+}
+
 function StyleEditor({ stored, canEdit, onSaved }: { stored: DocumentStyle; canEdit: boolean; onSaved: (style: DocumentStyle) => void }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = returnPath(location.state);
   const toast = useToast();
   const [name, setName] = useState(stored.name);
   const [definition, setDefinition] = useState<DocumentStyleDefinition>(() => {
@@ -99,7 +107,7 @@ function StyleEditor({ stored, canEdit, onSaved }: { stored: DocumentStyle; canE
     try {
       const saved = duplicate ? await stylesApi.create(`${name.trim()} (копия)`, definition)
         : await stylesApi.update(stored.id, name.trim(), definition);
-      if (duplicate) navigate(`/app/styles/${saved.id}`);
+      if (duplicate) navigate(`/app/styles/${saved.id}`, { state: location.state });
       else { onSaved(saved); setName(saved.name); setDefinition(structuredClone(saved.definition)); }
       toast.show(duplicate ? 'Создана личная копия.' : 'Стиль сохранён.');
     } catch (reason) {
@@ -108,7 +116,7 @@ function StyleEditor({ stored, canEdit, onSaved }: { stored: DocumentStyle; canE
     } finally { setSaving(false); }
   };
   return <>
-    <PageHeader back={{ to: '/app/styles', label: 'Все стили' }} eyebrow="Редактор стиля" title={name || 'Без названия'} actions={<>
+    <PageHeader back={returnTo ? { to: returnTo, label: 'К документу' } : { to: '/app/styles', label: 'Все стили' }} eyebrow="Редактор стиля" title={name || 'Без названия'} actions={<>
       <AppButton loading={saving} onClick={() => void persist(true)}>Дублировать</AppButton>
       {!readOnly && <AppButton variant="primary" loading={saving} disabled={!dirty || !name.trim()} onClick={() => void persist(false)}>Сохранить стиль</AppButton>}
       {!readOnly && <AppButton variant="danger" onClick={() => setConfirmDelete(true)}>Удалить стиль</AppButton>}

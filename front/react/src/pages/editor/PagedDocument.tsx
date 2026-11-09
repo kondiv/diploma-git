@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { DocumentStyleDefinition } from '../../api/models/documents';
 import { pageMetrics } from '../../documents/pageLayout';
-import { clearPageSpacers, paginateEditor } from './paginateEditor';
+import { clearPageSpacers, paginateEditor, type PageBox, type PageFrame } from './paginateEditor';
 import styles from './PagedDocument.module.css';
 
 /** Ближайший предок с вертикальной прокруткой: лист прокручивается внутри рабочей области, а не окна. */
@@ -39,6 +39,17 @@ function revealCaret(flow: HTMLElement, scroller: HTMLElement) {
 }
 
 const EDITING_KEYS = new Set(['Enter', 'Backspace', 'Delete']);
+const MM = 96 / 25.4;
+const PAGE_GAP = 24;
+
+function toFrame(metrics: ReturnType<typeof pageMetrics>): PageFrame {
+  return {
+    width: metrics.width * MM,
+    height: metrics.height * MM,
+    bodyHeight: (metrics.height - metrics.top - metrics.bottom) * MM,
+    contentWidth: (metrics.width - metrics.left - metrics.right) * MM,
+  };
+}
 
 export function PagedDocument({ children, definition }: { children: ReactNode; definition?: DocumentStyleDefinition }) {
   const flow = useRef<HTMLDivElement>(null);
@@ -47,12 +58,8 @@ export function PagedDocument({ children, definition }: { children: ReactNode; d
   // запоминается до правки и восстанавливается после повторной пагинации. Ref переживает
   // перезапуск эффекта: каждая правка меняет children.
   const scrollAnchor = useRef<{ scroller: HTMLElement; top: number; time: number } | null>(null);
-  const [pages, setPages] = useState(1);
   const metrics = pageMetrics(definition);
-  const gap = 24;
-  const mm = 96 / 25.4;
-  const bodyHeight = (metrics.height - metrics.top - metrics.bottom) * mm;
-  const stride = metrics.height * mm + gap;
+  const [pages, setPages] = useState<PageBox[]>(() => [{ top: 0, frame: toFrame(metrics) }]);
   useLayoutEffect(() => {
     const node = flow.current;
     if (!node) return;
@@ -73,7 +80,12 @@ export function PagedDocument({ children, definition }: { children: ReactNode; d
       const anchor = scrollAnchor.current;
       const typing = anchor && performance.now() - anchor.time < 400 ? anchor : null;
       scrollAnchor.current = null;
-      setPages(paginateEditor(node, bodyHeight, stride));
+      // Секции с другим форматом листа (`pageSetup` блока) берут размер из него, поля — из стиля.
+      const frameFor = (size: string | undefined, orientation: string | undefined) => toFrame(pageMetrics(definition, {
+        size: size === 'A3' ? 'A3' : 'A4',
+        orientation: orientation === 'Landscape' ? 'Landscape' : 'Portrait',
+      }));
+      setPages(paginateEditor(node, toFrame(pageMetrics(definition)), frameFor, PAGE_GAP));
       if (typing) {
         typing.scroller.scrollTop = typing.top;
         revealCaret(node, typing.scroller);
@@ -110,8 +122,12 @@ export function PagedDocument({ children, definition }: { children: ReactNode; d
       node.removeEventListener('compositionstart', beginComposition);
       node.removeEventListener('compositionend', endComposition);
     };
-  }, [children, bodyHeight, stride]);
+  }, [children, definition]);
+  // Полоса листов шире основного листа, если в документе есть секция альбомной ориентации или A3.
+  const stripWidth = Math.max(...pages.map((page) => page.frame.width));
+  const last = pages[pages.length - 1];
   const variables = {
+    '--strip-width': `${stripWidth}px`,
     '--page-width': `${metrics.width}mm`, '--page-height': `${metrics.height}mm`,
     '--content-width': `${metrics.width - metrics.left - metrics.right}mm`,
     '--left': `${metrics.left}mm`, '--top': `${metrics.top}mm`,
@@ -119,14 +135,15 @@ export function PagedDocument({ children, definition }: { children: ReactNode; d
   const numbering = definition?.layout.pageNumbering;
   return <section className={styles.container} style={variables} aria-label="Страницы документа">
     <div className={styles.viewport}>
-      <div className={styles.count}>Страниц: {pages}</div>
-      <div className={styles.strip} style={{ minHeight: pages * metrics.height * mm + (pages - 1) * gap }}>
-        {Array.from({ length: pages }, (_, index) => {
+      <div className={styles.count}>Страниц: {pages.length}</div>
+      <div className={styles.strip} style={{ minHeight: last.top + last.frame.height }}>
+        {pages.map(({ top, frame }, index) => {
           const physical = index + 1;
           const first = Number(numbering?.firstNumberedPage ?? 1);
           const show = Boolean(numbering?.enabled) && physical >= first && (physical > 1 || Boolean(numbering?.showOnFirstPage));
-          return <div key={index} className={styles.sheet} style={{ top: index * stride }} aria-hidden="true">
-            {index < pages - 1 && <span className={styles.pageGap} style={{ height: gap }} />}
+          return <div key={index} className={styles.sheet} aria-hidden="true"
+            style={{ top, left: (stripWidth - frame.width) / 2, width: frame.width, height: frame.height }}>
+            {index < pages.length - 1 && <span className={styles.pageGap} style={{ height: PAGE_GAP }} />}
             <span className={styles.pageLabel}>Страница {physical}</span>
             {show && <span className={styles.number}>{String(numbering?.prefix ?? '')}{physical - first + Number(numbering?.startAt ?? 1)}{String(numbering?.suffix ?? '')}</span>}
           </div>;

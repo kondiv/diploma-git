@@ -20,7 +20,7 @@ import panel from './ServerEditorPage.module.css';
 import styles from './DocumentSharing.module.css';
 
 /** Персональный доступ к личному документу: кто уже получил права и выдача одноразовой ссылки. */
-export function DocumentSharing({ documentId }: { documentId: string }) {
+export function DocumentSharing({ documentId, hideTitle = false }: { documentId: string; hideTitle?: boolean }) {
   const toast = useToast();
   const users = useApiQuery((signal) => documentsApi.listUsers(documentId, signal), [documentId]);
   const [permission, setPermission] = useState<DocumentAccessLevel>('View');
@@ -56,7 +56,7 @@ export function DocumentSharing({ documentId }: { documentId: string }) {
 
   return (
     <section className={panel.actions} aria-label="Доступ к документу">
-      <span className={panel.sideTitle}>Доступ</span>
+      {!hideTitle && <span className={panel.sideTitle}>Доступ</span>}
 
       {users.error ? (
         <p className={styles.error}>

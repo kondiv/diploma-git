@@ -413,6 +413,15 @@ export function PageBreakIcon(props: IconProps) {
   );
 }
 
+export function OrientationIcon(props: IconProps) {
+  return (
+    <IconBase strokeWidth={1.75} {...props}>
+      <rect x="3.5" y="3.5" width="9" height="13" rx="1" />
+      <rect x="8.5" y="11.5" width="12" height="9" rx="1" />
+    </IconBase>
+  );
+}
+
 export function CalendarIcon(props: IconProps) {
   return (
     <IconBase strokeWidth={1.8} {...props}>

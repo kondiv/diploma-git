@@ -1,8 +1,12 @@
 .page { display: flex; flex-direction: column; min-height: 0; height: 100%; color: var(--text-primary); }
 .fileBar { flex-shrink: 0; padding: 26px 32px; display: flex; align-items: center; justify-content: space-between; gap: 20px; background: #fafbf8; border-bottom: 1px solid var(--border-light); }
 .fileInfo { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 10px; }
-.eyebrow { display: flex; align-items: center; gap: 12px; font-size: 10px; letter-spacing: 1.4px; color: #889581; }
-.title { width: 100%; padding: 3px 6px; margin-left: -6px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #263431; font: 550 25px var(--font-body); }
+/* Поле названия подстраивается под текст: невидимая копия задаёт ширину, статус стоит сразу за названием. */
+.titleRow { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.titleRow > :last-child { flex-shrink: 0; }
+.titleSizer { display: inline-grid; min-width: 4ch; max-width: 100%; margin-left: -6px; }
+.titleSizer::after { content: attr(data-value) ' '; grid-area: 1 / 1; visibility: hidden; white-space: pre; overflow: hidden; padding: 3px 6px; border: 1px solid transparent; font: 550 25px var(--font-body); }
+.title { grid-area: 1 / 1; min-width: 0; width: 100%; padding: 3px 6px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #263431; font: 550 25px var(--font-body); }
 .title:hover { border-color: var(--border-light); }
 .title:focus { outline: 1px solid var(--brand-primary); background: white; }
 .meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 11px; color: #7e8c81; }
@@ -19,7 +23,17 @@
 .toolbar select { font: inherit; color: #43574b; border: 1px solid #dce4d8; background: #fafcf8; border-radius: 6px; padding: 7px 8px; max-width: 190px; cursor: pointer; }
 .toolbar select:focus-visible { outline: 1px solid var(--brand-primary); }
 .toolbar input[type='file'] { display: none; }
-.styleSelect { max-width: 160px; }
+/* Поиск стиля: поле показывает назначенный стиль, ввод фильтрует список. */
+.combo { position: relative; display: flex; align-items: center; }
+.comboInput { width: 190px; height: 30px; padding: 0 26px 0 9px; border: 1px solid #dce4d8; border-radius: 6px; background: #fafcf8; color: #43574b; font: inherit; text-overflow: ellipsis; }
+.comboInput:focus { outline: none; border-color: var(--brand-primary); background: #fff; }
+.comboInput::placeholder { color: #8b9784; }
+.comboChevron { position: absolute; right: 8px; color: #8b9784; pointer-events: none; }
+.comboList { width: 260px; max-height: 320px; overflow-y: auto; margin: 0; list-style: none; }
+.comboName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comboKind { flex-shrink: 0; font-size: 11px; font-weight: 400; color: #8b9784; }
+.comboEmpty { padding: 9px 10px; font-size: 13px; color: #8b9784; }
+.menuHint { padding: 6px 10px 4px; font-size: 11.5px; color: #8b9784; }
 /* Кнопки панели — одной высоты: значки и короткие подписи (Т, H1), полное название в подсказке. */
 .toolGlyph { font-size: 12.5px; font-weight: 600; line-height: 1; white-space: nowrap; }
 .toolGlyph sup { font-size: 9px; line-height: 0; }
@@ -30,6 +44,7 @@
 .menu, .menuPanel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; background: var(--surface-white, #fff); border: 1px solid var(--border-light); border-radius: var(--radius-lg); box-shadow: 0 18px 40px #20372a24; animation: menu-in .16s ease-out; }
 .menu { min-width: 210px; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
 .menuPanel { width: 320px; padding: 16px; }
+.menuEnd { left: auto; right: 0; }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } }
 .menuItem, .menuItemActive { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 6px; background: none; color: #41534a; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .menuItem:hover, .menuItem:focus-visible { background: #f0f4ec; color: #287363; outline: none; }
@@ -72,20 +87,13 @@ a.tool { text-decoration: none; }
 /* Комментарии — отдельная колонка справа: лист сдвигается и не закрывается панелью. */
 .workspaceComments { grid-template-columns: minmax(0, 1fr) 320px; }
 .commentsColumn { min-height: 0; padding: 20px 16px 24px; background: #fafbf8; border-left: 1px solid var(--border-light); overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
-/* Панель документа выезжает справа поверх листа. */
-.drawerBackdrop { position: absolute; inset: 0; z-index: 25; border: 0; padding: 0; background: #20372a1a; cursor: default; animation: fade-in .2s ease-out; }
-.drawer { position: absolute; inset: 0 0 0 auto; z-index: 26; width: min(340px, 92%); padding: 20px 18px 24px; background: #fafbf8; border-left: 1px solid var(--border-light); box-shadow: -12px 0 32px #20372a24; overflow-y: auto; display: flex; flex-direction: column; gap: 28px; animation: drawer-in .22s cubic-bezier(.22, 1, .36, 1); }
-.drawer .sideTitle { color: #3d5848; font-size: 14px; letter-spacing: 0; text-transform: none; margin: 0 0 12px; }
-@keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } }
-@keyframes fade-in { from { opacity: 0; } }
 .inspectorHeader { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #49614e; }
 .inspectorHeader button { background: none; border: 0; color: #71866f; font: inherit; font-size: 22px; cursor: pointer; padding: 0 6px; }
 .actions { display: flex; flex-direction: column; gap: 9px; }
 .actionsHint { font-size: 12px; line-height: 1.8; color: #8b9784; }
 .actions > button, .actions > a { justify-content: flex-start; }
 /* На средних экранах второстепенные кнопки шапки — только значки: название документа не сжимается. */
-@media (max-width: 1500px) { .compactLabel { display: none; } }
-@media (max-width: 1250px) { .workspaceComments { grid-template-columns: minmax(0, 1fr) 300px; } .fileBar { padding: 22px; flex-wrap: wrap; } .fileInfo { flex-basis: 420px; } .title { font-size: 22px; } }
+@media (max-width: 1250px) { .workspaceComments { grid-template-columns: minmax(0, 1fr) 300px; } .fileBar { padding: 22px; flex-wrap: wrap; } .fileInfo { flex-basis: 420px; } .title, .titleSizer::after { font-size: 22px; } }
 @media (max-width: 1050px) { .workspace, .workspaceOutline { --outline-space: 0px; } .workspaceComments { grid-template-columns: minmax(0, 1fr); } .commentsColumn { position: absolute; inset: 0 0 0 auto; width: min(340px, 92%); z-index: 26; box-shadow: -12px 0 32px #20372a24; } .outlinePanel { width: min(280px, 92%); z-index: 24; background: #fafbf8; box-shadow: 8px 0 30px #20372a20; pointer-events: auto; } .toolbar { padding: 8px 12px; } }
-@media (max-width: 600px) { .fileBar { padding: 16px; gap: 12px; } .fileInfo { flex-basis: 100%; } .title { font-size: 20px; } .eyebrow { font-size: 8px; } }
+@media (max-width: 600px) { .fileBar { padding: 16px; gap: 12px; } .fileInfo { flex-basis: 100%; } .title, .titleSizer::after { font-size: 20px; } }
 

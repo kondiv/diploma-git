@@ -2,8 +2,41 @@ export type ServerBlockType = 'Paragraph' | 'StructuralHeading' | 'Heading1' | '
   | 'UnorderedList' | 'NumberedList' | 'LetteredList' | 'BibliographyItem' | 'FigureCaption' | 'TableCaption'
   | 'Note' | 'AppendixLabel' | 'AppendixTitle';
 
+export interface DocumentImageData {
+  dataBase64: string;
+  contentType: string;
+  altText: string;
+  widthMm: number;
+  heightMm: number;
+}
+
+/** Объекты после текста ячейки: вложенная таблица (до 4 уровней) и до 20 рисунков без подписей. */
+export interface DocumentTableCellContent {
+  nestedTable?: DocumentTableData | null;
+  images: DocumentImageData[];
+}
+
+export interface DocumentTableData {
+  rows: string[][];
+  headerRow: boolean;
+  /** Матрица того же размера, что `rows`; `null` — в ячейках только текст. */
+  cellContents?: DocumentTableCellContent[][] | null;
+  /** Сумма 100; количество — по числу столбцов. */
+  columnWidthsPercent?: number[] | null;
+  rowHeightsMm?: number[] | null;
+  /** Оформление ячеек из импортированного файла; интерфейс его только сохраняет. */
+  cellFormatting?: unknown[][] | null;
+}
+
+/** Начало секции: этот и следующие блоки — на листах указанного размера и ориентации. */
+export interface DocumentPageSetup {
+  size: 'A4' | 'A3';
+  orientation: 'Portrait' | 'Landscape';
+}
+
 export interface ServerBlock {
   type: ServerBlockType;
+  pageSetup?: DocumentPageSetup | null;
   /** Постоянный идентификатор блока: к нему привязаны комментарии. Новые блоки получают UUID в редакторе. */
   blockId?: string | null;
   text: string;
@@ -14,8 +47,8 @@ export interface ServerBlock {
   bookmark?: string | null;
   caption?: string | null;
   captionPrefix?: string | null;
-  table?: { rows: string[][]; headerRow: boolean } | null;
-  image?: { dataBase64: string; contentType: string; altText: string; widthMm: number; heightMm: number } | null;
+  table?: DocumentTableData | null;
+  image?: DocumentImageData | null;
 }
 
 export interface DocumentContent {

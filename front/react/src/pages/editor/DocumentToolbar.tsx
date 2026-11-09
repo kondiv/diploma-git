@@ -1,6 +1,6 @@
 import { useRef, type ChangeEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { DocumentStyle, ServerBlock } from '../../api/documents';
+import type { DocumentPageSetup, DocumentStyle, ServerBlock } from '../../api/documents';
 import { usePopover } from '../../components/app/usePopover';
 import {
   BookmarkIcon,
@@ -9,21 +9,25 @@ import {
   ImageIcon,
   LinkIcon,
   NumberedListIcon,
+  OrientationIcon,
   PageBreakIcon,
   SettingsIcon,
   TableIcon,
   TocIcon,
-  WandIcon,
 } from '../../components/icons';
 import { BLOCK_LABELS } from '../../demo/styleDefaults';
 import type { BlockType } from '../../demo/types';
 import { SERVER_BLOCK_TYPES } from '../../documents/serverModel';
+import { StyleCombobox } from './StyleCombobox';
 import styles from './ServerEditorPage.module.css';
 
 interface DocumentToolbarProps {
   readOnly: boolean;
   activeType?: BlockType;
   assignedStyle: DocumentStyle | null;
+  /** Редактор назначенного стиля и состояние перехода для возврата в документ. */
+  styleHref: string | null;
+  styleLinkState: { returnTo: string };
   availableStyles?: DocumentStyle[];
   hasStylesError: boolean;
   /** Ссылка, закладка и параметры списка выбранного абзаца; `null` — курсор не в текстовом абзаце. */
@@ -36,6 +40,9 @@ interface DocumentToolbarProps {
   onCreateTable: () => void;
   onInsertObject: (block: ServerBlock) => void;
   onUpdateContents: () => void;
+  /** Формат листа, с которого начинается текущий блок; `undefined` — курсор не в блоке. */
+  pageSetup: DocumentPageSetup | null | undefined;
+  onSetPageSetup: (setup: DocumentPageSetup | null) => void;
 }
 
 /** Заголовки ниже 4-го уровня доступны, только если они настроены в стиле документа. */
@@ -59,15 +66,19 @@ const OTHER_TYPES: BlockType[] = ['note', 'appendix-label', 'appendix-title'];
 const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
 
 export function DocumentToolbar({
-  readOnly, activeType, assignedStyle, availableStyles, hasStylesError, blockProperties, onReloadStyles,
+  readOnly, activeType, assignedStyle, styleHref, styleLinkState, availableStyles, hasStylesError, blockProperties, onReloadStyles,
   onApplyStyle, onSetType, onToggleBold, onInsertImage, onCreateTable, onInsertObject, onUpdateContents,
+  pageSetup, onSetPageSetup,
 }: DocumentToolbarProps) {
+  const { open: pageOpen, toggle: togglePage, close: closePage, ref: pageRef } = usePopover();
+  const pageSize = assignedStyle?.definition.layout.page.size === 'A3' ? 'A3' : 'A4';
   const { open: moreOpen, toggle: toggleMore, close: closeMore, ref: moreRef } = usePopover();
   const { open: propertiesOpen, toggle: toggleProperties, ref: propertiesRef } = usePopover();
   const imageInput = useRef<HTMLInputElement>(null);
   const moreTypes = [...DEEP_HEADINGS.filter((type) => isAvailableHeading(type, assignedStyle)), ...OTHER_TYPES];
   const moreActive = Boolean(activeType && moreTypes.includes(activeType));
   const assignedStyleMissing = assignedStyle && !availableStyles?.some((style) => style.id === assignedStyle.id);
+  const styleChoices = assignedStyleMissing ? [assignedStyle, ...(availableStyles ?? [])] : (availableStyles ?? []);
 
   const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -155,6 +166,34 @@ export function DocumentToolbar({
         {insertButton('Оглавление', <TocIcon size={17} stroke="currentColor" />, onUpdateContents)}
         {insertButton('Разрыв страницы', <PageBreakIcon size={17} stroke="currentColor" />,
           () => onInsertObject({ type: 'PageBreak', text: '' }))}
+        <div className={styles.menuWrap} ref={pageRef}>
+          <button type="button" className={pageOpen || pageSetup ? styles.toolActive : styles.tool}
+            disabled={readOnly || pageSetup === undefined} aria-haspopup="menu" aria-expanded={pageOpen}
+            aria-label="Ориентация страницы"
+            title={pageSetup === undefined ? 'Поставьте курсор в абзац, с которого сменится ориентация' : 'Ориентация страницы'}
+            onMouseDown={keepFocus} onClick={togglePage}>
+            <OrientationIcon size={17} stroke="currentColor" /> <ChevronDownIcon size={13} stroke="currentColor" />
+          </button>
+          {pageOpen && (
+            <div className={styles.menu} role="menu">
+              <span className={styles.menuHint}>С этого абзаца — новый лист:</span>
+              {(['Portrait', 'Landscape'] as const).map((orientation) => (
+                <button key={orientation} type="button" role="menuitem"
+                  className={pageSetup?.orientation === orientation ? styles.menuItemActive : styles.menuItem}
+                  onMouseDown={keepFocus}
+                  onClick={() => { onSetPageSetup({ size: pageSetup?.size ?? pageSize, orientation }); closePage(); }}>
+                  {orientation === 'Portrait' ? 'Книжная' : 'Альбомная'}
+                </button>
+              ))}
+              {pageSetup && (
+                <button type="button" role="menuitem" className={styles.menuItem} onMouseDown={keepFocus}
+                  onClick={() => { onSetPageSetup(null); closePage(); }}>
+                  Убрать смену ориентации
+                </button>
+              )}
+            </div>
+          )}
+        </div>
         <div className={styles.menuWrap} ref={propertiesRef}>
           <button type="button" className={propertiesOpen ? styles.toolActive : styles.tool}
             disabled={readOnly || !blockProperties} aria-haspopup="dialog" aria-expanded={propertiesOpen}
@@ -170,23 +209,13 @@ export function DocumentToolbar({
       </div>
 
       <div className={styles.toolGroupEnd}>
-        <select className={styles.styleSelect} aria-label="Стиль документа" title="Стиль документа" disabled={readOnly || !availableStyles}
-          value={assignedStyle?.id ?? ''} onChange={(event) => onApplyStyle(event.target.value)}>
-          <option value="" disabled>Базовый ГОСТ</option>
-          {assignedStyleMissing && <option value={assignedStyle.id}>{assignedStyle.name}</option>}
-          {availableStyles?.map((style) => <option key={style.id} value={style.id}>{style.name}</option>)}
-        </select>
+        <StyleCombobox styleList={styleChoices} current={assignedStyle} disabled={readOnly || !availableStyles}
+          onSelect={onApplyStyle} />
         {hasStylesError && (
           <button type="button" className={styles.tool} onClick={onReloadStyles}>Повторить загрузку стилей</button>
         )}
-        {!readOnly && assignedStyle && (
-          <button type="button" className={styles.tool} onClick={() => onApplyStyle(assignedStyle.id)}
-            title="Заново применить настройки стиля к документу" aria-label="Заново применить настройки стиля к документу">
-            <WandIcon size={16} stroke="currentColor" />
-          </button>
-        )}
-        {assignedStyle && (
-          <Link className={styles.tool} to={`/app/styles/${assignedStyle.id}`} title="Колонтитулы и номера страниц"
+        {styleHref && (
+          <Link className={styles.tool} to={styleHref} state={styleLinkState} title="Колонтитулы и номера страниц"
             aria-label="Колонтитулы и номера страниц">
             <SettingsIcon size={16} stroke="currentColor" />
           </Link>

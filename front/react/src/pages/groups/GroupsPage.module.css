@@ -82,7 +82,6 @@
 
 .card:hover {
   color: inherit;
-  transform: translateY(-4px);
   border-color: color-mix(in srgb, var(--brand-violet) 35%, transparent);
   box-shadow: 0 20px 40px rgba(32, 46, 44, 0.1);
 }
