@@ -20,10 +20,6 @@ jobs:
           sudo resolvectl dns "$interface" 1.1.1.1 8.8.8.8
           sudo resolvectl domain "$interface" '~.'
           sudo resolvectl flush-caches
-          resolvectl status "$interface"
-          for host in archive.ubuntu.com security.ubuntu.com; do
-            timeout 15 getent ahostsv4 "$host"
-          done
 
       - name: Set up Buildx with public DNS
         id: buildx
@@ -33,34 +29,6 @@ jobs:
           buildkitd-config-inline: |
             [dns]
               nameservers = ["1.1.1.1", "8.8.8.8"]
-
-      - name: Compare DNS resolvers on runner
-        timeout-minutes: 3
-        run: python3 .github/diagnostics/compare-dns.py
-
-      - name: Diagnose repository access on runner
-        timeout-minutes: 4
-        run: bash .github/diagnostics/ubuntu-network.sh
-
-      - name: Diagnose original repositories in BuildKit
-        id: original
-        timeout-minutes: 5
-        continue-on-error: true
-        run: docker buildx build --builder "${{ steps.buildx.outputs.name }}" --no-cache --progress=plain --target original -f .github/diagnostics/Dockerfile .github/diagnostics
-
-      - name: Diagnose Azure mirror in BuildKit
-        id: azure
-        timeout-minutes: 5
-        continue-on-error: true
-        run: docker buildx build --builder "${{ steps.buildx.outputs.name }}" --no-cache --progress=plain --target azure -f .github/diagnostics/Dockerfile .github/diagnostics
-
-      - name: Summarize repository probes
-        if: always()
-        env:
-          ORIGINAL_OUTCOME: ${{ steps.original.outcome }}
-          AZURE_OUTCOME: ${{ steps.azure.outcome }}
-        run: |
-          printf 'Original repositories: %s\nAzure mirror: %s\n' "$ORIGINAL_OUTCOME" "$AZURE_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build services with Docker Compose
         run: docker compose build --builder "${{ steps.buildx.outputs.name }}"
