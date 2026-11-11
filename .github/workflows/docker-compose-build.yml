@@ -12,6 +12,18 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        
+
+      - name: Diagnose repository access on runner
+        timeout-minutes: 3
+        run: bash .github/diagnostics/ubuntu-network.sh
+
+      - name: Diagnose repository access in BuildKit
+        timeout-minutes: 5
+        continue-on-error: true
+        run: |
+          docker build --no-cache --progress=plain \
+            --file .github/diagnostics/Dockerfile \
+            .github/diagnostics
+
       - name: Build services with Docker Compose
         run: docker compose build
