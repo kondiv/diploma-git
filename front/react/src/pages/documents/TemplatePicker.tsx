@@ -35,7 +35,7 @@ function readableTitle(title: string) {
 
 /** У шаблона на сервере нет описания, поэтому оно собирается из его разделов. */
 function describe(template: DocumentTemplate) {
-  const sections = contentSections(template);
+  const sections = flatten(template.structure.sections).filter((section) => section.kind !== 'TitlePage');
   if (!sections.length) return 'Разделы пока не заданы.';
   const names = sections.slice(0, 3).map((section) => readableTitle(section.title));
   const rest = sections.length - names.length;

@@ -248,8 +248,35 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
     const known = knownHeadings.current;
     knownHeadings.current = new Set(ids);
     const created = known && ids.find((id) => !known.has(id));
-    if (created) document.getElementById(`outline-${created}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (!created) return;
+    document.getElementById(`outline-${created}`)?.scrollIntoView({ block: 'nearest' });
+    // Глава или структурный заголовок начинаются с нового листа: после пересчёта страниц
+    // заголовок может оказаться ниже экрана — прокручиваем документ к нему.
+    const timer = window.setTimeout(() => {
+      const element = document.getElementById(`block-${created}`);
+      const viewport = element?.closest('[aria-label="Страницы документа"]')?.parentElement?.getBoundingClientRect();
+      const rect = element?.getBoundingClientRect();
+      if (element && viewport && rect && (rect.top < viewport.top + 24 || rect.bottom > viewport.bottom - 24)) {
+        element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    }, 160);
+    return () => window.clearTimeout(timer);
   }, [headingIds]);
+
+  // Клик под текстом: курсор в конец последнего абзаца; после таблицы или рисунка — новый абзац.
+  const focusDocumentEnd = () => {
+    if (readOnly) return;
+    const last = blocks[blocks.length - 1];
+    if (!last) {
+      controllerRef.current?.focusBlock(placeholderId);
+    } else if (!OBJECT_TYPES.has(last.type)) {
+      controllerRef.current?.focusBlock(last.id);
+    } else {
+      const paragraph: DocumentBlock = { id: crypto.randomUUID(), type: 'body', text: '' };
+      setBlocks((previous) => [...previous, paragraph]);
+      controllerRef.current?.focusBlock(paragraph.id);
+    }
+  };
 
   const insertObject = (source: ServerBlock) => {
     if (readOnly) return;
@@ -585,7 +612,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         </nav>
         </aside>
 
-        <PagedDocument definition={assignedStyle?.definition}>
+        <PagedDocument definition={assignedStyle?.definition} onClickBelowContent={focusDocumentEnd}>
           {blocks.length === 0 && readOnly ? (
             <p className={styles.outlineEmpty}>Документ пуст.</p>
           ) : (

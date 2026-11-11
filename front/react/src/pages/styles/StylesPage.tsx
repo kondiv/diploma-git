@@ -90,7 +90,7 @@ export function StylesPage() {
         }
       />
 
-      <Field label="Стили пространства">{(id) => <Select id={id} value={groupId} onChange={(event) => setGroupId(event.target.value)}>
+      <Field label="Стили пространства" className={styles.spaceField}>{(id) => <Select id={id} value={groupId} onChange={(event) => setGroupId(event.target.value)}>
         <option value="">Мои стили</option>
         {groups.data?.map((group) => <option key={group.groupId} value={group.groupId}>{group.groupName}</option>)}
       </Select>}</Field>
