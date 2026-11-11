@@ -26,6 +26,8 @@ interface LinkProps extends CommonProps {
   /** Внутренний маршрут — кнопка рендерится ссылкой. */
   to: string;
   title?: string;
+  /** Состояние перехода (например, `returnTo` для кнопки «назад» на следующей странице). */
+  state?: unknown;
 }
 
 function classNames({ variant = 'secondary', size = 'md', className }: CommonProps) {
@@ -37,9 +39,9 @@ function classNames({ variant = 'secondary', size = 'md', className }: CommonPro
 /** Кнопка интерфейса приложения. С `to` становится ссылкой react-router. */
 export function AppButton(props: ButtonProps | LinkProps) {
   if (props.to !== undefined) {
-    const { to, children, icon, title, 'aria-label': ariaLabel } = props;
+    const { to, children, icon, title, state, 'aria-label': ariaLabel } = props;
     return (
-      <Link to={to} className={classNames(props)} title={title} aria-label={ariaLabel}>
+      <Link to={to} state={state} className={classNames(props)} title={title} aria-label={ariaLabel}>
         {icon}
         {children}
       </Link>

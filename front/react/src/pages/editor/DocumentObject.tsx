@@ -47,7 +47,7 @@ export function DocumentObject({
           <small> В DOCX текст будет внизу страницы, знак сноски — в этой позиции.</small>
         </div>
       )}
-      {block.type === 'table-of-contents' && <DocumentContents blocks={blocks} numbers={numbers} settings={toc} />}
+      {block.type === 'table-of-contents' && <DocumentContents blocks={blocks} numbers={numbers} settings={toc} documentStyle={documentStyle} />}
       {block.type === 'page-break' && <hr aria-label="Разрыв страницы" style={{ borderTop: '1px dashed #888' }} />}
       {!captionAbove && caption}
       {/* У таблицы удаление — в её собственной панели: та выше и перекрыла бы отдельное окошко. */}

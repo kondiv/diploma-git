@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import type { DocumentStyleDefinition } from '../../api/models/documents';
 import { pageMetrics } from '../../documents/pageLayout';
 import { clearPageSpacers, paginateEditor, type PageBox, type PageFrame } from './paginateEditor';
+import { PageNumbersContext } from './pageNumbers';
 import styles from './PagedDocument.module.css';
 
 /** Ближайший предок с вертикальной прокруткой: лист прокручивается внутри рабочей области, а не окна. */
@@ -51,7 +52,25 @@ function toFrame(metrics: ReturnType<typeof pageMetrics>): PageFrame {
   };
 }
 
-export function PagedDocument({ children, definition }: { children: ReactNode; definition?: DocumentStyleDefinition }) {
+/** Номер страницы так, как он печатается: с учётом первой нумеруемой страницы и начального номера. */
+function displayedNumber(physical: number, definition?: DocumentStyleDefinition) {
+  const numbering = definition?.layout.pageNumbering;
+  if (!numbering?.enabled) return String(physical);
+  return String(physical - Number(numbering.firstNumberedPage ?? 1) + Number(numbering.startAt ?? 1));
+}
+
+const sameNumbers = (a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>) =>
+  a.size === b.size && [...a].every(([id, page]) => b.get(id) === page);
+
+/** Клики по элементам и полям ввода обрабатывают они сами; остальное — «пустое место» листа. */
+const INTERACTIVE = '[contenteditable="true"], [data-document-object], [data-editor-ui], textarea, input, button, a, select, label';
+
+export function PagedDocument({ children, definition, onClickBelowContent }: {
+  children: ReactNode;
+  definition?: DocumentStyleDefinition;
+  /** Клик ниже последнего блока: редактор ставит курсор в последний абзац (или добавляет его после объекта). */
+  onClickBelowContent?: () => void;
+}) {
   const flow = useRef<HTMLDivElement>(null);
   // Перед вводом экранные разрывы страниц снимаются, и текст выше каретки поднимается на их высоту.
   // Браузер в этот момент прокручивает к «уехавшей» каретке, поэтому положение прокрутки
@@ -60,6 +79,7 @@ export function PagedDocument({ children, definition }: { children: ReactNode; d
   const scrollAnchor = useRef<{ scroller: HTMLElement; top: number; time: number } | null>(null);
   const metrics = pageMetrics(definition);
   const [pages, setPages] = useState<PageBox[]>(() => [{ top: 0, frame: toFrame(metrics) }]);
+  const [blockPages, setBlockPages] = useState<ReadonlyMap<string, string>>(() => new Map());
   useLayoutEffect(() => {
     const node = flow.current;
     if (!node) return;
@@ -85,7 +105,18 @@ export function PagedDocument({ children, definition }: { children: ReactNode; d
         size: size === 'A3' ? 'A3' : 'A4',
         orientation: orientation === 'Landscape' ? 'Landscape' : 'Portrait',
       }));
-      setPages(paginateEditor(node, toFrame(pageMetrics(definition)), frameFor, PAGE_GAP));
+      const boxes = paginateEditor(node, toFrame(pageMetrics(definition)), frameFor, PAGE_GAP);
+      setPages(boxes);
+      // На каком листе начинается каждый блок — для номеров страниц в оглавлении.
+      const stripTop = (node.parentElement ?? node).getBoundingClientRect().top;
+      const located = new Map<string, string>();
+      for (const element of node.querySelectorAll<HTMLElement>('[id^="block-"]')) {
+        const y = element.getBoundingClientRect().top - stripTop;
+        let index = 0;
+        while (index + 1 < boxes.length && boxes[index + 1].top <= y + 1) index++;
+        located.set(element.id.slice('block-'.length), displayedNumber(index + 1, definition));
+      }
+      setBlockPages((previous) => (sameNumbers(previous, located) ? previous : located));
       if (typing) {
         typing.scroller.scrollTop = typing.top;
         revealCaret(node, typing.scroller);
@@ -133,8 +164,44 @@ export function PagedDocument({ children, definition }: { children: ReactNode; d
     '--left': `${metrics.left}mm`, '--top': `${metrics.top}mm`,
   } as CSSProperties;
   const numbering = definition?.layout.pageNumbering;
-  return <section className={styles.container} style={variables} aria-label="Страницы документа">
-    <div className={styles.viewport}>
+
+  // Как в Google Docs: клик под текстом ставит курсор в конец, клик на полях — в ближайшую строку.
+  const handleCanvasMouseDown = (event: MouseEvent<HTMLDivElement>) => {
+    const node = flow.current;
+    const target = event.target as HTMLElement;
+    if (!node || event.button !== 0 || target.closest(INTERACTIVE)) return;
+    const editables = [...node.querySelectorAll<HTMLElement>('[role="textbox"][contenteditable="true"]')];
+    if (!editables.length) return;
+    const blocks = [...(node.firstElementChild?.children ?? [])].filter((item) => !(item as HTMLElement).dataset.pageSpacer);
+    const lastBottom = blocks.length ? blocks[blocks.length - 1].getBoundingClientRect().bottom : 0;
+    event.preventDefault();
+    if (event.clientY >= lastBottom) {
+      onClickBelowContent?.();
+      return;
+    }
+    const bounds = node.getBoundingClientRect();
+    const x = Math.min(Math.max(event.clientX, bounds.left + 2), bounds.right - 2);
+    const range = document.caretRangeFromPoint?.(x, event.clientY);
+    const host = range && (range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement)
+      ?.closest<HTMLElement>('[role="textbox"][contenteditable="true"]');
+    if (range && host) {
+      host.focus({ preventScroll: true });
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      return;
+    }
+    // Между блоками (например, у таблицы): ближайший по вертикали абзац.
+    const nearest = editables.reduce((best, item) => {
+      const rect = item.getBoundingClientRect();
+      const distance = Math.min(Math.abs(rect.top - event.clientY), Math.abs(rect.bottom - event.clientY));
+      return distance < best.distance ? { item, distance } : best;
+    }, { item: editables[0], distance: Infinity }).item;
+    nearest.focus({ preventScroll: true });
+  };
+
+  return <PageNumbersContext value={blockPages}><section className={styles.container} style={variables} aria-label="Страницы документа">
+    <div className={styles.viewport} onMouseDown={handleCanvasMouseDown}>
       <div className={styles.count}>Страниц: {pages.length}</div>
       <div className={styles.strip} style={{ minHeight: last.top + last.frame.height }}>
         {pages.map(({ top, frame }, index) => {
@@ -151,5 +218,5 @@ export function PagedDocument({ children, definition }: { children: ReactNode; d
         <div ref={flow} className={styles.flow}>{children}</div>
       </div>
     </div>
-  </section>;
+  </section></PageNumbersContext>;
 }

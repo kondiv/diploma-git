@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { templatesApi } from '../../api/documentTemplates';
 import type { DocumentSection, DocumentTemplate } from '../../api/models/documentTemplates';
 import { stylesApi } from '../../api/documents';
@@ -60,13 +60,21 @@ function flatten(sections: DocumentSection[], depth = 1): DocumentSection[] {
   ]);
 }
 
+/** Титульный лист разделом не считается — так же, как в карточках шаблонов при создании документа. */
 function countSections(sections: DocumentSection[]): number {
-  return sections.reduce((total, section) => total + 1 + countSections(section.children), 0);
+  return sections.reduce(
+    (total, section) => total + (section.kind === 'TitlePage' ? 0 : 1) + countSections(section.children),
+    0,
+  );
 }
 
 export function TemplatesPage() {
   const { user } = useCurrentUser();
   const toast = useToast();
+  // Пришли из формы создания документа — «назад» возвращает в неё с тем же пространством.
+  const state = useLocation().state as { returnTo?: unknown } | null;
+  const returnTo =
+    typeof state?.returnTo === 'string' && state.returnTo.startsWith('/app/documents/new') ? state.returnTo : null;
   const [groupId, setGroupId] = useState('');
   const query = useApiQuery(
     async (signal) => {
@@ -129,6 +137,7 @@ export function TemplatesPage() {
   return (
     <>
       <PageHeader
+        back={returnTo ? { to: returnTo, label: 'К созданию документа' } : { to: '/app', label: 'Мои файлы' }}
         eyebrow="Структура"
         title="Шаблоны документов"
         description="Задайте порядок разделов и уровни заголовков. При создании документа структура будет заполнена автоматически."

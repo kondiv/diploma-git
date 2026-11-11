@@ -87,7 +87,8 @@ function placeInFrame(element: HTMLElement, base: PageFrame, frame: PageFrame) {
   const shift = (base.width - frame.width) / 2;
   const extra = frame.contentWidth - base.contentWidth;
   if (Math.abs(shift) < 0.5 && Math.abs(extra) < 0.5) {
-    if (element.dataset.pageFrame) {
+    // Метка — пустой атрибут data-page-frame: проверяем наличие, а не значение.
+    if (element.dataset.pageFrame !== undefined) {
       element.style.left = '';
       element.style.width = '';
       delete element.dataset.pageFrame;
