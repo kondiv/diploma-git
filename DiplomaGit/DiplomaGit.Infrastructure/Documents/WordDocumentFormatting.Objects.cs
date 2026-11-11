@@ -34,21 +34,31 @@ internal static partial class WordDocumentFormatting
     {
         var footnotes = CreateFootnotesDocument();
         var noteId = 0;
+        var imageIndex = 0;
+        var sectionStyle = style;
 
         for (var index = 0; index < blocks.Length; index++)
         {
             var block = blocks[index];
+            sectionStyle = DocumentSectionStyle.Apply(sectionStyle, block.PageSetup);
             var paragraph = paragraphs[index];
 
             switch (block.Type)
             {
                 case DocumentBlockType.Table when block.Table is { } table:
-                    var nativeTable = WriteTableObject(paragraph, table, style);
+                    var nativeTable = WriteTableObject(
+                        zip,
+                        paragraph,
+                        table,
+                        sectionStyle,
+                        relationships,
+                        availableWidthMm: null,
+                        ref imageIndex);
                     WrapCaption(nativeTable, block, blocks, index, style, definitions);
                     break;
 
                 case DocumentBlockType.Image when block.Image is { } image:
-                    WriteImageObject(zip, paragraph, image, index, style, relationships);
+                    WriteImageObject(zip, paragraph, image, imageIndex++, sectionStyle, relationships);
                     WrapCaption(paragraph, block, blocks, index, style, definitions);
                     break;
 

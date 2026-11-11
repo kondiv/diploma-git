@@ -35,7 +35,7 @@ internal static partial class WordDocumentFormatting
         {
             var element = elements[plan.BlockIndex];
             var paragraph = element.Name == W + "p" ? element : element.Descendants(W + "p").FirstOrDefault();
-            if (plan.PageIndex > previousPage && paragraph is not null)
+            if (plan.PageIndex > previousPage && paragraph is not null && blocks[plan.BlockIndex].PageSetup is null)
             {
                 var properties = EnsureParagraphProperties(paragraph);
                 var existingBreak = properties.Element(W + "pageBreakBefore");
@@ -134,7 +134,8 @@ internal static partial class WordDocumentFormatting
     private static void KeepCalculatedTableRows(XElement table, DocumentBlockLayout plan, DocumentLayout layout)
     {
         var rows = table.Elements(W + "tr").ToArray();
-        var bodyHeight = layout.PageHeightMm - layout.MarginTopMm - layout.MarginBottomMm;
+        var pageHeight = layout.Pages.Count > plan.PageIndex ? layout.Pages[plan.PageIndex].HeightMm : layout.PageHeightMm;
+        var bodyHeight = pageHeight - layout.MarginTopMm - layout.MarginBottomMm;
         for (var index = 0; index < rows.Length; index++)
         {
             var properties = rows[index].Element(W + "trPr");

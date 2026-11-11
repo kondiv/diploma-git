@@ -101,6 +101,42 @@ public sealed class ServerDocumentPaginatorTests
     }
 
     [Fact]
+    public void NestedTableContributesToOuterRowHeight()
+    {
+        var plain = Table(1) with
+        {
+            Table = new DocumentTable
+            {
+                HeaderRow = false,
+                Rows = [["Внешняя ячейка"]]
+            }
+        };
+        var nested = plain with
+        {
+            Table = plain.Table! with
+            {
+                CellContents =
+                [
+                    [new DocumentTableCellContent
+                    {
+                        NestedTable = new DocumentTable
+                        {
+                            HeaderRow = false,
+                            Rows = [["1", "2"], ["3", "4"]]
+                        }
+                    }]
+                ]
+            }
+        };
+        var style = Profile(160, 110);
+
+        var plainHeight = paginator.Calculate(Content(plain), style).Blocks.Single().Rows.Single().HeightMm;
+        var nestedHeight = paginator.Calculate(Content(nested), style).Blocks.Single().Rows.Single().HeightMm;
+
+        Assert.True(nestedHeight > plainHeight);
+    }
+
+    [Fact]
     public void ExportedAutomaticPageBreaksDoNotTurnParagraphIntoPageBreakOrLoseText()
     {
         var text = string.Concat(Enumerable.Repeat("Текст для сохранения без потерь. ", 160));

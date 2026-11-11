@@ -20,6 +20,7 @@ internal static partial class ImportedDocx
 
     private static bool IsNativeElement(XElement element)
     {
+        if (element.Attribute(WordDocumentFormatting.PageSections + "boundary") is not null) return true;
         if (element.Name == W + "tbl")
             return IsSimpleTable(element);
         if (element.Name == W + "sdt")

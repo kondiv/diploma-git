@@ -5,6 +5,8 @@ namespace DiplomaGit.Application.Contracts.Documents.Models;
 
 public sealed record DocumentBlock
 {
+    public DocumentPageSetup? PageSetup { get; init; }
+
     /// <summary>Stable server identifier used by text comments.</summary>
     public Guid? BlockId { get; init; }
 

@@ -337,6 +337,11 @@ internal static partial class ImportedDocx
         if (block.Table is null || old.Table is null || block.Table.Rows.Count != old.Table.Rows.Count
             || block.Table.Rows.Where((row, index) => row.Count != old.Table.Rows[index].Count).Any())
             throw new InvalidDataException("Изменение структуры импортированной таблицы пока не поддерживается.");
+        if (block.Table.CellContents?.SelectMany(row => row)
+            .Any(cell => cell.NestedTable is not null || cell.Images.Count > 0) == true)
+        {
+            throw new InvalidDataException("Вложенные таблицы и рисунки нельзя добавлять в импортированную таблицу.");
+        }
         var rows = table.Elements(W + "tr").ToArray();
         var resolver = new ImportedDocxStyles(package.ReadRelated("styles"), package.ReadRelated("theme"));
         var relationships = package.DocumentRelationships();

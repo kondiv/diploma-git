@@ -4,6 +4,7 @@ namespace DiplomaGit.Application.Contracts.Documents.Models;
 public sealed record DocumentLayout
 {
     public int SchemaVersion { get; init; } = 1;
+    public IReadOnlyList<DocumentPageLayout> Pages { get; init; } = [];
     public required double PageWidthMm { get; init; }
     public required double PageHeightMm { get; init; }
     public required double MarginTopMm { get; init; }
