@@ -1,4 +1,4 @@
-using DiplomaGit.Application.Common.Interfaces;
+﻿using DiplomaGit.Application.Common.Interfaces;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Application.Contracts.Documents.Requests;
 using DiplomaGit.Application.Contracts.Documents.Responses;
@@ -20,16 +20,19 @@ public sealed partial class DocumentService
     {
         if (document.StorageKey is null)
             return new DocumentSnapshot(new DocumentContent(), HashContent([]));
+        var cached = FindSnapshot(document.Id, document.StorageKey);
+        if (cached is not null) return cached;
         var storedFile = await documentFileStorage.DownloadAsync(document.StorageKey, cancellationToken);
         
         if (storedFile.IsError) 
             return storedFile.Errors;
         
         var content = documentContentCodec.Read(storedFile.Value.Content);
-        return content.IsError
-            ? content.Errors 
-               : new DocumentSnapshot(
-            DocumentBlockIdentity.Ensure(content.Value), HashContent(storedFile.Value.Content));
+        if (content.IsError) return content.Errors;
+        var snapshot = new DocumentSnapshot(DocumentBlockIdentity.Ensure(content.Value),
+            HashContent(storedFile.Value.Content), storedFile.Value.Content);
+        RememberSnapshot(document.Id, document.StorageKey, snapshot);
+        return snapshot;
     }
 
     private async Task<ErrorOr<DocumentContent>> ReadContentAsync(
@@ -62,5 +65,5 @@ public sealed partial class DocumentService
     private static string HashContent(byte[] content) =>
         Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
 
-    private sealed record DocumentSnapshot(DocumentContent Content, string CommitSha);
+    private sealed record DocumentSnapshot(DocumentContent Content, string CommitSha, byte[]? FileContent = null);
 }

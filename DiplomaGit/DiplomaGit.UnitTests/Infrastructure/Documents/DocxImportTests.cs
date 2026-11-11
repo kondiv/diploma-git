@@ -1,4 +1,4 @@
-// Проверяет чтение сторонних DOCX, сохранение оформления и отклонение неверных файлов.
+﻿// Проверяет чтение сторонних DOCX, сохранение оформления и отклонение неверных файлов.
 using System.IO.Compression;
 using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
@@ -13,6 +13,90 @@ public sealed class DocxImportTests
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private readonly OfficeImoDocumentContentCodec codec = new();
 
+
+    [Fact]
+    public void EmptyImportedParagraphAfterEnterKeepsFontForTheNextTypedText()
+    {
+        var source = RewritePart(ExternalDocxFixture.Create(), "word/document.xml", xml =>
+        {
+            foreach (var run in xml.Descendants(W + "r"))
+            {
+                run.Element(W + "rPr")?.Remove();
+                run.AddFirst(new XElement(W + "rPr", new XElement(W + "sz", new XAttribute(W + "val", 32)),
+                    new XElement(W + "rFonts", new XAttribute(W + "ascii", "Courier New"), new XAttribute(W + "hAnsi", "Courier New"))));
+            }
+        });
+        var imported = codec.Import(source).Value;
+        var content = DiplomaGit.Application.Documents.DocumentBlockIdentity.Ensure(codec.Read(imported.Content).Value);
+        var paragraph = content.Blocks.First(block => block.Type == DocumentBlockType.Paragraph && !block.IsReadOnly);
+        var command = new DiplomaGit.Application.Contracts.Documents.Requests.EditDocumentRequest
+        {
+            Action = "Split", ExpectedCommitSha = "test", BlockId = paragraph.BlockId,
+            Start = paragraph.Text.Length, End = paragraph.Text.Length
+        };
+        var split = DiplomaGit.Application.Documents.DocumentEditEngine.Apply(content, command).Value;
+        var saved = codec.UpdateImported(imported.Content, split.Content);
+        Assert.False(saved.IsError);
+        var reopened = codec.Read(saved.Value).Value;
+        var empty = reopened.Blocks.First(block => block.BlockId == split.FocusBlockId);
+        Assert.Equal(16, empty.Formatting!.FontSizePt);
+        Assert.Equal("Courier New", empty.Formatting.FontFamily);
+        var typed = DiplomaGit.Application.Documents.DocumentEditEngine.Apply(reopened, command with
+        {
+            Action = "ReplaceText", BlockId = empty.BlockId, Start = 0, End = 0, Text = "Новый текст"
+        }).Value;
+        var next = codec.UpdateImported(saved.Value, typed.Content);
+        Assert.False(next.IsError);
+        var result = codec.Read(next.Value).Value.Blocks.First(block => block.BlockId == empty.BlockId);
+        Assert.Equal(16, result.Formatting!.FontSizePt);
+        Assert.Equal("Courier New", result.Formatting.FontFamily);
+    }
+
+    [Fact]
+    public void EnterInImportedParagraphPreservesIdentityAndAllowsFurtherTypingAfterReopen()
+    {
+        var imported = codec.Import(ExternalDocxFixture.Create()).Value;
+        var content = DiplomaGit.Application.Documents.DocumentBlockIdentity.Ensure(codec.Read(imported.Content).Value);
+        var paragraph = content.Blocks.First(block => block.Type == DocumentBlockType.Paragraph && !block.IsReadOnly);
+        var command = new DiplomaGit.Application.Contracts.Documents.Requests.EditDocumentRequest
+        {
+            Action = "Split", ExpectedCommitSha = "test", BlockId = paragraph.BlockId,
+            Start = paragraph.Text.Length, End = paragraph.Text.Length
+        };
+        var split = DiplomaGit.Application.Documents.DocumentEditEngine.Apply(content, command);
+        Assert.False(split.IsError);
+        var saved = codec.UpdateImported(imported.Content, split.Value.Content);
+        Assert.False(saved.IsError);
+        var reopened = codec.Read(saved.Value).Value;
+        Assert.Contains(reopened.Blocks, block => block.BlockId == split.Value.FocusBlockId);
+        var typed = DiplomaGit.Application.Documents.DocumentEditEngine.Apply(reopened, command with
+        {
+            Action = "ReplaceText", BlockId = split.Value.FocusBlockId, Start = 0, End = 0, Text = "Новая строка"
+        });
+        Assert.False(typed.IsError);
+        var savedAgain = codec.UpdateImported(saved.Value, typed.Value.Content);
+        Assert.False(savedAgain.IsError);
+        Assert.Contains(codec.Read(savedAgain.Value).Value.Blocks,
+            block => block.BlockId == split.Value.FocusBlockId && block.Text == "Новая строка");
+    }
+
+    [Fact]
+    public void ManualCenterInImportedDocumentClearsRedLineAndSideIndents()
+    {
+        var imported = codec.Import(ExternalDocxFixture.Create()).Value;
+        var content = codec.Read(imported.Content).Value;
+        var target = content.Blocks.First(block => block.Type == DocumentBlockType.Paragraph && !block.IsReadOnly);
+        var saved = codec.UpdateImported(imported.Content, content with
+        {
+            Blocks = content.Blocks.Select(block => block == target ? block with { Alignment = TextAlignment.Center } : block).ToArray()
+        });
+        Assert.False(saved.IsError);
+        var paragraph = codec.Read(saved.Value).Value.Blocks.First(block => block.SourceId == target.SourceId);
+        Assert.Equal(TextAlignment.Center, paragraph.Formatting!.Alignment);
+        Assert.Equal(0, paragraph.Formatting.FirstLineIndentMm);
+        Assert.Equal(0, paragraph.Formatting.LeftIndentMm);
+        Assert.Equal(0, paragraph.Formatting.RightIndentMm);
+    }
 
     [Fact]
     public void SelectedStyleChangesExternalTextAndPageWithoutRemovingTables()

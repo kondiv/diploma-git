@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Infrastructure.Documents;
@@ -48,6 +48,26 @@ public class KeepRelatedTests
         var body = document.Root!.Element(w + "body")!.Elements().ToArray();
         Assert.Equal("1", (string?)body[0].Element(w + "pPr")?.Element(w + "keepNext")?.Attribute(w + "val"));
         Assert.NotEqual("1", (string?)body[1].Element(w + "pPr")?.Element(w + "keepNext")?.Attribute(w + "val"));
+    }
+    [Fact]
+    public void CaptionDoesNotChainAllRowsOfLongTableTogether()
+    {
+        var result = new OfficeImoDocumentContentCodec().Write(new DocumentContent { Blocks = [
+            new DocumentBlock { Type = DocumentBlockType.Table, Text = "", Caption = "Продолжение таблицы",
+                Table = new DocumentTable { Rows = Enumerable.Range(0, 60)
+                    .Select(index => (IReadOnlyList<string>)["Строка " + index]).ToArray() } }
+        ] });
+        Assert.False(result.IsError);
+        using var zip = new ZipArchive(new MemoryStream(result.Value));
+        using var part = zip.GetEntry("word/document.xml")!.Open();
+        var xml = XDocument.Load(part);
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        var wrapper = xml.Descendants(w + "sdt").First(element => element.Descendants(w + "tbl").Any());
+        var caption = wrapper.Descendants(w + "p").First();
+        Assert.Equal("1", (string?)caption.Element(w + "pPr")?.Element(w + "keepNext")?.Attribute(w + "val"));
+        var rows = wrapper.Descendants(w + "tbl").First().Elements(w + "tr").ToArray();
+        Assert.All(rows, row => Assert.NotEqual("1", (string?)row.Descendants(w + "p").Last()
+            .Element(w + "pPr")?.Element(w + "keepNext")?.Attribute(w + "val")));
     }
 
 }

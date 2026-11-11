@@ -1,4 +1,4 @@
-using System.Xml.Linq;
+﻿using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Domain.Documents;
 
@@ -66,6 +66,10 @@ internal static partial class WordDocumentFormatting
             indentation.Attribute(W + "hangingChars")?.Remove();
             indentation.Attribute(W + "firstLineChars")?.Remove();
             indentation.SetAttributeValue(W + "firstLine", 0);
+            indentation.Attribute(W + "leftChars")?.Remove();
+            indentation.Attribute(W + "rightChars")?.Remove();
+            indentation.SetAttributeValue(W + "left", 0);
+            indentation.SetAttributeValue(W + "right", 0);
         }
     }
 }

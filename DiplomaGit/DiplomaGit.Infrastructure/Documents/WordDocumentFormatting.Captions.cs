@@ -1,4 +1,4 @@
-using System.Xml.Linq;
+﻿using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Domain.Documents;
 
@@ -36,6 +36,16 @@ internal static partial class WordDocumentFormatting
         if (!definitions.Root!.Elements(W + "style").Any(item => (string?)item.Attribute(W + "styleId") == styleId))
             definitions.Root.Add(new XElement(W + "style", new XAttribute(W + "type", "character"),
                 new XAttribute(W + "styleId", styleId), new XElement(W + "name", new XAttribute(W + "val", styleId))));
+    }
+
+    internal static string? LayoutCaptionText(DocumentBlock block, DocumentBlock[] blocks, int index, DocumentStyleDefinition style)
+    {
+        if (block.ImportedImageCaption is { } imported) return imported.Text;
+        if (string.IsNullOrWhiteSpace(block.Caption) && string.IsNullOrWhiteSpace(block.CaptionPrefix)) return null;
+        var kind = block.Table is not null ? SemanticBlockKind.TableCaption : SemanticBlockKind.FigureCaption;
+        var settings = style.BlockStyles.Get(kind).Caption!;
+        return (block.CaptionPrefix ?? settings.Label + " " + CaptionNumber(blocks, index, settings.Numbering))
+            + CaptionSeparator(settings.Separator) + block.Caption + settings.EndPunctuation;
     }
 
     private static string CaptionSeparator(string separator) => separator.Trim() is "—" or "–" or "−" or "-" or "•" or ""

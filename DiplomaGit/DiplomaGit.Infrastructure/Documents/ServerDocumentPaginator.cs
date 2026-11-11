@@ -1,4 +1,4 @@
-// Распределяет измеренные сервером строки, таблицы и изображения по страницам заданного размера.
+﻿// Распределяет измеренные сервером строки, таблицы и изображения по страницам заданного размера.
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Application.Documents;
 using DiplomaGit.Domain.Documents;
@@ -46,7 +46,7 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
             var sectionWidth = sectionPage.WidthMm ?? (sectionPage.Orientation == PageOrientation.Landscape
                 ? (sectionPage.Size == PageSize.A3 ? 420m : 297m)
                 : (sectionPage.Size == PageSize.A3 ? 297m : 210m));
-            measured.Add(MeasureBlock(blocks[index], currentStyle, (double)sectionWidth - left - right, markers[index], contentsText));
+            measured.Add(MeasureBlock(blocks[index], currentStyle, (double)sectionWidth - left - right, markers[index], contentsText, WordDocumentFormatting.LayoutCaptionText(blocks[index], blocks, index, style)));
         }
 
         var result = new List<DocumentBlockLayout>();
@@ -120,10 +120,11 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
             var keepTable = item.TableRows.Count > 0 && item.HeightMm <= bodyHeight;
             var atomic = keepTable || block.Image is not null || item.Style.KeepLinesTogether
                 || block.Type == DocumentBlockType.TableOfContents;
+            var followsCaption = item.TableRows.Count > 0 && index > 0 && blocks[index - 1].KeepWithNextBlock;
             var needed = item.HeightMm;
             if (!atomic && item.TableRows.Count > 0)
             {
-                needed = item.TableRows[0].HeightMm;
+                needed = TableStartHeight(item, bodyHeight - item.CaptionHeightMm);
                 if (item.CaptionAbove)
                 {
                     needed += item.CaptionHeightMm;
@@ -140,13 +141,19 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
                 var next = measured[index + 1];
                 var nextFragment = (block.KeepWithNextBlock || isContentsTitle) && next.HeightMm <= bodyHeight
                     ? next.HeightMm
-                    : next.TableRows.Count > 0 ? next.CaptionHeightMm + next.TableRows[0].HeightMm
+                    : next.TableRows.Count > 0 ? next.CaptionHeightMm + TableStartHeight(next, bodyHeight - item.HeightMm - next.CaptionHeightMm)
                     : next.Lines.Count > 0 ? next.Lines[0].HeightMm : next.HeightMm;
                 needed = item.HeightMm + Math.Max((double)item.Style.SpaceAfterMm, (double)next.Style.SpaceBeforeMm)
                     + nextFragment;
             }
 
-            if (y > top + 0.01 && y + spacing + Math.Min(needed, bodyHeight) > bottom + 0.01)
+            var startsWithOversizedRow = item.TableRows.Count > 0
+                && item.TableRows[0].HeightMm > bodyHeight - item.CaptionHeightMm
+                && (item.CaptionAbove || followsCaption);
+            if (startsWithOversizedRow)
+                needed = item.CaptionHeightMm + TableStartHeight(item, bodyHeight - item.CaptionHeightMm);
+            if (!(startsWithOversizedRow && followsCaption) && y > top + 0.01
+                && y + spacing + Math.Min(needed, bodyHeight) > bottom + 0.01)
             {
                 NextPage();
                 spacing = 0;
@@ -187,7 +194,8 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
                 var row = item.TableRows[rowIndex];
                 var rowHeight = row.HeightMm;
                 double? headerTop = null;
-                if (y > top + 0.01 && y + rowHeight > bottom + 0.01)
+                var firstRowWithCaption = rowIndex == 0 && (item.CaptionAbove || followsCaption);
+                if (!firstRowWithCaption && y > top + 0.01 && y + rowHeight > bottom + 0.01)
                 {
                     NextPage();
                     if (rowIndex > 0 && block.Table?.HeaderRow == true
@@ -265,12 +273,20 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
         };
     }
 
+    private static double TableStartHeight(MeasuredDocumentBlock table, double availableHeight)
+    {
+        var firstRow = table.TableRows[0];
+        if (firstRow.HeightMm <= availableHeight) return firstRow.HeightMm;
+        return firstRow.Cells.Max(cell => cell.InsetTopMm + cell.InsetBottomMm
+            + (cell.Lines.Count == 0 ? 0 : cell.Lines[0].HeightMm));
+    }
+
     private static MeasuredDocumentBlock MeasureBlock(
         DocumentBlock block,
         DocumentStyleDefinition style,
         double bodyWidth,
         string? marker,
-        IReadOnlyList<string> contentsText)
+        IReadOnlyList<string> contentsText, string? actualCaptionText)
     {
         var definition = WordDocumentFormatting.GetBlockStyle(style, block.Type);
         var paragraph = block.Formatting ?? definition.Paragraph;
@@ -286,7 +302,7 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
         }
         if (block.Alignment is TextAlignment.Center or TextAlignment.Right)
         {
-            paragraph = paragraph with { FirstLineIndentMm = 0 };
+            paragraph = paragraph with { FirstLineIndentMm = 0, LeftIndentMm = 0, RightIndentMm = 0 };
         }
         var width = bodyWidth - (double)(paragraph.LeftIndentMm + paragraph.RightIndentMm);
         var item = new MeasuredDocumentBlock { Style = paragraph, WidthMm = width, Marker = marker };
@@ -326,7 +342,8 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
                         cellLines,
                         embeddedHeight + Math.Max(0, (double)(table.RowHeightsMm?[row] ?? 0)
                             - cellLines.Sum(line => line.HeightMm) - embeddedHeight
-                            - (double)(settings.CellPaddingMm * 2 + cellStyle.SpaceBeforeMm + cellStyle.SpaceAfterMm))));
+                            - (double)(settings.CellPaddingMm * 2 + cellStyle.SpaceBeforeMm + cellStyle.SpaceAfterMm)))
+                        { Paragraph = cellStyle });
                     maxHeight = Math.Max(maxHeight, cellLines.Sum(line => line.HeightMm)
                         + embeddedHeight
                         + (double)(cellStyle.SpaceBeforeMm + cellStyle.SpaceAfterMm));
@@ -371,14 +388,15 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
         {
             var captionKind = block.Table is not null ? SemanticBlockKind.TableCaption : SemanticBlockKind.FigureCaption;
             var caption = style.BlockStyles.Get(captionKind);
-            var captionText = string.IsNullOrWhiteSpace(block.Caption) && string.IsNullOrWhiteSpace(block.CaptionPrefix)
-                ? null : $"{block.CaptionPrefix ?? caption.Caption?.Label + " 1"} - {block.Caption}";
+            var captionText = actualCaptionText;
             if (captionText is not null)
             {
-                var captionLines = DocumentTextMeasurer.Lines(captionText, caption.Paragraph, bodyWidth);
+                var captionLines = DocumentTextMeasurer.Lines(captionText, block.ImportedImageCaption?.Formatting ?? caption.Paragraph, bodyWidth);
                 item = item with
                 {
-                    CaptionAbove = caption.Caption?.Position == CaptionPosition.Above,
+                    CaptionText = captionText,
+                    CaptionParagraph = block.ImportedImageCaption?.Formatting ?? caption.Paragraph,
+                    CaptionAbove = block.ImportedImageCaption?.BeforeImage ?? caption.Caption?.Position == CaptionPosition.Above,
                     CaptionHeightMm = captionLines.Sum(line => line.HeightMm)
                         + (double)(caption.Paragraph.SpaceBeforeMm + caption.Paragraph.SpaceAfterMm)
                 };
@@ -540,7 +558,7 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
                 endTop = top;
             }
 
-            cells.Add(new DocumentTableCellLayout(cell.ColumnIndex, lines));
+            cells.Add(new DocumentTableCellLayout(cell.ColumnIndex, lines) { Paragraph = cell.Paragraph });
         }
 
         return new PlacedTableCells(cells, endPage, endTop);
@@ -557,6 +575,11 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
     {
         return new DocumentBlockLayout
         {
+            Paragraph = item.Style,
+            CaptionText = item.CaptionText,
+            CaptionParagraph = item.CaptionParagraph,
+            CaptionHeightMm = item.CaptionHeightMm,
+            CaptionAbove = item.CaptionAbove,
             BlockIndex = index,
             PageIndex = pageIndex,
             TopMm = top,

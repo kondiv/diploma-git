@@ -1,6 +1,6 @@
 import { useRef, type ChangeEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { DocumentPageSetup, DocumentStyle, ServerBlock } from '../../api/documents';
+import type { DocumentPageSetup, DocumentStyle, ServerBlock, TextAlignment } from '../../api/documents';
 import { usePopover } from '../../components/app/usePopover';
 import {
   BookmarkIcon,
@@ -36,6 +36,7 @@ interface DocumentToolbarProps {
   onApplyStyle: (id: string) => void;
   onSetType: (type: BlockType) => void;
   onToggleBold: () => void;
+  onSetAlignment: (alignment: TextAlignment) => void;
   onInsertImage: (file: File) => void;
   onCreateTable: () => void;
   onInsertObject: (block: ServerBlock) => void;
@@ -67,7 +68,7 @@ const keepFocus = (event: { preventDefault: () => void }) => event.preventDefaul
 
 export function DocumentToolbar({
   readOnly, activeType, assignedStyle, styleHref, styleLinkState, availableStyles, hasStylesError, blockProperties, onReloadStyles,
-  onApplyStyle, onSetType, onToggleBold, onInsertImage, onCreateTable, onInsertObject, onUpdateContents,
+  onApplyStyle, onSetType, onToggleBold, onSetAlignment, onInsertImage, onCreateTable, onInsertObject, onUpdateContents,
   pageSetup, onSetPageSetup,
 }: DocumentToolbarProps) {
   const { open: pageOpen, toggle: togglePage, close: closePage, ref: pageRef } = usePopover();
@@ -87,7 +88,7 @@ export function DocumentToolbar({
   };
 
   // Повторное нажатие возвращает абзац к обычному тексту.
-  const toggleType = (type: BlockType) => onSetType(activeType === type && type !== 'body' ? 'body' : type);
+  const toggleType = (type: BlockType) => onSetType(type);
 
   const typeButton = (type: BlockType, label: string, content: ReactNode) => {
     const supported = SERVER_BLOCK_TYPES.has(type);
@@ -145,6 +146,20 @@ export function DocumentToolbar({
           onMouseDown={keepFocus} onClick={onToggleBold}>
           <strong className={styles.boldGlyph}>Ж</strong>
         </button>
+      </div>
+
+      <div className={styles.toolGroup} role="group" aria-label="Выравнивание">
+        <select aria-label="Выравнивание абзаца" disabled={readOnly || !activeType} defaultValue=""
+          onChange={event => {
+            onSetAlignment(event.target.value as TextAlignment);
+            event.target.value = '';
+          }}>
+          <option value="" disabled>Выравнивание</option>
+          <option value="Left">Слева</option>
+          <option value="Center">По центру</option>
+          <option value="Right">Справа</option>
+          <option value="Justify">По ширине</option>
+        </select>
       </div>
 
       <div className={styles.toolGroup} role="group" aria-label="Списки">

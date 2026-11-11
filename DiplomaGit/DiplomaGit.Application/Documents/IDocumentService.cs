@@ -1,4 +1,4 @@
-// Задаёт прикладные операции с документами, доступом и импортом.
+﻿// Задаёт прикладные операции с документами, доступом и импортом.
 using DiplomaGit.Application.Contracts.Documents.Requests;
 using DiplomaGit.Application.Contracts.Documents.Responses;
 using ErrorOr;
@@ -8,15 +8,21 @@ namespace DiplomaGit.Application.Documents;
 
 public interface IDocumentService
 {
+    Task<ErrorOr<DocumentResponse>> MigrateDraftAsync(MigrateDocumentDraftRequest request, CancellationToken cancellationToken = default);
+
+    Task<ErrorOr<DocumentEditorResponse>> GetEditorAsync(Guid documentId, CancellationToken cancellationToken = default);
+    Task<ErrorOr<DocumentEditorResponse>> EditAsync(Guid documentId, EditDocumentRequest command, CancellationToken cancellationToken = default);
+
     Task<ErrorOr<DocumentLayout>> CalculateLayoutAsync(
         Guid documentId,
         DocumentContent? draftContent,
         CancellationToken cancellationToken = default);
 
     Task<ErrorOr<DocumentResponse>> ImportPersonalAsync(
-        string fileName,
-        byte[] content,
-        Guid? styleId = null,
+        string fileName, byte[] content, Guid? styleId = null, CancellationToken cancellationToken = default);
+
+    Task<ErrorOr<DocumentResponse>> ImportPersonalAsync(
+        string fileName, byte[] content, Guid? styleId, string? title, string? styleName,
         CancellationToken cancellationToken = default);
 
     Task<ErrorOr<DocumentResponse>> CreateAsync(

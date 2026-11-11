@@ -1,5 +1,9 @@
-// Измеряет текст установленными серверными шрифтами, учитывая ручное оформление фрагментов.
+﻿// Измеряет текст установленными серверными шрифтами, учитывая ручное оформление фрагментов.
 using System.Globalization;
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Domain.Documents;
 using SkiaSharp;
@@ -10,7 +14,28 @@ internal static class DocumentTextMeasurer
 {
     private const double PointsToMm = 25.4 / 72;
 
+    private const int MaximumCachedParagraphs = 2048;
+    private static readonly ConcurrentDictionary<string, IReadOnlyList<MeasuredDocumentLine>> Measurements = new();
+    private static readonly ConcurrentQueue<string> MeasurementOrder = new();
+
     internal static IReadOnlyList<MeasuredDocumentLine> Lines(
+        string text, ParagraphStyleDefinition style, double widthMm,
+        IReadOnlyCollection<DocumentTextRun>? runs = null, double firstLineExtraMm = 0)
+    {
+        var input = JsonSerializer.Serialize(new { text, style, widthMm, runs, firstLineExtraMm });
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
+        if (Measurements.TryGetValue(key, out var cached)) return cached;
+        var measured = MeasureLines(text, style, widthMm, runs, firstLineExtraMm);
+        if (Measurements.TryAdd(key, measured))
+        {
+            MeasurementOrder.Enqueue(key);
+            while (Measurements.Count > MaximumCachedParagraphs && MeasurementOrder.TryDequeue(out var oldest))
+                Measurements.TryRemove(oldest, out _);
+        }
+        return measured;
+    }
+
+    private static List<MeasuredDocumentLine> MeasureLines(
         string text,
         ParagraphStyleDefinition style,
         double widthMm,

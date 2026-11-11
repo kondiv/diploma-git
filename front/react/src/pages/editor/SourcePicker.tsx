@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { bibliographySources } from '../../documents/bibliography';
+import type { EditorProjection } from '../../api/documentEditor';
 import styles from './SourcePicker.module.css';
 
 export interface SourcePickerTarget { blockId: string; offset: number; left: number; top: number }
 
 export function SourcePicker({ target, sources, onChoose, onCreate, onClose }: {
-  target: SourcePickerTarget; sources: ReturnType<typeof bibliographySources>;
+  target: SourcePickerTarget; sources: EditorProjection['sources'];
   onChoose: (id: string) => void; onCreate: (text: string) => void; onClose: () => void;
 }) {
   const [query, setQuery] = useState('');

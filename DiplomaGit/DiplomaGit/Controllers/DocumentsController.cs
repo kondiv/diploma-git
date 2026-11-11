@@ -1,4 +1,4 @@
-// Принимает HTTP-запросы документов, включая загрузку и скачивание DOCX.
+﻿// Принимает HTTP-запросы документов, включая загрузку и скачивание DOCX.
 using DiplomaGit.Application.Contracts.Documents.Requests;
 using DiplomaGit.Application.Contracts.Documents.Responses;
 using DiplomaGit.Application.Documents;
@@ -30,6 +30,8 @@ public sealed class DocumentsController(IDocumentService documentService) : Cont
     public async Task<ActionResult<DocumentResponse>> ImportDocument(
         IFormFile file,
         [FromForm] Guid? styleId = null,
+        [FromForm] string? title = null,
+        [FromForm] string? styleName = null,
         CancellationToken cancellationToken = default)
     {
         if (Request.Form.ContainsKey("groupId") || Request.Query.ContainsKey("groupId"))
@@ -48,12 +50,20 @@ public sealed class DocumentsController(IDocumentService documentService) : Cont
             file.FileName,
             buffer.ToArray(),
             styleId,
-            cancellationToken);
+            title, styleName, cancellationToken);
         return result.IsError ? this.Problem(result.Errors)
             : CreatedAtAction(nameof(GetDocument), new
             {
                 documentId = result.Value.Id
             }, result.Value);
+    }
+
+    [HttpPost("migrate-draft")]
+    [ProducesResponseType(typeof(DocumentResponse), StatusCodes.Status201Created)]
+    public async Task<ActionResult<DocumentResponse>> MigrateDraft(MigrateDocumentDraftRequest request, CancellationToken cancellationToken)
+    {
+        var result = await documentService.MigrateDraftAsync(request, cancellationToken);
+        return result.IsError ? this.Problem(result.Errors) : CreatedAtAction(nameof(GetDocument), new { documentId = result.Value.Id }, result.Value);
     }
 
     [HttpGet]

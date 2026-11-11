@@ -1,4 +1,4 @@
-// Строит блоки редактора и базовый профиль оформления из импортированного DOCX.
+﻿// Строит блоки редактора и базовый профиль оформления из импортированного DOCX.
 using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Application.Documents;
@@ -60,6 +60,7 @@ internal static partial class ImportedDocx
 
             blocks.Add(block with
             {
+                BlockId = Guid.TryParse((string?)element.Attribute(XName.Get("id", "urn:diplomagit:block:v1")), out var blockId) ? blockId : null,
                 Alignment = WordDocumentFormatting.ReadManualAlignment(element),
                 Checked = (bool?)element.Attribute(XName.Get("checked", "urn:diplomagit:block:v1")),
                 SourceId = id,

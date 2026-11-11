@@ -79,7 +79,7 @@ export function BlockPropertiesPanel({
                 max={9}
                 value={block.source?.listLevel ?? 1}
                 onChange={(event) =>
-                  onUpdateSource({ listLevel: Math.max(1, Math.min(9, Number(event.target.value))) })
+                  onUpdateSource({ listLevel: Number(event.target.value) })
                 }
               />
             )}

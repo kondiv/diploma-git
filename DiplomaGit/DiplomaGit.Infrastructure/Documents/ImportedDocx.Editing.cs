@@ -1,4 +1,4 @@
-// Обновляет поддерживаемые блоки внутри исходного DOCX, сохраняя его оформление и сложные объекты.
+﻿// Обновляет поддерживаемые блоки внутри исходного DOCX, сохраняя его оформление и сложные объекты.
 using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Domain.Documents;
@@ -40,11 +40,16 @@ internal static partial class ImportedDocx
                 }
                 else if (element.Name == W + "p")
                     WordDocumentFormatting.ApplyChecklist(element, block);
+                if (block.BlockId is { } blockId)
+                    element.SetAttributeValue(XName.Get("id", "urn:diplomagit:block:v1"), blockId.ToString("N"));
                 result.Add(element);
             }
             else
             {
-                result.Add(CreateImportedParagraph(package, block, elements, previous));
+                var added = CreateImportedParagraph(package, block, elements, previous);
+                if (block.BlockId is { } blockId)
+                    added.SetAttributeValue(XName.Get("id", "urn:diplomagit:block:v1"), blockId.ToString("N"));
+                result.Add(added);
             }
         }
         // Удаление защищённого блока может повредить границы секций или ссылки.
@@ -98,7 +103,10 @@ internal static partial class ImportedDocx
 
         if (template?.Name == W + "p" && template.Element(W + "pPr") is { } properties)
         {
-            element.Add(new XElement(properties));
+            var inherited = new XElement(properties);
+            inherited.Element(W + "sectPr")?.Remove();
+            inherited.Element(W + "pageBreakBefore")?.Remove();
+            element.Add(inherited);
         }
         else if (block.Formatting is not null)
         {
@@ -107,6 +115,16 @@ internal static partial class ImportedDocx
 
         var templateRuns = template?.Descendants(W + "r").ToArray() ?? [];
         WriteRuns(package, element, block, templateRuns);
+        if (block.Text.Length == 0 && !element.Elements(W + "r").Any())
+        {
+            var inherited = block.Runs?.LastOrDefault() ?? new DocumentTextRun
+            {
+                Text = "", Formatting = block.Formatting
+            };
+            var run = CreateFormattedRun(inherited, null);
+            run.Add(new XElement(W + "t", ""));
+            element.Add(run);
+        }
 
         if (template is null
             || !previous.TryGetValue(block.FormattingSourceId!, out var templateBlock)

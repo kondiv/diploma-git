@@ -8,21 +8,10 @@ export interface TextAnchor {
   end: number;
 }
 
-/**
- * Где комментарий сейчас в тексте. Повторяет перепривязку сервера при сохранении: фрагмент на прежнем
- * месте или единственное вхождение сохранённого текста в том же блоке; иначе якорь потерян.
- */
+/** Смещения подтверждены сервером, который выполняет перепривязку при сохранении. */
 export function anchorComment(comment: DocumentComment, blocks: DocumentBlock[]): TextAnchor | null {
-  if (comment.isAnchorStale || comment.isDeleted) return null;
-  const block = blocks.find((item) => item.id === comment.blockId);
-  if (!block) return null;
-  const snapshot = comment.selectedTextSnapshot;
-  if (block.text.slice(comment.rangeStart, comment.rangeEnd) === snapshot) {
-    return { blockId: block.id, start: comment.rangeStart, end: comment.rangeEnd };
-  }
-  const first = block.text.indexOf(snapshot);
-  if (first < 0 || block.text.indexOf(snapshot, first + 1) >= 0) return null;
-  return { blockId: block.id, start: first, end: first + snapshot.length };
+  if (comment.isAnchorStale || comment.isDeleted || !blocks.some(block => block.id === comment.blockId)) return null;
+  return { blockId: comment.blockId, start: comment.rangeStart, end: comment.rangeEnd };
 }
 
 const blockElement = (blockId: string) => document.getElementById(`block-${blockId}`);

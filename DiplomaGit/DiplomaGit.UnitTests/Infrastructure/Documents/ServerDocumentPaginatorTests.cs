@@ -1,4 +1,4 @@
-// Проверяет серверную геометрию страниц, переносы таблиц и сохранение исходного текста при экспорте.
+﻿// Проверяет серверную геометрию страниц, переносы таблиц и сохранение исходного текста при экспорте.
 using System.IO.Compression;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -393,6 +393,31 @@ public sealed class ServerDocumentPaginatorTests
             Assert.NotNull(pageBreak);
             Assert.False((string?)pageBreak.Attribute(w + "val") is "0" or "false" or "off");
         });
+    }
+
+    [Fact]
+    public void LongTableStartsWithCaptionAndContinuesOnFollowingPages()
+    {
+        var table = Table(40) with { Caption = "Длинная таблица" };
+        var layout = paginator.Calculate(Content(Text("Текст перед таблицей"), table), Profile(160, 110));
+        var plan = layout.Blocks[1];
+        Assert.False(plan.KeepTableTogether);
+        Assert.Equal(plan.PageIndex, plan.Rows[0].PageIndex);
+        Assert.True(plan.Rows[^1].PageIndex > plan.PageIndex);
+    }
+
+    [Fact]
+    public void OversizedFirstRowBeginsOnCaptionPageAndSplitsByLines()
+    {
+        var table = Table(1) with { Caption = "Высокая строка", Table = new DocumentTable
+        {
+            Rows = [new[] { string.Join('\n', Enumerable.Repeat("Строка ячейки", 50)), "Данные" }]
+        } };
+        var layout = paginator.Calculate(Content(table), Profile(160, 110));
+        var plan = layout.Blocks[0];
+        Assert.Equal(plan.PageIndex, plan.Rows[0].PageIndex);
+        Assert.Equal(plan.PageIndex, plan.Rows[0].Cells[0].Lines[0].PageIndex);
+        Assert.True(plan.Rows[0].EndPageIndex > plan.PageIndex);
     }
 
     private static DocumentStyleDefinition Profile(decimal width, decimal height)

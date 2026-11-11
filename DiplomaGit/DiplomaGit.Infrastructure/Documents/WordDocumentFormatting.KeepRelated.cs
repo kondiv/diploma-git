@@ -1,4 +1,4 @@
-using System.Xml.Linq;
+﻿using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Domain.Documents;
 using System.Text.RegularExpressions;
@@ -11,7 +11,6 @@ internal static partial class WordDocumentFormatting
     {
         var body = document.Root?.Element(W + "body");
         if (body is null) return;
-        FitTablesToPage(body);
         FitTablesToPage(body);
         var elements = body.Elements().Where(element => element.Name != W + "sectPr").ToArray();
         foreach (var paragraph in body.Descendants(W + "p"))
@@ -102,9 +101,19 @@ internal static partial class WordDocumentFormatting
         KeepProperty(nextProperties, "keepLines");
         if (second.Name == W + "tbl")
         {
-            var cells = second.Descendants(W + "p").ToArray();
-            for (var index = 0; index + 1 < cells.Length; index++)
-                KeepProperty(EnsureParagraphProperties(cells[index]), "keepNext");
+            // Подпись удерживает начало таблицы, а не цепочку всех её страниц.
+            foreach (var paragraph in second.Descendants(W + "p"))
+            {
+                var properties = EnsureParagraphProperties(paragraph);
+                properties.Element(W + "keepNext")?.Remove();
+                properties.Add(new XElement(W + "keepNext", new XAttribute(W + "val", "0")));
+                properties.Element(W + "keepLines")?.Remove();
+                properties.Add(new XElement(W + "keepLines", new XAttribute(W + "val", "0")));
+            }
+            var firstRow = second.Elements(W + "tr").FirstOrDefault();
+            var firstRowParagraphs = firstRow?.Descendants(W + "p").ToArray() ?? [];
+            for (var index = 0; index + 1 < firstRowParagraphs.Length; index++)
+                KeepProperty(EnsureParagraphProperties(firstRowParagraphs[index]), "keepNext");
         }
     }
 }
