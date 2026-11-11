@@ -21,8 +21,8 @@ public sealed class DocumentsController(IDocumentService documentService) : Cont
     /// <param name="cancellationToken">Отмена запроса.</param>
     [HttpPost("import")]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(DocumentImportLimits.MaxFileBytes + 65536)]
-    [RequestFormLimits(MultipartBodyLengthLimit = DocumentImportLimits.MaxFileBytes + 65536)]
+    [DisableRequestSizeLimit]
+    [RequestFormLimits(MultipartBodyLengthLimit = long.MaxValue)]
     [ProducesResponseType(typeof(DocumentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -37,7 +37,7 @@ public sealed class DocumentsController(IDocumentService documentService) : Cont
             return this.Problem([DocumentErrors.ImportPersonalOnly]);
         }
 
-        if (file.Length == 0 || file.Length > DocumentImportLimits.MaxFileBytes)
+        if (file.Length == 0)
         {
             return this.Problem([DocumentErrors.InvalidImport]);
         }

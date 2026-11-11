@@ -31,6 +31,7 @@ internal static partial class WordDocumentFormatting
             var styleId = EnsureParagraphStyle(definitions, properties, block, headingLevel);
 
             ApplyParagraph(properties, blockStyle.Paragraph);
+            ApplyManualAlignment(paragraph, block);
             if (headingLevel >= 0 || block.Type == DocumentBlockType.StructuralHeading)
             {
                 properties.Element(W + "numPr")?.Remove();
@@ -39,12 +40,16 @@ internal static partial class WordDocumentFormatting
             var baseRun = paragraph.Descendants(W + "rPr").FirstOrDefault();
             WriteParagraphRuns(paragraph, block, blockStyle.Paragraph, style.InlineStyles, relationships, baseRun, index);
 
+            ApplyChecklist(paragraph, block);
             UpdateParagraphStyle(definitions, properties, styleId, headingLevel, baseRun, blockStyle.Paragraph);
             if (block.Bookmark is not null)
                 paragraph.Add(new XElement(W + "bookmarkEnd", new XAttribute(W + "id", index)));
 
             if (blockStyle.List is { } list)
             {
+                if (block.ListIncludeParentNumbers is { } includeParents)
+                    list = list with { IncludeParentNumbers = includeParents,
+                        LevelIndentStepMm = includeParents ? Math.Min(list.LevelIndentStepMm, 6.25m) : list.LevelIndentStepMm };
                 if (block.ListLevel is < 1 or > 9 || block.ListStartAt is < 1 or > 999999)
                     throw new ArgumentOutOfRangeException(nameof(content), "Уровень списка 1–9, начало нумерации 1–999999.");
                 var key = block.ListId is null

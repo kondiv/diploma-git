@@ -32,6 +32,14 @@ internal static partial class ImportedDocx
                     UpdateTable(package, element, old, block);
                 else
                     UpdateParagraph(package, element, old, block);
+                WordDocumentFormatting.ApplyManualAlignment(element, block);
+                if (element.Name == W + "tbl")
+                {
+                    foreach (var paragraph in element.Descendants(W + "p"))
+                        WordDocumentFormatting.ApplyManualAlignment(paragraph, block);
+                }
+                else if (element.Name == W + "p")
+                    WordDocumentFormatting.ApplyChecklist(element, block);
                 result.Add(element);
             }
             else
@@ -107,6 +115,8 @@ internal static partial class ImportedDocx
             ApplyBlockType(element, block);
         }
 
+        WordDocumentFormatting.ApplyManualAlignment(element, block);
+        WordDocumentFormatting.ApplyChecklist(element, block);
         return element;
     }
 

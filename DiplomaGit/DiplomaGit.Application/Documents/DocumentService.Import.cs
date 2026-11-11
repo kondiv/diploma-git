@@ -95,8 +95,7 @@ public sealed partial class DocumentService
             StringComparison.OrdinalIgnoreCase);
 
         return hasDocxExtension
-            && content.Length > 0
-            && content.Length <= DocumentImportLimits.MaxFileBytes;
+            && content.Length > 0;
     }
 
     private static string CreateImportedDocumentTitle(string fileName)

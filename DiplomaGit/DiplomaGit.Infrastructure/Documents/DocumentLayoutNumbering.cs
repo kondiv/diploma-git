@@ -22,6 +22,8 @@ internal sealed class DocumentLayoutNumbering
             return block.DisplayNumber ?? number;
         }
 
+        if (block.ListIncludeParentNumbers is { } includeParents)
+            list = list with { IncludeParentNumbers = includeParents };
         var type = block.Type.ToString();
         var key = block.ListId is not null ? type + ":" + block.ListId
             : previousList == type ? type + group : type + ++group;

@@ -214,6 +214,7 @@ internal sealed class ImportedDocxPackage : IDisposable
 
     internal byte[] Save()
     {
+        WordDocumentFormatting.KeepRelatedContent(Document);
         archive.GetEntry(DocumentPath)!.Delete();
         using (var target = archive.CreateEntry(DocumentPath).Open())
             (isStrict ? ImportedDocxNamespaces.Convert(Document, toStrict: true) : Document).Save(target, SaveOptions.DisableFormatting);

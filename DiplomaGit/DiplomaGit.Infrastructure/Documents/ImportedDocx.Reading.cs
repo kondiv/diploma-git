@@ -60,6 +60,8 @@ internal static partial class ImportedDocx
 
             blocks.Add(block with
             {
+                Alignment = WordDocumentFormatting.ReadManualAlignment(element),
+                Checked = (bool?)element.Attribute(XName.Get("checked", "urn:diplomagit:block:v1")),
                 SourceId = id,
                 SourceBookmarks = element.Descendants(W + "bookmarkStart").Select(bookmark => (string?)bookmark.Attribute(W + "name"))
                     .Where(name => name is not null).Cast<string>().Distinct().ToArray()
@@ -234,7 +236,8 @@ internal static partial class ImportedDocx
             var formatting = resolver.Paragraph(paragraph, run);
             return new DocumentTextRun
             {
-                Text = ReadText(run),
+                Text = (string?)run.Element(W + "rPr")?.Element(W + "rStyle")?.Attribute(W + "val") == "DiplomaGitCheckbox"
+                    ? "" : ReadText(run),
                 Formatting = formatting,
                 Bold = formatting.Bold,
                 SourceRunId = index,

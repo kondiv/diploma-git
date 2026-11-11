@@ -6,7 +6,7 @@ namespace DiplomaGit.Application.Documents;
 public static class DocumentErrors
 {
     public static Error InvalidImport => Error.Validation("Documents.InvalidImport",
-        "Загрузите корректный DOCX размером до 20 МБ. Файлы с паролем и макросами не поддерживаются.");
+        "Загрузите корректный DOCX. Файлы с паролем и макросами не поддерживаются.");
 
     public static Error ImportPersonalOnly => Error.Validation("Documents.ImportPersonalOnly",
         "Загрузка DOCX доступна только в личное пространство. Загрузка в группу запрещена.");
