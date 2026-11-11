@@ -15,7 +15,12 @@ jobs:
 
       - name: Configure public DNS on runner
         run: |
-          printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee /etc/resolv.conf
+          interface=$(ip -o -4 route show default | awk '{print $5; exit}')
+          test -n "$interface"
+          sudo resolvectl dns "$interface" 1.1.1.1 8.8.8.8
+          sudo resolvectl domain "$interface" '~.'
+          sudo resolvectl flush-caches
+          resolvectl status "$interface"
           for host in archive.ubuntu.com security.ubuntu.com; do
             timeout 15 getent ahostsv4 "$host"
           done
