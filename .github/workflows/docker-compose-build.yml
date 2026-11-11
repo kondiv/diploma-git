@@ -13,17 +13,33 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Diagnose repository access on runner
+      - name: Compare DNS resolvers on runner
         timeout-minutes: 3
+        run: python3 .github/diagnostics/compare-dns.py
+
+      - name: Diagnose repository access on runner
+        timeout-minutes: 4
         run: bash .github/diagnostics/ubuntu-network.sh
 
-      - name: Diagnose repository access in BuildKit
+      - name: Diagnose original repositories in BuildKit
+        id: original
         timeout-minutes: 5
         continue-on-error: true
+        run: docker build --no-cache --progress=plain --target original -f .github/diagnostics/Dockerfile .github/diagnostics
+
+      - name: Diagnose Azure mirror in BuildKit
+        id: azure
+        timeout-minutes: 5
+        continue-on-error: true
+        run: docker build --no-cache --progress=plain --target azure -f .github/diagnostics/Dockerfile .github/diagnostics
+
+      - name: Summarize repository probes
+        if: always()
+        env:
+          ORIGINAL_OUTCOME: ${{ steps.original.outcome }}
+          AZURE_OUTCOME: ${{ steps.azure.outcome }}
         run: |
-          docker build --no-cache --progress=plain \
-            --file .github/diagnostics/Dockerfile \
-            .github/diagnostics
+          printf 'Original repositories: %s\nAzure mirror: %s\n' "$ORIGINAL_OUTCOME" "$AZURE_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build services with Docker Compose
         run: docker compose build
