@@ -5,6 +5,45 @@
   align-items: start;
 }
 
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.titleField {
+  max-width: 640px;
+}
+
+/* Список стилей прокручивается сам: образец остаётся рядом с выбранной строкой. */
+.stylePicker {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(340px, 1.1fr);
+  gap: 20px;
+  height: 560px;
+}
+
+.styleList {
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.stylePreview {
+  min-height: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.previewCaption {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 .styles {
   display: flex;
   flex-direction: column;
@@ -92,6 +131,19 @@
 @media (max-width: 900px) {
   .layout {
     grid-template-columns: 1fr;
+  }
+
+  .stylePicker {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+
+  .styleList {
+    max-height: 280px;
+  }
+
+  .stylePreview {
+    height: 460px;
   }
 }
 

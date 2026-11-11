@@ -22,11 +22,13 @@ export function DocumentObject({
     <section
       id={'block-' + block.id}
       data-document-object={block.type}
+      data-page-size={block.source?.pageSetup?.size}
+      data-page-orientation={block.source?.pageSetup?.orientation}
       style={{ ...css, position: 'relative', margin: 0 }}
       onFocus={onFocus}
     >
       {captionAbove && caption}
-      {hasTable && <DocumentTableEditor {...objectProps} />}
+      {hasTable && <DocumentTableEditor {...objectProps} onRemove={onRemove} />}
       {hasImage && <DocumentImageEditor {...objectProps} />}
       {block.type === 'footnote' && (
         <div>
@@ -48,7 +50,8 @@ export function DocumentObject({
       {block.type === 'table-of-contents' && <DocumentContents blocks={blocks} numbers={numbers} settings={toc} />}
       {block.type === 'page-break' && <hr aria-label="Разрыв страницы" style={{ borderTop: '1px dashed #888' }} />}
       {!captionAbove && caption}
-      {!readOnly && (
+      {/* У таблицы удаление — в её собственной панели: та выше и перекрыла бы отдельное окошко. */}
+      {!readOnly && !hasTable && (
         <div data-editor-ui style={{ top: 'calc(100% + 72px)' }}>
           <button type="button" onClick={onRemove}>Удалить {block.type === 'footnote' ? 'сноску' : 'элемент'}</button>
         </div>

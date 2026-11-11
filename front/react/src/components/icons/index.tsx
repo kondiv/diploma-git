@@ -388,6 +388,40 @@ export function LinkIcon(props: IconProps) {
   );
 }
 
+export function TableIcon(props: IconProps) {
+  return (
+    <IconBase strokeWidth={1.75} {...props}>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="1.5" />
+      <path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10M15 9.5v10" />
+    </IconBase>
+  );
+}
+
+export function TocIcon(props: IconProps) {
+  return (
+    <IconBase strokeWidth={1.75} {...props}>
+      <path d="M4 6h11M4 12h9M8 18h7M19 6h1M19 12h1M19 18h1" />
+    </IconBase>
+  );
+}
+
+export function PageBreakIcon(props: IconProps) {
+  return (
+    <IconBase strokeWidth={1.75} {...props}>
+      <path d="M6 9V3.5h12V9M6 15v5.5h12V15M3 12h3M9 12h2M13 12h2M18 12h3" />
+    </IconBase>
+  );
+}
+
+export function OrientationIcon(props: IconProps) {
+  return (
+    <IconBase strokeWidth={1.75} {...props}>
+      <rect x="3.5" y="3.5" width="9" height="13" rx="1" />
+      <rect x="8.5" y="11.5" width="12" height="9" rx="1" />
+    </IconBase>
+  );
+}
+
 export function CalendarIcon(props: IconProps) {
   return (
     <IconBase strokeWidth={1.8} {...props}>

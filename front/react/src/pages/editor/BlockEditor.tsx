@@ -46,7 +46,8 @@ const PLACEHOLDERS: Record<BlockType, string> = {
 const CONTINUES_TYPE = new Set<BlockType>(['numbered-list', 'unordered-list', 'lettered-list', 'bibliography-item']);
 
 export interface BlockEditorController {
-  focusBlock: (id: string, offset?: number) => void;
+  /** `align` — куда прокрутить блок; по умолчанию минимально, переход из структуры ставит его в центр. */
+  focusBlock: (id: string, offset?: number, align?: ScrollLogicalPosition) => void;
   toggleBold?: () => void;
 }
 
@@ -85,11 +86,11 @@ export function BlockEditor({
   const elements = useRef(new Map<string, HTMLElement>());
   const pendingFocus = useRef<{ id: string; offset: number } | null>(null);
 
-  const focusBlock = useCallback((id: string, offset = Number.MAX_SAFE_INTEGER) => {
+  const focusBlock = useCallback((id: string, offset = Number.MAX_SAFE_INTEGER, align: ScrollLogicalPosition = 'nearest') => {
     const element = elements.current.get(id);
     if (element) {
       setCaretOffset(element, offset);
-      element.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      element.scrollIntoView({ block: align, behavior: 'smooth' });
     } else {
       pendingFocus.current = { id, offset };
     }
@@ -160,7 +161,8 @@ export function BlockEditor({
         id: newId(),
         type: CONTINUES_TYPE.has(block.type) ? block.type : 'body',
         text: text.slice(offset),
-        source: block.source ? { ...sliceBlockSource({ ...block, text }, offset, text.length), listStartAt: null, bookmark: null } : undefined,
+        // Новый абзац продолжает секцию: смена формата листа остаётся только у исходного блока.
+        source: block.source ? { ...sliceBlockSource({ ...block, text }, offset, text.length), listStartAt: null, bookmark: null, pageSetup: null } : undefined,
       };
       const updated = [...blocks];
       updated[index] = { ...block, text: text.slice(0, offset), source: block.source ? sliceBlockSource({ ...block, text }, 0, offset) : undefined };
@@ -372,6 +374,8 @@ function EditableBlock({
         tabIndex={readOnly ? 0 : undefined}
         aria-label={PLACEHOLDERS[block.type]}
         data-number={number}
+        data-page-size={block.source?.pageSetup?.size}
+        data-page-orientation={block.source?.pageSetup?.orientation}
         data-placeholder={placeholder}
         spellCheck
         onFocus={onFocus}

@@ -8,61 +8,106 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { useCurrentUser } from '../../auth/currentUserContext';
 import { AppButton } from '../../components/app/AppButton';
 import { Badge } from '../../components/app/Badge';
-import { Field, Select, TextInput } from '../../components/app/Field';
+import { Field, TextInput } from '../../components/app/Field';
 import { PageHeader } from '../../components/app/PageHeader';
 import { Panel } from '../../components/app/Panel';
+import { EmptyState, ErrorState, LoadingState } from '../../components/app/StateViews';
 import { useToast } from '../../components/app/toastContext';
 import { PenIcon, PlusIcon } from '../../components/icons';
+import { StylePreview } from '../styles/StylePreview';
+import { TemplatePicker } from './TemplatePicker';
 import styles from './CreateDocumentPage.module.css';
 
-const TITLE_MAX_LENGTH = DOCUMENT_TITLE_MAX_LENGTH;
-const PERSONAL = 'personal';
+interface DocumentGroup {
+  groupId: string;
+  groupName: string;
+}
 
+/**
+ * `/app/documents/new`: пространство задаётся местом, откуда начато создание. `?group=<id>` — документ
+ * группы (кнопка в группе), без параметра — личный. Документ не переносится между пространствами.
+ */
 export function CreateDocumentPage() {
+  const [searchParams] = useSearchParams();
+  const groupId = searchParams.get('group');
+  return groupId ? (
+    <GroupDocumentForm key={groupId} groupId={groupId} />
+  ) : (
+    <CreateDocumentForm group={null} />
+  );
+}
+
+/** Без подтверждённого членства форма не показывается: иначе документ мог бы уйти не в то пространство. */
+function GroupDocumentForm({ groupId }: { groupId: string }) {
   const { user } = useCurrentUser();
+  const memberships = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id], {
+    sync: ['Group'],
+  });
+
+  if (memberships.error) {
+    return (
+      <ErrorState error={memberships.error} title="Не удалось открыть группу" onRetry={memberships.reload} />
+    );
+  }
+  if (!memberships.data) return <LoadingState label="Загружаем группу…" />;
+  const group = memberships.data.find((item) => item.groupId === groupId);
+  if (!group) {
+    return (
+      <EmptyState
+        title="Группа недоступна"
+        description="Вы не состоите в этой группе или она удалена, поэтому создать в ней документ нельзя."
+        action={<AppButton to="/app/groups">К группам</AppButton>}
+      />
+    );
+  }
+  return <CreateDocumentForm group={group} />;
+}
+
+function CreateDocumentForm({ group }: { group: DocumentGroup | null }) {
   const navigate = useNavigate();
   const toast = useToast();
-  const [searchParams] = useSearchParams();
-
-  const groups = useApiQuery((signal) => usersApi.getGroups(user.id, signal), [user.id], { sync: ['Group'] });
+  const groupId = group?.groupId ?? null;
+  const back = group ? `/app/groups/${group.groupId}` : '/app';
 
   const [title, setTitle] = useState('');
-  const [touched, setTouched] = useState(false);
-  const [space, setSpace] = useState(searchParams.get('group') ?? PERSONAL);
-  const styleList = useApiQuery((signal) => space === PERSONAL ? stylesApi.list(signal) : stylesApi.listForGroup(space, signal), [space]);
-  // Без явного выбора используем стиль шаблона или системный профиль.
-  const templates = useApiQuery((signal) => templatesApi.list(space === PERSONAL ? null : space, signal), [space]);
+  // Ошибка названия показывается после попытки создать документ. При проверке на blur она появлялась бы
+  // при нажатии на карточку ниже и сдвигала карточки под курсором, так что клик не попадал бы в цель.
+  const [submitted, setSubmitted] = useState(false);
+  const styleList = useApiQuery(
+    (signal) => (groupId ? stylesApi.listForGroup(groupId, signal) : stylesApi.list(signal)),
+    [groupId],
+  );
+  const templates = useApiQuery((signal) => templatesApi.list(groupId, signal), [groupId]);
   const [templateId, setTemplateId] = useState('');
-  const selectedTemplate = templates.data?.find((template) => template.id === templateId && (space === PERSONAL ? template.groupId === null : template.groupId === space));
   const [styleId, setStyleId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const trimmed = title.trim();
-  const titleError = !trimmed
-    ? 'Введите название работы.'
-    : trimmed.length > TITLE_MAX_LENGTH
-      ? `Не длиннее ${TITLE_MAX_LENGTH} символов.`
-      : null;
-  const selectedGroup = groups.data?.find((group) => group.groupId === space);
+  const titleError = trimmed ? null : 'Введите название работы.';
+  // Групповому документу сервер разрешает только шаблоны этой группы; личному — системные и свои.
+  const availableTemplates = (templates.data ?? []).filter((template) => template.groupId === groupId);
+  const selectedTemplate = availableTemplates.find((template) => template.id === templateId);
   // Групповой документ использует системный профиль или независимый стиль этой группы.
   const availableStyles = (styleList.data ?? []).filter(
-    (style) => style.isSystem || (space === PERSONAL ? style.groupId === null : style.groupId === selectedGroup?.groupId),
+    (style) => style.isSystem || style.groupId === groupId,
   );
-  const defaultStyleId = availableStyles.find((style) => style.isSystem)?.id ?? null;
+  // Без явного выбора используем стиль шаблона или системный профиль.
   const effectiveStyleId = availableStyles.some((style) => style.id === styleId)
-    ? styleId : selectedTemplate?.styleId ?? defaultStyleId;
+    ? styleId
+    : (selectedTemplate?.styleId ?? availableStyles.find((style) => style.isSystem)?.id ?? null);
+  const previewStyle = styleList.data?.find((style) => style.id === effectiveStyleId);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    setTouched(true);
+    setSubmitted(true);
     if (titleError) return;
 
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const document = selectedGroup
-        ? await documentsApi.createForGroup(selectedGroup.groupId, trimmed, effectiveStyleId, selectedTemplate?.id ?? null)
+      const document = groupId
+        ? await documentsApi.createForGroup(groupId, trimmed, effectiveStyleId, selectedTemplate?.id ?? null)
         : await documentsApi.create(trimmed, effectiveStyleId, selectedTemplate?.id ?? null);
       toast.show(`Файл «${document.title}» создан.`);
       navigate(`/app/documents/${document.id}`);
@@ -75,68 +120,60 @@ export function CreateDocumentPage() {
   return (
     <form onSubmit={(event) => void handleSubmit(event)} noValidate>
       <PageHeader
-        back={{ to: '/app', label: 'Мои файлы' }}
-        eyebrow="Новая работа"
+        back={group ? { to: back, label: 'К группе' } : { to: back, label: 'Мои файлы' }}
+        eyebrow={group ? `Группа «${group.groupName}»` : 'Личное пространство'}
         title="Создание документа"
-        description="Документ сохраняется на сервере в формате DOCX. Выберите сохранённую структуру или начните с пустой работы."
+        description={
+          group
+            ? 'Работа будет принадлежать группе и останется в ней, даже если вы выйдете из группы: доступ к ней вы потеряете. Скачать копию можно, пока доступ есть.'
+            : 'Личный документ видите только вы и те, кому вы выдадите доступ.'
+        }
       />
 
-      <div className={styles.layout}>
-        <Panel title="Документ">
+      <div className={styles.stack}>
+        <Panel>
           <Field
             label="Название"
-            error={touched ? titleError : null}
-            counter={{ value: trimmed.length, max: TITLE_MAX_LENGTH }}
+            className={styles.titleField}
+            error={submitted ? titleError : null}
+            counter={{ value: title.length, max: DOCUMENT_TITLE_MAX_LENGTH }}
           >
             {(id, describedBy) => (
               <TextInput
                 id={id}
                 aria-describedby={describedBy}
                 value={title}
+                maxLength={DOCUMENT_TITLE_MAX_LENGTH}
                 onChange={(event) => setTitle(event.target.value)}
-                onBlur={() => setTouched(true)}
-                invalid={touched && Boolean(titleError)}
+                invalid={submitted && Boolean(titleError)}
                 placeholder="Например, «Беспилотные системы»"
                 autoFocus
               />
             )}
           </Field>
-
-          <Field
-            label="Где хранить"
-            hint={
-              selectedGroup
-                ? 'Работа будет принадлежать группе и останется в ней, даже если вы выйдете из группы: доступ к ней вы потеряете. Скачать копию можно, пока доступ есть.'
-                : 'Личный документ видите только вы и те, кому вы выдадите доступ.'
-            }
-          >
-            {(id, describedBy) => (
-              <Select
-                id={id}
-                aria-describedby={describedBy}
-                value={space}
-                onChange={(event) => { setSpace(event.target.value); setStyleId(null); setTemplateId(''); }}
-              >
-                <option value={PERSONAL}>Личное пространство</option>
-                {(groups.data ?? []).map((group) => (
-                  <option key={group.groupId} value={group.groupId}>
-                    Группа «{group.groupName}»
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
         </Panel>
 
-        <Panel title="Шаблон структуры" actions={<AppButton to="/app/templates" size="sm">Настроить шаблоны</AppButton>}>
-          {templates.error != null && <p role="alert">{errorMessage(templates.error)}</p>}
-          <Field label="Начальная структура">{(id) => <Select id={id} value={selectedTemplate?.id ?? ''} onChange={(event) => setTemplateId(event.target.value)}>
-            <option value="">Без шаблона</option>{templates.data?.filter((template) => space === PERSONAL ? template.groupId === null : template.groupId === space)
-              .map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
-          </Select>}</Field>
-          {selectedTemplate && <><p>Шаблон задаёт структуру. Стиль оформления можно выбрать ниже.</p><ol>{selectedTemplate.structure.sections.filter((section) => section.kind !== 'TitlePage')
-            .map((section) => <li key={section.key}>{section.title}</li>)}</ol></>}
+        <Panel
+          title="Структура документа"
+          actions={
+            <AppButton to="/app/templates" size="sm">
+              Настроить шаблоны
+            </AppButton>
+          }
+        >
+          {templates.error != null && (
+            <p className={styles.styleError} role="alert">
+              {errorMessage(templates.error)}
+            </p>
+          )}
+          <TemplatePicker
+            templates={availableTemplates}
+            styleList={styleList.data ?? []}
+            selectedId={selectedTemplate?.id ?? ''}
+            onSelect={setTemplateId}
+          />
         </Panel>
+
         <Panel
           title="Стиль оформления"
           description="Поля страницы, шрифты и отступы применяются к DOCX на сервере при каждом сохранении."
@@ -152,34 +189,46 @@ export function CreateDocumentPage() {
           }
         >
           {styleList.error ? <p className={styles.styleError}>{errorMessage(styleList.error)}</p> : null}
-          <div className={styles.styles} role="radiogroup" aria-label="Стиль оформления">
-            {availableStyles.map((style) => {
-              const checked = effectiveStyleId === style.id;
-              return (
-                <label key={style.id} className={checked ? styles.styleActive : styles.style}>
-                  <input
-                    type="radio"
-                    name="style"
-                    value={style.id}
-                    checked={checked}
-                    onChange={() => setStyleId(style.id)}
-                    className={styles.radio}
-                  />
-                  <span className={styles.radioMark} aria-hidden="true" />
-                  <span className={styles.styleName}>{style.name}</span>
-                  {style.isSystem && <Badge tone="violet">Системный</Badge>}
-                  {style.groupId && <Badge tone="blue">Группа</Badge>}
-                  <Link
-                    to={`/app/styles/${style.id}`}
-                    className={styles.editStyle}
-                    aria-label={`Открыть стиль «${style.name}»`}
-                    title="Открыть в редакторе стиля"
-                  >
-                    <PenIcon size={16} stroke="currentColor" />
-                  </Link>
-                </label>
-              );
-            })}
+          <div className={styles.stylePicker}>
+            <div className={styles.styleList}>
+              <div className={styles.styles} role="radiogroup" aria-label="Стиль оформления">
+                {availableStyles.map((style) => {
+                  const checked = effectiveStyleId === style.id;
+                  return (
+                    <label key={style.id} className={checked ? styles.styleActive : styles.style}>
+                      <input
+                        type="radio"
+                        name="style"
+                        value={style.id}
+                        checked={checked}
+                        onChange={() => setStyleId(style.id)}
+                        className={styles.radio}
+                      />
+                      <span className={styles.radioMark} aria-hidden="true" />
+                      <span className={styles.styleName}>{style.name}</span>
+                      {style.isSystem && <Badge tone="violet">Системный</Badge>}
+                      {style.groupId && <Badge tone="blue">Группа</Badge>}
+                      <Link
+                        to={`/app/styles/${style.id}${groupId ? `?group=${groupId}` : ''}`}
+                        className={styles.editStyle}
+                        aria-label={`Открыть стиль «${style.name}»`}
+                        title="Открыть в редакторе стиля"
+                      >
+                        <PenIcon size={16} stroke="currentColor" />
+                      </Link>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            {previewStyle && (
+              <figure className={styles.stylePreview}>
+                <figcaption className={styles.previewCaption}>
+                  Образец документа в стиле «{previewStyle.name}»
+                </figcaption>
+                <StylePreview stored={previewStyle} definition={previewStyle.definition} section="" />
+              </figure>
+            )}
           </div>
         </Panel>
       </div>
@@ -190,7 +239,7 @@ export function CreateDocumentPage() {
             {submitError}
           </p>
         )}
-        <AppButton to="/app" variant="ghost">
+        <AppButton to={back} variant="ghost">
           Отмена
         </AppButton>
         <AppButton type="submit" variant="primary" loading={submitting}>
