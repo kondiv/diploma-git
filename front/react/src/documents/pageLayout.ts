@@ -1,12 +1,15 @@
-import type { DocumentStyleDefinition } from '../api/models/documents';
+import type { DocumentPageSetup, DocumentStyleDefinition } from '../api/models/documents';
 
-export function pageMetrics(definition?: DocumentStyleDefinition) {
+/** Размеры листа в миллиметрах. `setup` — секция с другим форматом: поля остаются из стиля, как на сервере. */
+export function pageMetrics(definition?: DocumentStyleDefinition, setup?: DocumentPageSetup | null) {
   const page = definition?.layout.page;
-  const short = page?.size === 'A3' ? 297 : 210;
-  const long = page?.size === 'A3' ? 420 : 297;
+  const size = setup?.size ?? page?.size;
+  const orientation = setup?.orientation ?? page?.orientation;
+  const short = size === 'A3' ? 297 : 210;
+  const long = size === 'A3' ? 420 : 297;
   return {
-    width: page?.orientation === 'Landscape' ? long : short,
-    height: page?.orientation === 'Landscape' ? short : long,
+    width: orientation === 'Landscape' ? long : short,
+    height: orientation === 'Landscape' ? short : long,
     left: page?.marginLeftMm ?? 30, right: page?.marginRightMm ?? 15,
     top: page?.marginTopMm ?? 20, bottom: page?.marginBottomMm ?? 20,
   };

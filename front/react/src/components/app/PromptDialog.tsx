@@ -67,6 +67,7 @@ export function PromptDialog({
               id={id}
               aria-describedby={describedBy}
               value={value}
+              maxLength={maxLength}
               onChange={(event) => setValue(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') void handleConfirm();

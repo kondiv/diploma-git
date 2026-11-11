@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useBlocker, useNavigate } from 'react-router';
+import { Link, useBlocker } from 'react-router';
 import { ApiError, errorMessage } from '../../api/client';
 import {
   COMMENT_SELECTION_MAX_LENGTH,
@@ -19,14 +19,11 @@ import { useToast } from '../../components/app/toastContext';
 import {
   BranchIcon,
   CommentIcon,
-  CommitIcon,
-  ExportIcon,
+  ArrowRightIcon,
   ListIcon,
-  SettingsIcon,
 } from '../../components/icons';
 import type { BlockType, DocumentBlock } from '../../demo/types';
 import type { DocumentAccess } from '../../documents/access';
-import { deleteDocument } from '../../documents/operations';
 import { styleFromServer, toEditorBlocks, toServerContent } from '../../documents/serverModel';
 import { formatTime } from '../../utils/format';
 import { BlockEditor, type BlockEditorController } from './BlockEditor';
@@ -39,7 +36,7 @@ import type { ServerBlock } from '../../api/documents';
 
 import { isSupportedLink, replaceBlockLink } from './linkEditing';
 import { readImageBlock } from './imageImport';
-import { DocumentInspector } from './DocumentInspector';
+import { DocumentHeaderActions } from './DocumentHeaderActions';
 import type { SaveStatus } from './SaveStatus';
 import { DocumentToolbar } from './DocumentToolbar';
 import { BlockPropertiesPanel } from './BlockPropertiesPanel';
@@ -58,9 +55,10 @@ import commentStyles from './DocumentComments.module.css';
 
 // Сохранение рабочего DOCX ограничено паузой, чтобы не исчерпывать лимит gateway.
 const AUTOSAVE_DELAY_MS = 1500;
+// Боковое меню, структура работы и лист A4 вместе занимают примерно столько.
+const OUTLINE_FITS_QUERY = '(min-width: 1321px)';
 
 export function ServerDocumentEditor({ details, access }: { details: DocumentDetails; access: DocumentAccess }) {
-  const navigate = useNavigate();
   const toast = useToast();
   const controllerRef = useRef<BlockEditorController | null>(null);
 
@@ -72,13 +70,9 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
   const [status, setStatus] = useState<SaveStatus>({ kind: 'saved', at: null });
   const [forbidden, setForbidden] = useState(access.canEdit === false);
   const [gone, setGone] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  // Структура работы — колонка слева от листа; на узком экране открывается поверх по кнопке.
-  const [outlineOpen, setOutlineOpen] = useState(() => window.matchMedia('(min-width: 1051px)').matches);
-  // Панель документа (доступ, обсуждения, действия) выезжает поверх листа и не занимает место.
-  const [panelOpen, setPanelOpen] = useState(false);
-  const closePanel = useCallback(() => setPanelOpen(false), []);
+  // Структура работы лежит на холсте слева от листа; по умолчанию открыта, если рядом с ней лист помещается целиком.
+  const [outlineOpen, setOutlineOpen] = useState(() => window.matchMedia(OUTLINE_FITS_QUERY).matches);
   const [linkText, setLinkText] = useState('');
   const [pendingObject, setPendingObject] = useState<ServerBlock | null>(null);
   const [linkUrl, setLinkUrl] = useState('');
@@ -94,7 +88,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
 
   const readOnly = forbidden || gone || applyingStyle;
   useEffect(() => {
-    const media = window.matchMedia('(min-width: 1051px)');
+    const media = window.matchMedia(OUTLINE_FITS_QUERY);
     const resize = () => setOutlineOpen(media.matches);
     media.addEventListener('change', resize);
     return () => media.removeEventListener('change', resize);
@@ -179,10 +173,9 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, readOnly]);
   // После удаления документа уходим со страницы без вопроса о несохранённых правках.
-  const leaving = useRef(false);
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      dirty && !readOnly && !leaving.current && currentLocation.pathname !== nextLocation.pathname,
+      dirty && !readOnly && currentLocation.pathname !== nextLocation.pathname,
   );
 
   const download = async () => {
@@ -245,7 +238,18 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
     setBlocks(previous => previous.map(block => block.id === activeBlock.id ? updated : block));
   };
 
-  const headings = blocks.filter((block) => block.type.startsWith('heading-'));
+  // Структура работы: структурные заголовки (ВВЕДЕНИЕ, ЗАКЛЮЧЕНИЕ) — на первом уровне вместе с главами.
+  const headings = blocks.filter((block) => block.type.startsWith('heading-') || block.type === 'structural-heading');
+  const headingIds = headings.map((heading) => heading.id).join(' ');
+  const knownHeadings = useRef<Set<string> | null>(null);
+  // Новый заголовок сразу виден в структуре: список прокручивается к нему.
+  useEffect(() => {
+    const ids = headingIds ? headingIds.split(' ') : [];
+    const known = knownHeadings.current;
+    knownHeadings.current = new Set(ids);
+    const created = known && ids.find((id) => !known.has(id));
+    if (created) document.getElementById(`outline-${created}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [headingIds]);
 
   const insertObject = (source: ServerBlock) => {
     if (readOnly) return;
@@ -294,7 +298,6 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
   const outlineHiddenForComments = useRef(false);
   const toggleComments = (open: boolean) => {
     setCommentsOpen(open);
-    setPanelOpen(false);
     if (open && outlineOpen && window.innerWidth < 1700) {
       outlineHiddenForComments.current = true;
       setOutlineOpen(false);
@@ -419,6 +422,10 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
     if (hit) { setDraft(null); setActiveCommentId(hit.id); }
   };
 
+  // Редактор стиля открывается со ссылкой назад на этот документ (StyleEditorPage читает returnTo).
+  const styleHref = assignedStyle ? `/app/styles/${assignedStyle.id}${access.groupId ? `?group=${access.groupId}` : ''}` : null;
+  const styleLinkState = { returnTo: `/app/documents/${details.id}` };
+
   const statusText = (() => {
     // В режиме чтения состояние показывает значок «Только чтение»; ошибку сохранения — отдельная строка.
     if (readOnly) return null;
@@ -441,7 +448,9 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         onInsert={(caption) => { insertObject({ ...pendingObject, caption }); setPendingObject(null); }} />}
       <div className={styles.fileBar}>
         <div className={styles.fileInfo}>
-          <span className={styles.eyebrow}>ПРОСТРАНСТВО ДЛЯ ИССЛЕДОВАНИЯ <Badge tone="neutral">{readOnly ? 'Просмотр' : 'В работе'}</Badge></span>
+          {/* Статус версии стоит справа от названия; поле растёт по длине названия. */}
+          <div className={styles.titleRow}>
+          <span className={styles.titleSizer} data-value={title}>
           <input
             className={styles.title}
             value={title}
@@ -457,6 +466,9 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
             }}
             aria-label="Название документа"
           />
+          </span>
+          <Badge tone="neutral">В работе</Badge>
+          </div>
           <span className={styles.meta}>
             <span className={styles.branch} title="Ветки появятся вместе с API версий документа (GIT-3 #108)">
               <BranchIcon size={15} />
@@ -464,7 +476,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
             </span>
             <span>
               стиль:{' '}
-              {assignedStyle ? <Link to={`/app/styles/${assignedStyle.id}${access.groupId ? `?group=${access.groupId}` : ''}`}>{style.name}</Link> : style.name}
+              {styleHref ? <Link to={styleHref} state={styleLinkState}>{style.name}</Link> : style.name}
             </span>
             {access.groupName && <Badge tone="blue">{access.groupName}</Badge>}
             {readOnly && <Badge tone="neutral">Только чтение</Badge>}
@@ -486,48 +498,19 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
           </span>
         </div>
         <div className={styles.fileActions}>
-          <AppButton size="sm" variant="ghost" icon={<ListIcon size={15} stroke="currentColor" />}
-            aria-label="Структура работы" title="Структура работы"
-            aria-expanded={outlineOpen} aria-controls="document-outline" onClick={() => setOutlineOpen(!outlineOpen)}>
-            <span className={styles.compactLabel}>Структура</span>
-          </AppButton>
           <AppButton size="sm" variant="ghost" icon={<CommentIcon size={15} stroke="currentColor" />}
             aria-expanded={commentsOpen} aria-controls="document-comments"
             onClick={() => toggleComments(!commentsOpen)}>
             Комментарии{openComments.length > 0 && <Badge tone="violet">{openComments.length}</Badge>}
           </AppButton>
-          <AppButton size="sm" variant="ghost" icon={<SettingsIcon size={15} stroke="currentColor" />}
-            aria-label="Панель документа" title="Панель документа: доступ и действия"
-            aria-expanded={panelOpen} aria-controls="document-panel"
-            onClick={() => { setPanelOpen(!panelOpen); setCommentsOpen(false); }}>
-            <span className={styles.compactLabel}>Панель документа</span>
-          </AppButton>
-          <AppButton
-            size="sm"
-            icon={<ExportIcon size={15} stroke="currentColor" />}
-            loading={downloading}
-            onClick={() => void download()}
-            title="Скачать сохранённую на сервере версию в DOCX"
-          >
-            DOCX
-          </AppButton>
-          <AppButton
-            size="sm"
-            disabled
-            icon={<BranchIcon size={15} stroke="currentColor" />}
-            title="Ветки появятся вместе с API версий документа (GIT-3 #108)"
-          >
-            Новая ветка
-          </AppButton>
-          <AppButton
-            size="sm"
-            variant="primary"
-            disabled
-            icon={<CommitIcon size={15} stroke="currentColor" />}
-            title="Коммиты появятся вместе с API истории документа (GIT-2 #107)"
-          >
-            Коммит
-          </AppButton>
+          <DocumentHeaderActions
+            documentId={details.id}
+            canShare={access.own && !access.groupId}
+            isGroupDocument={Boolean(access.groupId)}
+            readOnly={readOnly}
+            downloading={downloading}
+            onDownloadDocx={() => void download()}
+          />
         </div>
       </div>
 
@@ -535,6 +518,8 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         readOnly={readOnly}
         activeType={activeBlock?.type}
         assignedStyle={assignedStyle}
+        styleHref={styleHref}
+        styleLinkState={styleLinkState}
         availableStyles={availableStyles.data}
         hasStylesError={availableStyles.error != null}
         blockProperties={!readOnly && activeBlock && !OBJECT_TYPES.has(activeBlock.type) ? (
@@ -558,17 +543,25 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         })}
         onInsertObject={insertObject}
         onUpdateContents={updateContents}
+        pageSetup={!readOnly && activeBlock ? (activeBlock.source?.pageSetup ?? null) : undefined}
+        onSetPageSetup={(pageSetup) => updateActiveSource({ pageSetup })}
       />
 
       <div ref={workspace}
-        className={[styles.workspace, outlineOpen ? null : styles.workspaceWide, commentsOpen ? styles.workspaceComments : null].filter(Boolean).join(' ')}
+        className={[styles.workspace, outlineOpen ? styles.workspaceOutline : null, commentsOpen ? styles.workspaceComments : null].filter(Boolean).join(' ')}
         onMouseUp={activateCommentAtCaret} onKeyUp={activateCommentAtCaret}>
-        <aside id="document-outline" className={`${styles.side} ${outlineOpen ? styles.sideOpen : styles.sideClosed}`}
-          aria-label="Структура работы">
-          <div className={styles.inspectorHeader}>
-            <strong>Структура работы</strong>
-            <button type="button" aria-label="Скрыть структуру работы" onClick={() => setOutlineOpen(false)}>×</button>
-          </div>
+        {!outlineOpen && (
+          <button type="button" className={styles.outlineToggle} aria-label="Показать структуру работы" title="Показать структуру работы"
+            aria-expanded={false} aria-controls="document-outline" onClick={() => setOutlineOpen(true)}>
+            <ListIcon size={17} stroke="currentColor" />
+          </button>
+        )}
+        <aside id="document-outline" className={outlineOpen ? styles.outlinePanel : styles.outlinePanelClosed} aria-label="Структура работы">
+          <button type="button" className={styles.outlineBack} aria-label="Скрыть структуру работы" title="Скрыть структуру работы"
+            aria-expanded={outlineOpen} aria-controls="document-outline" onClick={() => setOutlineOpen(false)}>
+            <ArrowRightIcon size={17} stroke="currentColor" />
+          </button>
+          <strong className={styles.outlineTitle}>Структура работы</strong>
           <nav className={styles.outline}>
           {headings.length === 0 ? (
             <p className={styles.outlineEmpty}>Добавьте заголовки — они появятся здесь.</p>
@@ -578,9 +571,10 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
                 <li key={heading.id}>
                   <button
                     type="button"
+                    id={`outline-${heading.id}`}
                     className={heading.id === activeBlockId ? styles.outlineItemActive : styles.outlineItem}
-                    data-level={heading.type.slice(-1)}
-                    onClick={() => controllerRef.current?.focusBlock(heading.id)}
+                    data-level={heading.type === 'structural-heading' ? '1' : heading.type.slice(-1)}
+                    onClick={() => controllerRef.current?.focusBlock(heading.id, undefined, 'center')}
                   >
                     <span className={styles.outlineText}>{heading.text || 'Без названия'}</span>
                   </button>
@@ -610,15 +604,6 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
             />
           )}
         </PagedDocument>
-
-        <DocumentInspector
-          documentId={details.id}
-          canShare={access.own && !access.groupId}
-          open={panelOpen}
-          readOnly={readOnly}
-          onClose={closePanel}
-          onDelete={() => { setPanelOpen(false); setConfirmDelete(true); }}
-        />
 
         {commentsOpen && (
           <DocumentComments
@@ -668,24 +653,6 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
             comments.setData((list) => (list ?? []).filter((comment) => comment.id !== pendingCommentDelete.id));
             if (activeCommentId === pendingCommentDelete.id) setActiveCommentId(null);
             setPendingCommentDelete(null);
-          }}
-        />
-      )}
-
-      {confirmDelete && (
-        <ConfirmDialog
-          title="Удалить документ?"
-          description="Документ и его файл будут удалены с сервера. Отменить удаление нельзя."
-          confirmLabel="Удалить навсегда"
-          tone="danger"
-          confirmationText={savedTitle}
-          onClose={() => setConfirmDelete(false)}
-          onConfirm={async () => {
-            await deleteDocument({ id: details.id, groupId: access.groupId });
-            leaving.current = true;
-            setConfirmDelete(false);
-            toast.show('Документ удалён.');
-            navigate('/app', { replace: true });
           }}
         />
       )}

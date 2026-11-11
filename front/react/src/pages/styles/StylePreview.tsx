@@ -191,6 +191,7 @@ export function StylePreview({
     <div ref={frame} className={styles.previewFrame}>
       <div
         className={styles.previewSheet}
+        inert
         style={{
           zoom: scale,
           width: `${metrics.width}mm`,

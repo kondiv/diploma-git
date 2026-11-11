@@ -18,20 +18,17 @@
   --editor-active-rgb: 40 115 99;
   min-height: 100dvh; background: var(--surface-app); color: var(--text-primary); font-family: var(--font-body);
 }
-.sidebar { position: fixed; inset: 0 auto 0 0; width: 270px; background: #202e2c; color: #b8c4bf; padding: 26px 18px 14px; display: flex; flex-direction: column; z-index: 40; overflow-y: auto; scrollbar-color: #4a5d55 transparent; }
+.sidebar { position: fixed; inset: 0 auto 0 0; width: 270px; background: #202e2c; color: #b8c4bf; padding: 26px 18px 14px; display: flex; flex-direction: column; z-index: 40; overflow: hidden auto; scrollbar-color: #4a5d55 transparent; transition: width .2s ease, padding .2s ease; }
 .brand { display: flex; align-items: center; gap: 10px; color: #f5f7ef; font-size: 27px; font-weight: 650; letter-spacing: -1px; padding: 0 10px 26px; }
 .brand:hover { color: white; }
 .brandSymbol { display: grid; place-items: center; border: 1px solid #6b8b7d; color: #b5d4b6; border-radius: 10px; width: 34px; height: 38px; transform: rotate(-7deg); }
+.brandSymbol { flex-shrink: 0; }
+.brandText { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .brand small { font-size: 8px; letter-spacing: 1px; border: 1px solid #52655a; border-radius: 4px; color: #afc7b4; padding: 4px; }
-.workspace { display: flex; align-items: center; gap: 10px; padding: 13px 10px; border: 1px solid #3a4844; border-radius: 8px; color: #e0e8df; margin-bottom: 28px; }
-.workspace:hover { background: #31403b; color: white; }
-.workspace > span:last-child { margin-left: auto; }
-.workspaceIcon { width: 32px; height: 34px; border-radius: 6px; display: grid; place-items: center; background: #405047; color: #dce5d5; flex-shrink: 0; }
-.workspace strong, .profile strong { display: block; font-size: 12px; font-weight: 550; }
-.workspace small, .profile small { display: block; color: #8fa598; font-size: 11px; margin-top: 5px; }
-.label { font-size: 10px; letter-spacing: 1.2px; color: #8b9f94; padding: 0 12px 12px; }
+.label { font-size: 10px; letter-spacing: 1.2px; color: #8b9f94; padding: 0 12px 12px; white-space: nowrap; }
 .nav { display: flex; flex-direction: column; gap: 3px; }
-.navLink, .navLinkActive { display: flex; align-items: center; gap: 11px; padding: 12px; color: #b8c4bf; font-size: 13px; border-radius: 6px; }
+.navLink, .navLinkActive { display: flex; align-items: center; gap: 11px; padding: 12px; color: #b8c4bf; font-size: 13px; border-radius: 6px; white-space: nowrap; }
+.navLink svg, .navLinkActive svg, .collapseToggle svg { flex-shrink: 0; }
 .navLink:hover { color: #e1eee5; background: #2b3c35; }
 .navLinkActive, .navLinkActive:hover { color: #e2efe5; background: #36483f; }
 .navLinkActive::after { content: ''; width: 5px; height: 5px; background: #acceb0; border-radius: 50%; margin-left: auto; }
@@ -39,13 +36,15 @@
 .tip { padding: 15px 12px; color: #a0b5a6; }
 .tip strong { font-size: 12px; font-weight: 500; }
 .tip p { font-size: 12px; line-height: 1.8; margin-top: 8px; }
-.profile { display: flex; gap: 10px; align-items: center; padding: 16px 10px 0; border-top: 1px solid #3b4841; color: #d9e5dc; }
-.body { margin-left: 270px; min-width: 0; }
+.collapseToggle { display: flex; align-items: center; gap: 11px; width: 100%; padding: 12px; border: 0; border-top: 1px solid #3b4841; background: none; color: #a0b5a6; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.collapseToggle:hover { color: #e1eee5; }
+.collapseToggle svg { transform: rotate(90deg); transition: transform .2s ease; }
+.body { margin-left: 270px; min-width: 0; min-height: 100dvh; display: flex; flex-direction: column; transition: margin-left .2s ease; }
 .header { height: 64px; padding: 0 30px; background: #fafbf8; border-bottom: 1px solid var(--border-light); display: flex; align-items: center; gap: 16px; }
 .breadcrumb { font-size: 12px; color: #78867d; display: flex; align-items: center; gap: 12px; }
 .breadcrumb a { color: #65756b; }
 .actions { margin-left: auto; display: flex; align-items: center; gap: 12px; }
-.main { min-width: 0; }
+.main { min-width: 0; flex: 1; }
 .content { max-width: 1480px; margin: 0 auto; padding: 32px 34px 56px; }
 .footer { padding: 20px 34px 26px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); }
 .footerLinks { display: flex; flex-wrap: wrap; gap: 16px; }
@@ -55,7 +54,18 @@
 .editorShell .main { flex: 1; min-height: 0; display: flex; }
 .editorShell .content { padding: 0; max-width: none; width: 100%; min-height: 0; display: flex; flex-direction: column; }
 .menuButton, .backdrop, .sidebarClose { display: none; }
-@media (max-width: 1150px) { .sidebar { width: 235px; } .body { margin-left: 235px; } .header { padding: 0 20px; } .hideNarrow { display: none; } }
+/* Свёрнутое меню: только значки разделов, активный подсвечен. На телефоне меню и так выезжает по кнопке. */
+@media (min-width: 801px) {
+  .shellCollapsed .sidebar { width: 68px; padding-left: 12px; padding-right: 12px; }
+  .shellCollapsed .body { margin-left: 68px; }
+  .shellCollapsed .brand { padding-left: 4px; padding-right: 0; }
+  .shellCollapsed .brandText, .shellCollapsed .navText, .shellCollapsed .label, .shellCollapsed .tip { display: none; }
+  .shellCollapsed .navLink, .shellCollapsed .navLinkActive, .shellCollapsed .collapseToggle { justify-content: center; }
+  .shellCollapsed .navLinkActive { background: #3f564b; color: #fff; }
+  .shellCollapsed .navLinkActive::after { display: none; }
+  .shellCollapsed .collapseToggle svg { transform: rotate(-90deg); }
+}
+@media (max-width: 1150px) { .sidebar { width: 235px; padding-left: 14px; padding-right: 14px; } .body { margin-left: 235px; } .header { padding: 0 20px; } .brand { font-size: 24px; padding-left: 6px; padding-right: 0; } }
 @media (max-width: 800px) {
   .sidebar { transform: translateX(-100%); visibility: hidden; transition: transform .2s; width: 270px; }
   .sidebarOpen { transform: translateX(0); visibility: visible; }
@@ -63,6 +73,7 @@
   .menuButton { display: flex; align-items: center; gap: 6px; padding: 7px; background: none; border: 0; color: var(--brand-primary); cursor: pointer; }
   .backdrop { display: block; position: fixed; inset: 0 0 0 270px; border: 0; background: #142e2555; z-index: 35; }
   .sidebarClose { display: block; position: absolute; top: 18px; right: 8px; padding: 0 4px; background: none; border: 0; color: #c6d9c8; font-size: 24px; cursor: pointer; }
+  .collapseToggle { display: none; }
   .header { padding: 0 12px; gap: 6px; }
   .breadcrumb { display: none; }
   .actions { gap: 6px; }
