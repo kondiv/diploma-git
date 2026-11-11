@@ -13,6 +13,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Configure public DNS on runner
+        run: |
+          printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee /etc/resolv.conf
+          for host in archive.ubuntu.com security.ubuntu.com; do
+            timeout 15 getent ahostsv4 "$host"
+          done
+
+      - name: Set up Buildx with public DNS
+        id: buildx
+        uses: docker/setup-buildx-action@v4
+        with:
+          driver: docker-container
+          buildkitd-config-inline: |
+            [dns]
+              nameservers = ["1.1.1.1", "8.8.8.8"]
+
       - name: Compare DNS resolvers on runner
         timeout-minutes: 3
         run: python3 .github/diagnostics/compare-dns.py
@@ -25,13 +41,13 @@ jobs:
         id: original
         timeout-minutes: 5
         continue-on-error: true
-        run: docker build --no-cache --progress=plain --target original -f .github/diagnostics/Dockerfile .github/diagnostics
+        run: docker buildx build --builder "${{ steps.buildx.outputs.name }}" --no-cache --progress=plain --target original -f .github/diagnostics/Dockerfile .github/diagnostics
 
       - name: Diagnose Azure mirror in BuildKit
         id: azure
         timeout-minutes: 5
         continue-on-error: true
-        run: docker build --no-cache --progress=plain --target azure -f .github/diagnostics/Dockerfile .github/diagnostics
+        run: docker buildx build --builder "${{ steps.buildx.outputs.name }}" --no-cache --progress=plain --target azure -f .github/diagnostics/Dockerfile .github/diagnostics
 
       - name: Summarize repository probes
         if: always()
@@ -42,4 +58,4 @@ jobs:
           printf 'Original repositories: %s\nAzure mirror: %s\n' "$ORIGINAL_OUTCOME" "$AZURE_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build services with Docker Compose
-        run: docker compose build
+        run: docker compose build --builder "${{ steps.buildx.outputs.name }}"

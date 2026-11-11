@@ -159,6 +159,15 @@ Backend проверяет права до изменения файла и ме
 
 ## Ветки и CI
 
+Для обхода подтверждённого сбоя штатного DNS runner workflow Docker Compose Build
+задаёт в `/etc/resolv.conf` Cloudflare `1.1.1.1` и Google `8.8.8.8` и проверяет
+разрешение адресов Ubuntu. Отдельный сборщик `docker-container`, создаваемый
+`docker/setup-buildx-action`, использует те же DNS через секцию `[dns]` конфигурации
+BuildKit. Диагностические сборки и `docker compose build --builder` явно выбирают
+этот сборщик. Настройка действует только в CI; локальный запуск и образы приложения
+не меняются. Порядок DNS-серверов задаёт предпочтение, а не гарантированный failover
+при любом типе ошибки ответа.
+
 Workflow Docker Compose Build диагностирует DNS и доступность репозиториев Ubuntu
 на runner и в отдельном образе BuildKit (`.github/diagnostics/`). Python-скрипт
 сравнивает A-запросы по UDP/TCP через штатный DNS, Azure `168.63.129.16`,
