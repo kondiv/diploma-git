@@ -429,8 +429,8 @@ public sealed class OfficeImoDocumentContentCodecTests
             Assert.Equal(WordParagraphAlignment.Both, paragraph.ParagraphAlignment);
         });
         Assert.Equal(3d, document.Sections[0].Margins.LeftCentimeters!.Value, precision: 3);
-        Assert.Equal(1d, document.Sections[0].Margins.RightCentimeters!.Value, precision: 3);
-        Assert.False(document.Sections[0].DifferentFirstPage);
-        Assert.Equal(3, document.Sections[0].PageNumberSettings.StartNumber);
+        Assert.Equal(1.5d, document.Sections[0].Margins.RightCentimeters!.Value, precision: 3);
+        Assert.True(document.Sections[0].DifferentFirstPage);
+        Assert.Equal(1, document.Sections[0].PageNumberSettings.StartNumber);
     }
 }

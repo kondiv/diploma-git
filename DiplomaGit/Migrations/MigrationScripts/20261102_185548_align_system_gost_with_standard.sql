@@ -2,7 +2,7 @@
 BEGIN;
 
 UPDATE document_styles
-SET formatting = $gost$
+SET formatting = $$
 {
   "schemaVersion": 2,
   "layout": {
@@ -2222,7 +2222,7 @@ SET formatting = $gost$
   ],
   "legacyConfiguration": null
 }
-$gost$::jsonb,
+$$::jsonb,
     updated_at_utc = CURRENT_TIMESTAMP
 WHERE id = '019a68f0-0000-7000-8000-000000000001'
   AND created_by_user_id IS NULL AND group_id IS NULL

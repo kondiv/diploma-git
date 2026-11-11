@@ -178,8 +178,8 @@ public sealed class DocumentObjectsTests
             var errors = new OpenXmlValidator(DocumentFormat.OpenXml.FileFormatVersions.Office2013).Validate(word).ToArray();
             Assert.True(errors.Length == 0, string.Join("\n", errors.Select(error => error.Description + " " + error.Path?.XPath)));
             Assert.NotNull(word.MainDocumentPart!.FootnotesPart);
-            Assert.Contains("Таблица 1.1", word.MainDocumentPart.Document!.InnerText);
-            Assert.Contains("Рисунок 1.1", word.MainDocumentPart.Document.InnerText);
+            Assert.Contains("Таблица 1 - Название таблицы", word.MainDocumentPart.Document!.InnerText);
+            Assert.Contains("Рисунок 1 - Название рисунка", word.MainDocumentPart.Document.InnerText);
             Assert.Single(word.MainDocumentPart.ImageParts);
             var read = codec.Read(written.Value);
             Assert.False(read.IsError);
