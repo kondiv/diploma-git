@@ -14,6 +14,9 @@ public static class StateChangeCapture
     {
         db.ChangeTracker.DetectChanges();
         var changes = ReadTrackedChanges(db);
+        var now = DateTime.UtcNow;
+        var result = new List<StateChange>();
+        result.AddRange(await CreateCommentChangesAsync(db, now, cancellationToken));
         var affectedGroupIds = changes.GroupIds
             .Concat(changes.DocumentGroupIds)
             .Concat(changes.Invitations.Select(entry => entry.Entity.GroupId))
@@ -21,11 +24,9 @@ public static class StateChangeCapture
             .ToArray();
 
         if (affectedGroupIds.Length == 0)
-            return [];
+            return result;
 
         var recipients = await LoadRecipientSnapshotAsync(db, affectedGroupIds, cancellationToken);
-        var now = DateTime.UtcNow;
-        var result = new List<StateChange>();
 
         result.AddRange(CreateGroupChanges(changes.GroupIds, recipients, now));
         result.AddRange(await CreateDeletedGroupInvitationChangesAsync(
@@ -34,6 +35,38 @@ public static class StateChangeCapture
         result.AddRange(await CreateInvitationChangesAsync(
             db, changes.Invitations, recipients, now, cancellationToken));
 
+        return result;
+    }
+
+    private static async Task<IReadOnlyCollection<StateChange>> CreateCommentChangesAsync(
+        AppDbContext db, DateTime now, CancellationToken cancellationToken)
+    {
+        var documentIds = ChangedEntries<DocumentComment>(db).Select(entry => entry.Entity.DocumentId)
+            .Concat(ChangedEntries<DocumentCommentReply>(db).Select(entry => entry.Entity.DocumentId))
+            .Distinct().ToArray();
+        if (documentIds.Length == 0)
+            return [];
+
+        var documents = await db.Documents.AsNoTracking()
+            .Where(document => documentIds.Contains(document.Id)).ToArrayAsync(cancellationToken);
+        var result = new List<StateChange>();
+        foreach (var document in documents)
+        {
+            Guid[] recipients;
+            if (document.GroupId is { } groupId)
+            {
+                recipients = await db.GroupMembers.AsNoTracking().Where(member => member.GroupId == groupId)
+                    .Select(member => member.UserId).ToArrayAsync(cancellationToken);
+            }
+            else
+            {
+                var readers = await db.DocumentUserAccesses.AsNoTracking()
+                    .Where(access => access.DocumentId == document.Id && access.CanView)
+                    .Select(access => access.UserId).ToArrayAsync(cancellationToken);
+                recipients = [document.CreatedByUserId, .. readers];
+            }
+            result.Add(StateChange.Create(document.GroupId, "DocumentComment", recipients, now, documentId: document.Id));
+        }
         return result;
     }
 

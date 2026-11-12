@@ -1,5 +1,7 @@
 import { apiDownload, apiRequest } from './client';
 import type {
+  CommentReplies,
+  CommentReply,
   DocumentAccessLevel,
   DocumentComment,
   DocumentContent,
@@ -75,6 +77,11 @@ export const documentsApi = {
 
 /** `/api/v1/documents/{id}/comments` — комментарии к фрагментам текста. */
 export const commentsApi = {
+  replies: (documentId: string, commentId: string, page = 1, signal?: AbortSignal) =>
+    apiRequest<CommentReplies>(`${documentPath(documentId)}/comments/${commentId}/replies?page=${page}&pageSize=30`, { signal }),
+
+  reply: (documentId: string, commentId: string, text: string, requestId: string) =>
+    apiRequest<CommentReply>(`${documentPath(documentId)}/comments/${commentId}/replies`, { method: 'POST', body: { text, requestId } }),
   list: (documentId: string, signal?: AbortSignal) =>
     apiRequest<DocumentComment[]>(`${documentPath(documentId)}/comments`, { signal }),
 

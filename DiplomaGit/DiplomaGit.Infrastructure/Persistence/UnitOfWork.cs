@@ -103,6 +103,9 @@ public sealed class UnitOfWork(AppDbContext dbContext, ILogger<UnitOfWork> logge
         var postgresException = exception as PostgresException ?? exception.InnerException as PostgresException;
         if (postgresException != null)
         {
+            if (postgresException.SqlState == PostgresErrorCodes.UniqueViolation
+                && postgresException.ConstraintName == "uq_document_comment_replies_request")
+                return PersistenceErrors.ConcurrencyConflict;
             if (postgresException.SqlState == PostgresErrorCodes.ForeignKeyViolation
                 && postgresException.ConstraintName is "fk_documents_styles_style_id" or "fk_document_templates_styles_style_id")
                 return PersistenceErrors.ConcurrencyConflict;

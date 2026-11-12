@@ -85,15 +85,19 @@ a.tool { text-decoration: none; }
 .outlineToggle { position: absolute; top: 14px; left: 14px; z-index: 5; }
 .outlineBack svg { transform: rotate(180deg); }
 /* Комментарии — отдельная колонка справа: лист сдвигается и не закрывается панелью. */
-.workspaceComments { grid-template-columns: minmax(0, 1fr) 320px; }
-.commentsColumn { min-height: 0; padding: 20px 16px 24px; background: #fafbf8; border-left: 1px solid var(--border-light); overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+.workspaceComments { grid-template-columns: minmax(0, 1fr) auto; }
+.commentsPanel { position: relative; min-height: 0; min-width: 0; }
+.commentsColumn { height: 100%; box-sizing: border-box; min-height: 0; padding: 20px 16px 24px; background: #f5f7f4; border-left: 1px solid var(--border-light); overflow-y: auto; display: flex; flex-direction: column; gap: 16px; scrollbar-gutter: stable; }
+.commentsResize { position: absolute; inset: 0 auto 0 -5px; width: 10px; z-index: 3; cursor: col-resize; touch-action: none; user-select: none; outline: none; }
+.commentsResize::after { content: ''; position: absolute; inset: 0 auto 0 4px; width: 2px; background: transparent; transition: background .15s; }
+.commentsResize:hover::after, .commentsResize:focus-visible::after, .commentsResize:active::after { background: var(--brand-primary); }
 .inspectorHeader { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #49614e; }
 .inspectorHeader button { background: none; border: 0; color: #71866f; font: inherit; font-size: 22px; cursor: pointer; padding: 0 6px; }
 .actions { display: flex; flex-direction: column; gap: 9px; }
 .actionsHint { font-size: 12px; line-height: 1.8; color: #8b9784; }
 .actions > button, .actions > a { justify-content: flex-start; }
 /* На средних экранах второстепенные кнопки шапки — только значки: название документа не сжимается. */
-@media (max-width: 1250px) { .workspaceComments { grid-template-columns: minmax(0, 1fr) 300px; } .fileBar { padding: 22px; flex-wrap: wrap; } .fileInfo { flex-basis: 420px; } .title, .titleSizer::after { font-size: 22px; } }
-@media (max-width: 1050px) { .workspace, .workspaceOutline { --outline-space: 0px; } .workspaceComments { grid-template-columns: minmax(0, 1fr); } .commentsColumn { position: absolute; inset: 0 0 0 auto; width: min(340px, 92%); z-index: 26; box-shadow: -12px 0 32px #20372a24; } .outlinePanel { width: min(280px, 92%); z-index: 24; background: #fafbf8; box-shadow: 8px 0 30px #20372a20; pointer-events: auto; } .toolbar { padding: 8px 12px; } }
+@media (max-width: 1250px) { .fileBar { padding: 22px; flex-wrap: wrap; } .fileInfo { flex-basis: 420px; } .title, .titleSizer::after { font-size: 22px; } }
+@media (max-width: 1050px) { .workspace, .workspaceOutline { --outline-space: 0px; } .workspaceComments { grid-template-columns: minmax(0, 1fr); } .commentsPanel { position: absolute; inset: 0 0 0 auto; max-width: 92%; z-index: 26; box-shadow: -12px 0 32px #20372a24; } .outlinePanel { width: min(280px, 92%); z-index: 24; background: #fafbf8; box-shadow: 8px 0 30px #20372a20; pointer-events: auto; } .toolbar { padding: 8px 12px; } }
 @media (max-width: 600px) { .fileBar { padding: 16px; gap: 12px; } .fileInfo { flex-basis: 100%; } .title, .titleSizer::after { font-size: 20px; } }
 

@@ -17,6 +17,8 @@ Gateway регистрирует только 50 пар HTTP-метод + пут
 
 ## Общий контракт
 
+Обсуждения поддерживают GET и POST `/api/v1/documents/{documentId}/comments/{commentId}/replies`: чтение страницы (`page` от 1 до 100000, `pageSize` 1–100, по умолчанию 30) возвращает `{ items, hasMore, canReply }`; создание принимает `{ requestId: UUID, text: string }` и возвращает подтверждённый ответ с серверными автором и временем. Текст — 1–4000 символов. Ответ в закрытый тред открывает его заново; повтор requestId не создаёт второе сообщение и не меняет статус повторно. Gateway сохраняет тело и параметры, авторизацию ресурса проверяет backend. Контрактные тесты проверяют оба маршрута, исходный Bearer-токен, JSON, пагинацию и отказ без realm role.
+
 Документные операции опубликованы в Gateway (GW-1). `PUT /api/v1/documents/{id}` и `PUT /api/v1/documents/{id}/style` требуют права изменения: для группового документа его имеют создатель при действующем членстве, текущий администратор и `Manager`. `Reviewer` может читать чужую работу, но получает 403 `Documents.Forbidden` при изменении содержимого или стиля, включая `styleId` в обновлении. Без доступа к документу возвращается 404 `Documents.NotFound`. Отказ не изменяет файл и метаданные. Собственный документ Reviewer и личные документы следуют своим обычным правилам доступа.
 
 - Публичная база локального Gateway: `http://localhost:8080/api/v1`.
@@ -128,7 +130,7 @@ HTTP upstream-заглушку и Gateway handler с JWT/JWKS. Проверяю�
 Для всех действует проверка realm role user/admin. Только GET hub допускает
 access_token в query для браузерного WebSocket; токен проверяется, удаляется
 из query и передаётся backend в Authorization. Negotiate требует Authorization.
-DTO и бизнес-проверки определены в backend. Создание группы и отправка/повторная отправка приглашений требуют подтверждённого email из валидированного JWT: иначе 403 ProblemDetails с кодом `User.EmailVerificationRequired`. Отмена и чтение новых ограничений не получают. Hub также доставляет `StateChanged` (`id`, `kind`: `Group`/`Document`/`Invitation`, `changedAtUtc`) через личный серверный канал. Payload не содержит данных ресурсов; после события/reconnect клиент перечитывает авторизованный HTTP API. Полный контракт и условия доставки ≤5 секунд: [realtime-state-sync.md](../../../docs/realtime-state-sync.md).
+DTO и бизнес-проверки определены в backend. Создание группы и отправка/повторная отправка приглашений требуют подтверждённого email из валидированного JWT: иначе 403 ProblemDetails с кодом `User.EmailVerificationRequired`. Отмена и чтение новых ограничений не получают. Hub также доставляет `StateChanged` (`id`, `kind`: `Group`/`Document`/`Invitation`/`DocumentComment`, `changedAtUtc`) через личный серверный канал. Payload не содержит данных ресурсов; после события/reconnect клиент перечитывает авторизованный HTTP API. Полный контракт и условия доставки ≤5 секунд: [realtime-state-sync.md](../../../docs/realtime-state-sync.md).
 Контрактные тесты используют upstream-заглушку; WebSocket проверяется отдельным
 тестом туннеля. Новые маршруты на живом стенде в этой задаче не проверялись.
 
@@ -160,6 +162,8 @@ DTO и бизнес-проверки определены в backend. Созда
 | POST | `/document-styles` | `{ "name": "…", "definition": {…} }` | 201 DocumentStyleResponse |
 | PUT | `/document-styles/{s}` | `{ "name": "…", "definition": {…} }` | 200 DocumentStyleResponse |
 | POST | `/groups/{g}/document-styles` | `{ "name": "…", "definition": {…} }` | 201 DocumentStyleResponse |
+
+Выделяемый фрагмент ограничен 10 000 символов в пределах одного текстового блока; сервер сохраняет его полный снимок. Текст самого комментария ограничен 4000 символов.
 
 Тип блока содержимого — `Paragraph`, `Heading1` или `Heading2`. Скачивание DOCX передаётся без изменения тела, `Content-Type` и `Content-Disposition` (контрактный тест сверяет бинарное тело и имя файла). Ответ `share-links` содержит абсолютную ссылку `Link`, которую backend строит из `Request.Host`: за gateway это внутренний адрес backend, поэтому frontend её не использует; исправление относится к backend.
 

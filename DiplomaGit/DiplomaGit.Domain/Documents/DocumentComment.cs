@@ -4,6 +4,8 @@ namespace DiplomaGit.Domain.Documents;
 
 public sealed class DocumentComment : Entity
 {
+    public const int MaximumSelectionLength = 10000;
+
     public Guid DocumentId { get; private set; }
     public Guid AuthorUserId { get; private set; }
     public string CommitSha { get; private set; } = null!;
@@ -56,8 +58,8 @@ public sealed class DocumentComment : Entity
         if (normalizedText.Length is < 1 or > 4000)
             throw new ArgumentException("Comment text must contain from 1 to 4000 characters.", nameof(text));
         
-        if (selectedTextSnapshot.Length is < 1 or > 300)
-            throw new ArgumentException("Selected text snapshot must contain from 1 to 300 characters.");
+        if (selectedTextSnapshot.Length is < 1 or > MaximumSelectionLength)
+            throw new ArgumentException($"Selected text snapshot must contain from 1 to {MaximumSelectionLength} characters.");
 
         return new DocumentComment(Guid.CreateVersion7())
         {
@@ -128,9 +130,6 @@ public sealed class DocumentComment : Entity
             return false;
 
         DeletedAtUtc = now;
-        Status = DocumentCommentStatus.Resolved;
-        ResolvedByUserId = userId;
-        ResolvedAtUtc = now;
         UpdatedAtUtc = now;
         
         return true;

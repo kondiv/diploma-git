@@ -162,6 +162,20 @@ export interface DocumentDetails {
 
 export type DocumentCommentStatus = 'Open' | 'Resolved';
 
+export interface CommentReply {
+  isDeleted: boolean;
+  id: string;
+  authorUserId: string;
+  authorName: string;
+  text: string;
+  createdAtUtc: string;
+}
+export interface CommentReplies {
+  items: CommentReply[];
+  hasMore: boolean;
+  canReply: boolean;
+}
+
 /** `GET /documents/{id}/comments`: комментарий к фрагменту `[rangeStart, rangeEnd)` текста блока. */
 export interface DocumentComment {
   id: string;
@@ -187,7 +201,7 @@ export interface DocumentComment {
 }
 
 /** Длина комментируемого фрагмента ограничена сервером. */
-export const COMMENT_SELECTION_MAX_LENGTH = 300;
+export const COMMENT_SELECTION_MAX_LENGTH = 10000;
 export const COMMENT_TEXT_MAX_LENGTH = 4000;
 
 export const DOCUMENT_TITLE_MAX_LENGTH = 200;

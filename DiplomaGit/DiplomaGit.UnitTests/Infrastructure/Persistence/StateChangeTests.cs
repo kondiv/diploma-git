@@ -20,6 +20,94 @@ public sealed class StateChangeTests
     private readonly User _recipient = NewUser("recipient");
 
     [Theory]
+    [InlineData(false, "resolve")]
+    [InlineData(true, "resolve")]
+    [InlineData(false, "reopen")]
+    [InlineData(true, "reopen")]
+    [InlineData(false, "reply")]
+    [InlineData(true, "reply")]
+    [InlineData(false, "hide")]
+    public async Task DiscussionChangesCreateOneDurableInvalidation(bool personal, string action)
+    {
+        // Arrange
+        var group = Group.Create("Group", _admin.Id);
+        group.AddMember(_admin.Id, _member.Id);
+        var document = personal ? Document.CreateDraft("Document", _admin.Id, null)
+            : Document.CreateGroupDraft("Document", group.Id, _admin.Id, null);
+        var comment = DocumentComment.Create(document.Id, _admin.Id, new string('a', 64), Guid.CreateVersion7(),
+            0, 4, new string('b', 64), "тест", "Замечание", DateTime.UtcNow);
+        if (action == "reopen") comment.Resolve(_admin.Id, DateTime.UtcNow);
+        var context = Context(group);
+        context.Setup(x => x.Set<Document>()).Returns(AsyncQuerySet.Create(new[] { document }).Object);
+        context.Setup(x => x.Set<DocumentUserAccess>()).Returns(AsyncQuerySet.Create(new[] {
+            DocumentUserAccess.Create(_member.Id, document.Id, DocumentAccessLevel.View)
+        }).Object);
+        using var db = context.Object;
+        db.Attach(comment);
+
+        // Act
+        switch (action)
+        {
+            case "resolve": comment.Resolve(_member.Id, DateTime.UtcNow); break;
+            case "reopen": comment.Reopen(DateTime.UtcNow); break;
+            case "hide": comment.Delete(_admin.Id, DateTime.UtcNow); break;
+            case "reply":
+                db.Add(DocumentCommentReply.Create(document.Id, comment.Id, _member.Id,
+                    Guid.CreateVersion7(), "Ответ", DateTime.UtcNow));
+                break;
+        }
+        var changes = await StateChangeCapture.CaptureAsync(db, default);
+
+        // Assert
+        var change = Assert.Single(changes);
+        Assert.Equal("DocumentComment", change.Kind);
+        Assert.Equal(document.Id, change.DocumentId);
+        Assert.Equal(document.GroupId, change.GroupId);
+        Assert.Equal(new[] { _admin.Id, _member.Id }.Order(), change.Recipients.Order());
+        Assert.DoesNotContain(_recipient.Id, change.Recipients);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DiscussionDeliveryRechecksAccessAndDoesNotSendToRevokedReader(bool personal)
+    {
+        // Arrange
+        var group = Group.Create("Group", _admin.Id);
+        group.AddMember(_admin.Id, _member.Id);
+        group.ChangeMemberRole(_admin.Id, _member.Id, GroupRole.Reviewer);
+        var document = personal ? Document.CreateDraft("Document", _admin.Id, null)
+            : Document.CreateGroupDraft("Document", group.Id, _admin.Id, null);
+        var change = StateChange.Create(document.GroupId, "DocumentComment",
+            [_admin.Id, _member.Id, _recipient.Id], DateTime.UtcNow, documentId: document.Id);
+        var context = Context(group);
+        context.Setup(x => x.Set<Document>()).Returns(AsyncQuerySet.Create(new[] { document }).Object);
+        context.Setup(x => x.Set<DocumentUserAccess>()).Returns(AsyncQuerySet.Create(new[] {
+            DocumentUserAccess.Create(_member.Id, document.Id, DocumentAccessLevel.View)
+        }).Object);
+        var set = AsyncQuerySet.Create(new[] { change });
+        context.Setup(x => x.Set<StateChange>()).Returns(set.Object);
+        context.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var clients = new Mock<IHubClients>();
+        var client = new Mock<IClientProxy>();
+        clients.Setup(x => x.Group(It.IsAny<string>())).Returns(client.Object);
+        var hub = new Mock<IHubContext<NotificationsHub>>();
+        hub.SetupGet(x => x.Clients).Returns(clients.Object);
+        using var db = context.Object;
+
+        // Act
+        await new StateChangeDeliveryJob(db, hub.Object, TimeProvider.System).Execute(Mock.Of<IJobExecutionContext>());
+
+        // Assert
+        clients.Verify(x => x.Group(NotificationsHub.UserGroup(_admin.Id)), Times.Once);
+        clients.Verify(x => x.Group(NotificationsHub.UserGroup(_member.Id)), Times.Once);
+        clients.Verify(x => x.Group(NotificationsHub.UserGroup(_recipient.Id)), Times.Never);
+        client.Verify(x => x.SendCoreAsync("StateChanged", It.Is<object[]>(args =>
+            ((StateChangedEvent)args[0]).Kind == "DocumentComment"), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        set.Verify(x => x.Remove(change), Times.Once);
+    }
+
+    [Theory]
     [InlineData("request")]
     [InlineData("accept")]
     [InlineData("reject")]
