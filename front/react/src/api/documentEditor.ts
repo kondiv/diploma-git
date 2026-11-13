@@ -12,6 +12,7 @@ export interface EditCommand {
   endBlockId?: string;
   start?: number;
   end?: number;
+  runs?: import('../documents/localInlineEditing').InlineRun[];
   text?: string | null;
   link?: string | null;
   type?: ServerBlockType;

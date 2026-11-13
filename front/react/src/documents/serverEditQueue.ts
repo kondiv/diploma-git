@@ -4,6 +4,8 @@ import type { EditCommand, EditorProjection } from '../api/documentEditor';
 export interface CapturedCommand extends EditCommand {
   capturedRevision?: string;
   localEcho?: boolean;
+  changedCharacters?: number;
+  flushImmediately?: boolean;
 }
 
 interface PendingCommand {
@@ -13,7 +15,7 @@ interface PendingCommand {
 }
 
 const TEXT_ACTIONS = new Set([
-  'ReplaceText', 'DeleteBackward', 'DeleteForward', 'Split',
+  'SetInlineContent', 'ReplaceText', 'DeleteBackward', 'DeleteForward', 'Split',
   'ReplaceCellText', 'DeleteCellBackward', 'DeleteCellForward',
 ]);
 const BATCH_DELAY_MS = 800;
@@ -67,8 +69,8 @@ export class ServerEditQueue {
     this.pending++;
     this.onPending(this.pending + this.failed.length);
     const completion = new Promise<boolean>(resolve => this.waiting.push({ command, queued, resolve }));
-    const characters = this.waiting.reduce((total, item) => total + Math.max(1, item.command.text?.length ?? 1), 0);
-    const structural = !TEXT_ACTIONS.has(command.action) || command.action === 'Split';
+    const characters = this.waiting.reduce((total, item) => total + Math.max(1, item.command.changedCharacters ?? item.command.text?.length ?? 1), 0);
+    const structural = command.flushImmediately || !TEXT_ACTIONS.has(command.action) || command.action === 'Split';
     if (!this.running && (structural || characters >= SAVE_CHARACTER_THRESHOLD)) {
       this.start();
     } else {
@@ -133,7 +135,12 @@ export class ServerEditQueue {
             tablePath: this.latest.focusTablePath ?? undefined,
             row: this.latest.focusRow ?? undefined, column: this.latest.focusColumn ?? undefined };
         }
-        operations.push(command);
+        const last = operations.at(-1);
+        if (command.action === 'SetInlineContent' && last?.action === 'SetInlineContent'
+            && command.blockId === last.blockId) {
+          // Полный новый снимок заменяет предыдущий снимок того же абзаца в этом пакете.
+          operations[operations.length - 1] = command;
+        } else operations.push(command);
         previous = item.command;
       }
       const input: EditCommand = operations.length === 1 ? operations[0] : { action: 'Batch', commands: operations };

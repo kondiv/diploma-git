@@ -144,3 +144,58 @@ test('thirtieth character triggers a save without waiting for the idle timer', a
   assert.equal(calls, 1);
   assert.equal(await queue.flush(), true);
 });
+
+import { replaceInline, formatInline, inlineText, deletionRange, supportedLink } from '../src/documents/localInlineEditing';
+
+test('local inline replacement preserves neighbouring links and imported run metadata', () => {
+  const original = [{ text: 'До ', link: null, sourceRunId: 0 }, { text: 'ссылка', link: 'https://example.org', bold: true, sourceRunId: 1 }];
+  const changed = replaceInline(original, 5, 7, 'XX');
+  assert.equal(inlineText(changed), 'До ссXXка');
+  assert.equal(changed.find(run => run.text === 'XX')!.sourceRunId, 1);
+  assert.equal(changed.find(run => run.text === 'XX')!.bold, true);
+  assert.equal(inlineText(original), 'До ссылка');
+});
+
+test('local formatting changes only selected characters and prevents script links', () => {
+  const runs = [{ text: 'До текст после', link: null, sourceRunId: 2 }];
+  const bold = formatInline(runs, 3, 8, { bold: true });
+  assert.equal(bold[0].bold, undefined);
+  assert.equal(bold[1].text, 'текст');
+  assert.equal(bold[1].bold, true);
+  assert.equal(bold[2].bold, undefined);
+  assert.equal(bold[1].sourceRunId, 2);
+  assert.equal(supportedLink('javascript:alert(1)'), false);
+  assert.equal(supportedLink('https://example.org'), true);
+  assert.deepEqual(deletionRange('А👩‍💻Б', 6, 6, true), [1, 6]);
+});
+
+test('large inline snapshots still wait for thirty actual edits, not paragraph length', async () => {
+  let calls = 0;
+  const queue = new ServerEditQueue('a', async () => { calls++; return projection('b'); }, () => {}, () => {}, assert.fail);
+  queue.enqueue({ action: 'SetInlineContent', blockId: 'block', text: 'А'.repeat(5000), runs: [], changedCharacters: 1, localEcho: true });
+  assert.equal(calls, 0);
+  await queue.flush();
+  assert.equal(calls, 1);
+});
+
+test('consecutive inline snapshots are sent once with the latest paragraph content', async () => {
+  const calls: EditCommand[] = [];
+  const queue = new ServerEditQueue('a', async (_, command) => { calls.push(command); return projection('b'); }, () => {}, () => {}, assert.fail);
+  for (let length = 1; length <= 20; length++) {
+    queue.enqueue({ action: 'SetInlineContent', blockId: 'block', text: 'А'.repeat(length),
+      runs: [{ text: 'А'.repeat(length), link: null }], localEcho: true, changedCharacters: 1 });
+  }
+  await queue.flush();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].action, 'SetInlineContent');
+  assert.equal(calls[0].text, 'А'.repeat(20));
+});
+
+import { previewOffsets } from '../src/pages/editor/localDocumentFlow';
+
+test('growing local paragraph immediately shifts later blocks without moving earlier blocks', () => {
+  const boxes = [{ top: 100, height: 32 }, { top: 132, height: 32 }, { top: 200, height: 60 }];
+  assert.deepEqual(previewOffsets(boxes, new Map([[0, 161]])), [100, 261, 329]);
+  assert.deepEqual(previewOffsets(boxes, new Map([[0, 161], [1, 64]])), [100, 261, 361]);
+  assert.deepEqual(previewOffsets(boxes, new Map()), [100, 132, 200]);
+});

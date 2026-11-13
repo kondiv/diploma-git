@@ -10,6 +10,24 @@ namespace DiplomaGit.UnitTests.Application.Documents;
 public sealed class DocumentEditEngineTests
 {
     [Fact]
+    public void ClientInlineSnapshotReplacesOnlyTextAndRunsAndPreservesStructure()
+    {
+        var block = Text("До") with { SourceId = "original", ListId = "list", ListLevel = 2 };
+        var result = Apply([block], Command("SetInlineContent", block, 5) with
+        {
+            Text = "После", Runs = [new DocumentTextRun { Text = "После", Bold = true, Link = "https://example.org" }]
+        });
+        var updated = result.Content.Blocks.Single();
+        Assert.Equal("После", updated.Text);
+        Assert.True(updated.Runs!.Single().Bold);
+        Assert.Equal("original", updated.SourceId);
+        Assert.Equal("list", updated.ListId);
+        Assert.Equal(2, updated.ListLevel);
+        Assert.True(DocumentEditEngine.Apply(new DocumentContent { Blocks = [block] },
+            Command("SetInlineContent", block) with { Text = "Другое", Runs = [] }).IsError);
+    }
+
+    [Fact]
     public void ReplacementPreservesUnchangedLinksAndFormatting()
     {
         var block = Text("До ссылка после") with { Runs = [

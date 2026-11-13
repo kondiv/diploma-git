@@ -1,4 +1,4 @@
-﻿using DiplomaGit.Application.Contracts.Documents.Models;
+using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Application.Contracts.Documents.Requests;
 using ErrorOr;
 using System.Globalization;
@@ -19,7 +19,7 @@ public static partial class DocumentEditEngine
         var result = new Result(content, null, 0);
         foreach (var captured in request.Commands)
         {
-            if (captured.Commands is not null || captured.Action is not ("ReplaceText" or "DeleteBackward" or "DeleteForward"
+            if (captured.Commands is not null || captured.Action is not ("SetInlineContent" or "ReplaceText" or "DeleteBackward" or "DeleteForward"
                 or "Split" or "ReplaceCellText" or "DeleteCellBackward" or "DeleteCellForward"))
                 return Invalid("Пакет может содержать только команды ввода текста.");
             var command = captured;
@@ -43,7 +43,7 @@ public static partial class DocumentEditEngine
     {
         var blocks = content.Blocks.ToList();
         var index = blocks.FindIndex(block => block.BlockId == command.BlockId);
-        if (index < 0 && blocks.Count == 0 && command.Action == "ReplaceText")
+        if (index < 0 && blocks.Count == 0 && command.Action is "ReplaceText" or "SetInlineContent")
         {
             blocks.Add(new DocumentBlock { BlockId = Guid.CreateVersion7(), Type = DocumentBlockType.Paragraph, Text = "" });
             index = 0;
@@ -76,6 +76,15 @@ public static partial class DocumentEditEngine
         }
         var block = blocks[index];
         if (block.IsReadOnly) return Invalid("Этот объект импортирован только для чтения.");
+        if (command.Action == "SetInlineContent")
+        {
+            if (block.Table is not null || block.Image is not null || command.Text is null || command.Runs is null
+                || string.Concat(command.Runs.Select(run => run.Text)) != command.Text
+                || command.Start < 0 || command.Start > command.Text.Length || command.End != command.Start)
+                return Invalid("Некорректные текстовые фрагменты.");
+            blocks[index] = block with { Text = command.Text, Runs = command.Runs };
+            return Finish(blocks, content, block.BlockId, command.Start);
+        }
         if (block.Table is not null && (command.Action.Contains("Table", StringComparison.Ordinal)
             || command.Action.Contains("Cell", StringComparison.Ordinal) || command.Action is "SetColumnWidth" or "SetRowHeight"))
             return EditTable(blocks, content, index, command);

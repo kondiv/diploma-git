@@ -1,4 +1,4 @@
-﻿using DiplomaGit.Application.Contracts.Documents.Models;
+using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Domain.Documents;
 
 namespace DiplomaGit.Application.Contracts.Documents.Requests;
@@ -17,6 +17,7 @@ public sealed record EditDocumentRequest
     public Guid? EndBlockId { get; init; }
     public int Start { get; init; }
     public int End { get; init; }
+    public IReadOnlyCollection<DocumentTextRun>? Runs { get; init; }
     public string? Text { get; init; }
     public string? Link { get; init; }
     public DocumentBlockType? Type { get; init; }

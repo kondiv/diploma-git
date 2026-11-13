@@ -2,9 +2,11 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { EditorProjection } from '../../api/documentEditor';
 import type { BlockEditorController } from './editorController';
 import { ServerProjectionRenderer } from './ServerProjectionRenderer';
-import { setCaretOffset } from './caret';
+import { LocalDocumentFlow } from './localDocumentFlow';
+import { getCaretOffset, setCaretOffset } from './caret';
 import styles from './ServerDocumentCanvas.module.css';
 
+import { inlineRuns, inlineText, replaceInline, sliceInline, formatInline, supportedLink, deletionRange, type InlineRun } from '../../documents/localInlineEditing';
 import type { CapturedCommand } from '../../documents/serverEditQueue';
 
 export function ServerDocumentCanvas({ projection, readOnly, onCommand, onActiveChange, controllerRef }: {
@@ -14,6 +16,9 @@ export function ServerDocumentCanvas({ projection, readOnly, onCommand, onActive
   onActiveChange: (id: string) => void;
   controllerRef: RefObject<BlockEditorController | null>;
 }) {
+  const local = useRef(new Map<string, InlineRun[]>());
+  const typingBold = useRef(new Map<string, boolean>());
+  const flow = useRef(new LocalDocumentFlow());
   const root = useRef<HTMLDivElement>(null);
   const renderer = useRef<ServerProjectionRenderer | null>(null);
   const callback = useRef(onCommand);
@@ -26,7 +31,17 @@ export function ServerDocumentCanvas({ projection, readOnly, onCommand, onActive
   useLayoutEffect(() => {
     const node = root.current;
     if (!node) return;
+    const selection = window.getSelection();
+    const anchorNode = selection?.anchorNode;
+    const anchorElement = anchorNode instanceof Element ? anchorNode : anchorNode?.parentElement;
+    const focused = anchorElement?.closest<HTMLElement>('[data-document-text]');
+    const offset = focused && node.contains(focused) ? getCaretOffset(focused) : null;
+    const oldCaret = selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : null;
+    const retainCaret = offset !== null && focused && projection?.focusBlockId
+      && document.getElementById(`block-${projection.focusBlockId}`);
+    flow.current.restore();
     if (projection) {
+      local.current = new Map(projection.document.content.blocks.filter(block => block.blockId).map(block => [block.blockId!, inlineRuns(block)]));
       renderer.current ??= new ServerProjectionRenderer();
       renderer.current.render(node, projection);
     }
@@ -37,7 +52,14 @@ export function ServerDocumentCanvas({ projection, readOnly, onCommand, onActive
       const element = projection.focusRow != null
         ? node.querySelector<HTMLElement>(`[data-cell][data-block-id="${projection.focusBlockId}"][data-row="${projection.focusRow}"][data-column="${projection.focusColumn}"][data-table-path="${projection.focusTablePath ?? ''}"]`)
         : document.getElementById(`block-${projection.focusBlockId}`);
-      if (element) setCaretOffset(element, projection.focusOffset);
+      const retained = retainCaret ? document.getElementById(focused!.id) : null;
+      if (retained) setCaretOffset(retained, offset!);
+      else if (element) setCaretOffset(element, projection.focusOffset);
+      if (retained && oldCaret && selection?.rangeCount) {
+        const currentCaret = selection.getRangeAt(0).getBoundingClientRect();
+        if (oldCaret.height && currentCaret.height && node.parentElement)
+          node.parentElement.scrollTop += currentCaret.top - oldCaret.top;
+      }
     }
   }, [projection, readOnly]);
 
@@ -72,10 +94,84 @@ export function ServerDocumentCanvas({ projection, readOnly, onCommand, onActive
         start, end: endRange.toString().length,
         endBlockId: endElement === element ? undefined : endElement.id.slice(6), text, capturedRevision: revision.current };
     };
+    const publish = (id: string, runs: InlineRun[], offset: number, changed: number, immediate = false) => {
+      local.current.set(id, runs);
+      const element = document.getElementById(`block-${id}`);
+      if (!element) return;
+      const documentRoot = element.closest<HTMLElement>('.server-document');
+      if (documentRoot) flow.current.prepare(documentRoot);
+      const oldLine = element.querySelector<HTMLElement>('[data-line]');
+      const line = document.createElement('span');
+      line.dataset.line = '';
+      if (oldLine?.dataset.marker) line.dataset.marker = oldLine.dataset.marker;
+      line.style.whiteSpace = 'pre-wrap';
+      if (oldLine) {
+        element.style.textAlign = oldLine.style.textAlign || element.style.textAlign;
+        element.style.textIndent = oldLine.style.textIndent || element.style.textIndent;
+        element.style.lineHeight = oldLine.style.lineHeight || element.style.lineHeight;
+      }
+      for (const run of runs) {
+        const span = document.createElement('span');
+        span.textContent = run.text;
+        if (run.formatting) {
+          span.style.fontFamily = run.formatting.fontFamily;
+          span.style.fontSize = `${run.formatting.fontSizePt}pt`;
+          span.style.fontStyle = run.formatting.italic ? 'italic' : 'normal';
+          span.style.color = run.formatting.color;
+          span.style.textDecoration = [run.formatting.underline ? 'underline' : '', run.formatting.strikeThrough ? 'line-through' : ''].filter(Boolean).join(' ');
+          span.style.fontWeight = run.formatting.bold ? '700' : '400';
+        }
+        if (run.bold != null) span.style.fontWeight = run.bold ? '700' : '400';
+        if (run.link && supportedLink(run.link)) {
+          const anchor = document.createElement('a');
+          anchor.href = run.link;
+          anchor.rel = 'noopener noreferrer';
+          anchor.append(span);
+          line.append(anchor);
+        } else line.append(span);
+      }
+      if (!inlineText(runs)) line.append(document.createElement('br'));
+      element.replaceChildren(line);
+      flow.current.update(element);
+      setCaretOffset(element, offset);
+      callback.current({ action: 'SetInlineContent', blockId: id, text: inlineText(runs), runs,
+        start: offset, end: offset, localEcho: true, changedCharacters: changed, flushImmediately: immediate });
+    };
+
+    const editLocally = (command: CapturedCommand): boolean => {
+      if (!command.blockId || command.endBlockId || command.row != null) return false;
+      const runs = local.current.get(command.blockId);
+      if (!runs) return false;
+      const text = inlineText(runs);
+      let start = command.start ?? 0;
+      let end = command.end ?? start;
+      if (command.action === 'ToggleBold') {
+        const selected = sliceInline(runs, start, end);
+        const bold = !selected.every(run => run.bold ?? run.formatting?.bold ?? false);
+        if (start === end) {
+          const surrounding = sliceInline(runs, Math.max(0, start - 1), Math.max(1, start));
+          const current = typingBold.current.get(command.blockId) ?? surrounding[0]?.bold ?? surrounding[0]?.formatting?.bold ?? false;
+          typingBold.current.set(command.blockId, !current);
+        } else publish(command.blockId, formatInline(runs, start, end, { bold }), end, 1, true);
+        return true;
+      }
+      if (command.action !== 'ReplaceText' && command.action !== 'DeleteBackward' && command.action !== 'DeleteForward') return false;
+      if (command.action !== 'ReplaceText') {
+        if (start === end && (command.action === 'DeleteBackward' && start === 0 || command.action === 'DeleteForward' && end === text.length)) return false;
+        [start, end] = deletionRange(text, start, end, command.action === 'DeleteBackward');
+      }
+      const inserted = command.action === 'ReplaceText' ? command.text ?? '' : '';
+      if (/[\r\n]/.test(inserted)) return false;
+      publish(command.blockId, replaceInline(runs, start, end, inserted, typingBold.current.get(command.blockId)),
+        start + inserted.length, Math.max(1, inserted.length, end - start));
+      return true;
+    };
+
     const send = (action: string, text?: string | null) => {
       if (readOnly) return;
       const command = selectionCommand(action, text);
       if (command) {
+        if (editLocally(command)) return;
         if (command.row != null) {
           const cellActions: Record<string, string> = { ReplaceText: 'ReplaceCellText', DeleteBackward: 'DeleteCellBackward', DeleteForward: 'DeleteCellForward', Split: 'ReplaceCellText' };
           if (!cellActions[action]) return;
@@ -94,6 +190,17 @@ export function ServerDocumentCanvas({ projection, readOnly, onCommand, onActive
         element.scrollIntoView({ block: align, behavior: 'smooth' });
       },
       toggleBold: () => send('ToggleBold'),
+      setLink: (id, search, link) => {
+        if (!supportedLink(link)) return false;
+        const runs = local.current.get(id);
+        if (!runs) return false;
+        const text = inlineText(runs);
+        const start = search ? text.indexOf(search) : 0;
+        if (start < 0) return false;
+        const end = search ? start + search.length : text.length;
+        publish(id, formatInline(runs, start, end, { link }), end, 1, true);
+        return true;
+      },
       captureSelection: () => selectionCommand('Selection'),
     };
     const beforeInput = (event: InputEvent) => {
@@ -109,6 +216,10 @@ export function ServerDocumentCanvas({ projection, readOnly, onCommand, onActive
       const boundary = !command || command.endBlockId || (command.start === command.end
         && (event.inputType === 'deleteContentBackward' && command.start === 0
           || event.inputType === 'deleteContentForward' && command.end === length));
+      if (ordinary && !boundary && command && command.row == null && command.blockId) {
+        event.preventDefault();
+        if (editLocally(command)) return;
+      }
       if (ordinary && !boundary && command) {
         if (command.row != null) {
           command.action = event.inputType === 'insertText' ? 'ReplaceCellText'

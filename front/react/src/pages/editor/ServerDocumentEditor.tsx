@@ -246,8 +246,8 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
 
   const setLink = (remove: boolean) => {
     if (readOnly || !activeBlock) return;
-    void dispatchCommand({ action: 'SetLink', blockId: activeBlock.id,
-      text: linkText || null, link: remove ? null : linkUrl });
+    const ok = controllerRef.current?.setLink?.(activeBlock.id, linkText, remove ? null : linkUrl);
+    if (!ok) toast.show('Проверьте текст и адрес ссылки.', 'error');
   };
 
   // Структура работы: структурные заголовки (ВВЕДЕНИЕ, ЗАКЛЮЧЕНИЕ) — на первом уровне вместе с главами.
