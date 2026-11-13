@@ -648,6 +648,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
             onClose={() => { toggleComments(false); setDraft(null); setActiveCommentId(null); }}
             onRetry={comments.reload}
             onSelect={selectComment}
+            onClearSelection={() => setActiveCommentId(null)}
             onSubmitDraft={submitDraft}
             onCancelDraft={() => setDraft(null)}
             onSetResolved={setCommentResolved}

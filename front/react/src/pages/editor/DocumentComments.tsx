@@ -29,6 +29,7 @@ interface DocumentCommentsProps {
   onClose: () => void;
   onRetry: () => void;
   onSelect: (comment: DocumentComment) => void;
+  onClearSelection: () => void;
   onSubmitDraft: (text: string) => Promise<void>;
   onCancelDraft: () => void;
   onSetResolved: (comment: DocumentComment, resolved: boolean) => Promise<void>;
@@ -51,6 +52,7 @@ export function DocumentComments({
   onClose,
   onRetry,
   onSelect,
+  onClearSelection,
   onSubmitDraft,
   onCancelDraft,
   onSetResolved,
@@ -64,8 +66,9 @@ export function DocumentComments({
   // Порядок открытых — по положению в тексте не известен без блоков, поэтому по времени создания.
   const byDate = (a: DocumentComment, b: DocumentComment) => a.createdAtUtc.localeCompare(b.createdAtUtc);
 
-  // Выбранный решённый комментарий всегда виден, даже если группа свёрнута.
-  const expanded = showResolved || resolved.some((comment) => comment.id === activeId);
+  // Переход из текста раскрывает решённые; явное скрытие снимает их выбор.
+  const hasActiveResolved = resolved.some((comment) => comment.id === activeId);
+  const expanded = showResolved || hasActiveResolved;
 
   const renderCard = (comment: DocumentComment) => (
     <CommentCard
@@ -123,7 +126,10 @@ export function DocumentComments({
                 type="button"
                 className={styles.resolvedToggle}
                 aria-expanded={expanded}
-                onClick={() => setShowResolved(!expanded)}
+                onClick={() => {
+                  setShowResolved(!expanded);
+                  if (expanded && hasActiveResolved) onClearSelection();
+                }}
               >
                 {expanded ? 'Скрыть решённые' : `Решённые (${resolved.length})`}
               </button>

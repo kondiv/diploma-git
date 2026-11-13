@@ -21,13 +21,17 @@ commentsApi.reply = async (_documentId, _commentId, _text, requestId) => {
 };
 
 let updateStatus: (status: DocumentComment['status']) => void;
+let selectComment: (id: string | null) => void;
 function Harness() {
   const [status, setStatus] = useState(comment.status);
+  const [activeId, setActiveId] = useState<string | null>(comment.id);
   updateStatus = setStatus;
+  selectComment = setActiveId;
   return <DocumentComments documentId="document" comments={[{ ...comment, status }]}
-    error={undefined} anchors={new Map()} activeId={comment.id} draft={null}
+    error={undefined} anchors={new Map()} activeId={activeId} draft={null}
     currentUserId="author" canModerate={false} onClose={() => {}} onRetry={() => {}}
-    onSelect={() => {}} onCancelDraft={() => {}} onReplied={() => {}}
+    onSelect={selected => setActiveId(selected.id)} onClearSelection={() => setActiveId(null)}
+    onCancelDraft={() => {}} onReplied={() => {}}
     onSubmitDraft={async () => {}} onSetResolved={async () => {}} onDelete={async () => {}} />;
 }
 
@@ -62,6 +66,25 @@ async function run() {
     await settle();
     check(host.querySelector('textarea') === field, 'Closing a discussion remounted its reply form');
     check(field.value === 'Unsaved reply', 'Closing a discussion discarded its draft');
+
+    const card = field.closest('li')!;
+    const toggleResolved = () => {
+      const button = [...host.querySelectorAll('button')].find(button =>
+        button.textContent === 'Скрыть решённые' || button.textContent === 'Решённые (1)');
+      check(button, 'Resolved toggle is missing');
+      flushSync(() => button.click());
+      return button;
+    };
+    check(toggleResolved().getAttribute('aria-expanded') === 'false' && card.hidden,
+      'Hide resolved did not hide the selected discussion');
+    check(host.querySelector('textarea') === field && field.value === 'Unsaved reply',
+      'Hiding resolved discarded the reply form or draft');
+    check(toggleResolved().getAttribute('aria-expanded') === 'true' && !card.hidden,
+      'Show resolved did not reveal the discussion');
+    toggleResolved();
+    check(card.hidden, 'Hide resolved failed without an active discussion');
+    flushSync(() => selectComment(comment.id));
+    check(!card.hidden, 'Selecting a resolved discussion did not reveal it again');
 
     flushSync(() => updateStatus('Open'));
     await settle();
