@@ -150,6 +150,14 @@ internal static partial class WordDocumentFormatting
                 properties.Add(new XElement(W + "cantSplit"));
             }
 
+            if (!plan.KeepTableTogether)
+            {
+                foreach (var paragraph in rows[index].Descendants(W + "p"))
+                {
+                    Set(EnsureParagraphProperties(paragraph), "keepNext", "0");
+                    Set(EnsureParagraphProperties(paragraph), "keepLines", "0");
+                }
+            }
             if (plan.KeepTableTogether && index < rows.Length - 1)
             {
                 foreach (var paragraph in rows[index].Descendants(W + "p"))

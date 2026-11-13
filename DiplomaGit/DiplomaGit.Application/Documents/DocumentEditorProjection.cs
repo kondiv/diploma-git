@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using DiplomaGit.Application.Contracts.Documents.Models;
@@ -92,7 +92,33 @@ public static class DocumentEditorProjection
                 {
                     var entries = block.ImportedContents;
                     if (entries is not null)
-                        foreach (var entry in entries) ContentsEntry(html, entry.Text, entry.PageNumber);
+                    {
+                        var imported = entries.ToArray();
+                        foreach (var entryLayout in item.ContentsEntries)
+                        {
+                            var entry = imported[entryLayout.EntryIndex];
+                            foreach (var line in entryLayout.Lines)
+                            {
+                                var lastLine = line == entryLayout.Lines[^1];
+                                html.Append(CultureInfo.InvariantCulture,
+                                    $"<div style='position:absolute;top:{N(Y(line.PageIndex, line.TopMm) - top)}px;"
+                                    + $"left:{Mm((double)entry.Formatting.LeftIndentMm)};right:{Mm((double)entry.Formatting.RightIndentMm)};"
+                                    + $"height:{Mm(line.HeightMm)};line-height:{Mm(line.HeightMm)};display:flex;{H(Font(entry.Formatting))}'>");
+                                html.Append("<span>");
+                                Runs(html, DocumentEditEngine.SliceRuns(new DocumentBlock
+                                {
+                                    Type = DocumentBlockType.Paragraph, Text = entry.Text, Runs = entry.Runs
+                                }, line.Offset, Math.Min(entry.Text.Length, line.Offset + line.Length)));
+                                html.Append("</span>");
+                                if (lastLine)
+                                {
+                                    html.Append(CultureInfo.InvariantCulture, $"<span style='flex:1;{(entry.DottedLeader ? "border-bottom:1px dotted;" : "")}margin:0 2mm 1.5mm'></span>");
+                                    html.Append(CultureInfo.InvariantCulture, $"<span>{H(entry.PageNumber)}</span>");
+                                }
+                                html.Append("</div>");
+                            }
+                        }
+                    }
                     else
                         foreach (var heading in blocks.Where(value => value.Type.ToString().StartsWith("Heading", StringComparison.Ordinal)
                             || value.Type == DocumentBlockType.StructuralHeading))
@@ -102,7 +128,8 @@ public static class DocumentEditorProjection
                             ContentsEntry(html, heading.Text, position is null ? "" : (position.PageIndex + 1).ToString(CultureInfo.InvariantCulture));
                         }
                 }
-                if (block.Type == DocumentBlockType.PageBreak) html.Append("<hr aria-label='Разрыв страницы'>");
+                if (block.Type == DocumentBlockType.PageBreak)
+                    html.Append("<span class='document-page-break' aria-label='Разрыв страницы' style='display:block;height:1px'></span>");
                 
                 if (!block.IsReadOnly)
                 {
@@ -116,6 +143,9 @@ public static class DocumentEditorProjection
                         html.Append(CultureInfo.InvariantCulture,
                             $"<label>Ширина, мм <input data-edit-field='ResizeImage' data-block-id='{block.BlockId}' type='number' "
                             + $"min='1' max='500' value='{N((double)block.Image.WidthMm)}'></label>");
+                    if (block.Image is not null)
+                        html.Append(CultureInfo.InvariantCulture,
+                            $"<label>Описание изображения <input data-edit-field='SetImageAlt' data-block-id='{block.BlockId}' value='{H(block.Image.AltText)}'></label>");
                     html.Append(CultureInfo.InvariantCulture,
                             $"<label>Подпись <input data-edit-field='SetCaption' data-block-id='{block.BlockId}' value='{H(block.Caption)}'></label>");
                     html.Append("</div>");
@@ -198,7 +228,7 @@ public static class DocumentEditorProjection
     private static void Caption(StringBuilder html, string? text, ParagraphStyleDefinition? paragraph, double top, double height)
     {
         html.Append(CultureInfo.InvariantCulture,
-            $"<div style='position:absolute;top:{Mm(top)};height:{Mm(height)};width:100%;text-align:center;{H(Font(paragraph ?? ParagraphStyleDefinition.Body()))}'>{H(text)}</div>");
+            $"<div style='position:absolute;top:{Mm(top)};height:{Mm(height)};width:100%;text-align:{(paragraph?.Alignment ?? TextAlignment.Center).ToString().ToLowerInvariant()};{H(Font(paragraph ?? ParagraphStyleDefinition.Body()))}'>{H(text)}</div>");
     }
     private static void TableControls(StringBuilder html, Guid? blockId, string path)
     {
@@ -218,6 +248,14 @@ public static class DocumentEditorProjection
     private static void TableLayout(StringBuilder html, DocumentTable table, Guid? blockId, bool readOnly,
         DocumentBlockLayout layout, double top, Func<int, double, double> y)
     {
+        foreach (var continuation in layout.TableContinuations)
+        {
+            html.Append(CultureInfo.InvariantCulture,
+                $"<div data-table-continuation style='position:absolute;left:0;width:100%;"
+                + $"top:{N(y(continuation.PageIndex, continuation.TopMm) - top)}px;"
+                + $"line-height:{Mm(continuation.HeightMm)};text-align:{continuation.Paragraph.Alignment.ToString().ToLowerInvariant()};"
+                + $"{H(Font(continuation.Paragraph))}'>{H(continuation.Text)}</div>");
+        }
         foreach (var row in layout.Rows)
         {
             var left = 0d;

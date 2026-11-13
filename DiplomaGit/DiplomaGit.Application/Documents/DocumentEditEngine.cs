@@ -177,7 +177,7 @@ public static partial class DocumentEditEngine
                 return Finish(blocks, content, focus, offset);
             case "Split":
                 if (block.Image is not null || block.Table is not null) return Invalid("Объект нельзя разделить как абзац.");
-                if (IsList(block) && string.IsNullOrWhiteSpace(block.Text))
+                if ((IsList(block) || block.Checked is not null) && string.IsNullOrWhiteSpace(block.Text))
                 {
                     blocks[index] = AsParagraph(block);
                     break;
@@ -189,7 +189,7 @@ public static partial class DocumentEditEngine
                 return Finish(blocks, content, split.Right.BlockId, 0);
             case "SetType":
                 if (command.Type is null || !Enum.IsDefined(command.Type.Value)) return Invalid("Неизвестный тип абзаца.");
-                blocks[index] = block with { Type = command.Type.Value, Formatting = null, DisplayNumber = null,
+                blocks[index] = block with { Type = command.Type.Value, Formatting = null, DisplayNumber = null, Checked = null,
                     ListId = IsListType(command.Type.Value) ? block.ListId ?? Guid.CreateVersion7().ToString() : null,
                     ListLevel = IsListType(command.Type.Value) ? block.ListLevel ?? 1 : null,
                     ListStartAt = null };
@@ -245,6 +245,14 @@ public static partial class DocumentEditEngine
                 break;
             case "RestartList":
                 blocks[index] = block with { ListStartAt = command.ListStartAt };
+                break;
+            case "ToggleChecklist":
+                if (block.Table is not null || block.Image is not null) return Invalid("Выберите текстовый абзац.");
+                blocks[index] = AsParagraph(block) with { Formatting = block.Formatting, Checked = block.Checked is null ? false : null };
+                break;
+            case "ToggleChecked":
+                if (block.Checked is null) return Invalid("Выберите пункт контрольного списка.");
+                blocks[index] = block with { Checked = !block.Checked.Value };
                 break;
             case "SetCaption":
                 blocks[index] = block with { Caption = command.Caption };
@@ -323,7 +331,7 @@ public static partial class DocumentEditEngine
     private static DocumentBlock AsParagraph(DocumentBlock block) => block with
     {
         Type = DocumentBlockType.Paragraph, Formatting = null, ListId = null, ListLevel = null,
-        ListStartAt = null, ListIncludeParentNumbers = null, DisplayNumber = null
+        ListStartAt = null, ListIncludeParentNumbers = null, DisplayNumber = null, Checked = null
     };
     public static DocumentTextRun[] SliceRuns(DocumentBlock block, int start, int end)
     {
@@ -355,7 +363,8 @@ public static partial class DocumentEditEngine
          block with { BlockId = Guid.CreateVersion7(), SourceId = null, FormattingSourceId = block.FormattingSourceId ?? block.SourceId,
              Type = IsList(block) ? block.Type : DocumentBlockType.Paragraph,
              Text = block.Text[offset..], Runs = SliceRuns(block, offset, block.Text.Length),
-             Bookmark = null, SourceBookmarks = [], PageSetup = null, PageBreakAfter = false, ListStartAt = null });
+             Bookmark = null, SourceBookmarks = [], PageSetup = null, PageBreakAfter = false, ListStartAt = null,
+             Checked = block.Checked is null ? null : false });
     private static ErrorOr<Result> Merge(List<DocumentBlock> blocks, DocumentContent content, int index, bool backwards)
     {
         var current = blocks[index];

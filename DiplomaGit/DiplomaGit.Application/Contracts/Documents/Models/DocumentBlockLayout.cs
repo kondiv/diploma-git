@@ -1,4 +1,4 @@
-﻿// Содержит рассчитанные сервером позиции строк и строк таблицы для одного логического блока.
+// Содержит рассчитанные сервером позиции строк и строк таблицы для одного логического блока.
 namespace DiplomaGit.Application.Contracts.Documents.Models;
 
 public sealed record DocumentBlockLayout
@@ -19,6 +19,8 @@ public sealed record DocumentBlockLayout
     public string? Marker { get; init; }
     public double ObjectWidthMm { get; init; }
     public double ObjectHeightMm { get; init; }
+    public IReadOnlyList<DocumentContentsEntryLayout> ContentsEntries { get; init; } = [];
     public IReadOnlyList<DocumentLineLayout> Lines { get; init; } = [];
+    public IReadOnlyList<DocumentTableContinuationLayout> TableContinuations { get; init; } = [];
     public IReadOnlyList<DocumentTableRowLayout> Rows { get; init; } = [];
 }

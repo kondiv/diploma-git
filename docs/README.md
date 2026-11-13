@@ -24,6 +24,8 @@
 - [style-profile-gost-7-32-2017.md](style-profile-gost-7-32-2017.md) — принятая конфигурация системного профиля оформления по ГОСТ 7.32-2017.
 - [`authgateway/internal/docs/keycloak-integration.md`](../authgateway/internal/docs/keycloak-integration.md) — подробности текущей интеграции Gateway и Keycloak.
 
+- [editor-vkr-20261113.md](editor-vkr-20261113.md) — исправления импорта ВКР, оглавления, продолжений таблиц и проверки DOCX.
+
 ## Маршрутизация для агентов
 
 Каталог готовых HTTP-контрактов пользователей и групп через Gateway:

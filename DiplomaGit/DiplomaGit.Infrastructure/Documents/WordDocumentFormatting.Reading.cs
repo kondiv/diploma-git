@@ -12,6 +12,7 @@ internal static partial class WordDocumentFormatting
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
 
         var document = ReadXmlPart(archive, "word/document.xml");
+        RestoreTableContinuations(document);
         var relationships = ReadDocumentRelationships(archive);
         var hyperlinkTargets = ReadHyperlinkTargets(relationships);
         var body = document.Root?.Element(W + "body")

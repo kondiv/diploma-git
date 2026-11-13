@@ -74,6 +74,7 @@ internal static partial class WordDocumentFormatting
             NormalizeOrder(document);
             NormalizeOrder(definitions);
             NativeDocumentProfile.Store(document, definitions, style);
+            MaterializeTableContinuations(document, content, pagination);
             WriteXmlPart(zip, "word/document.xml", document);
             WriteXmlPart(zip, "word/styles.xml", definitions);
             WriteXmlPart(zip, "word/_rels/document.xml.rels", relationships);

@@ -1,4 +1,4 @@
-﻿using System.Xml.Linq;
+using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Domain.Documents;
 using System.Text.RegularExpressions;
@@ -48,9 +48,24 @@ internal static partial class WordDocumentFormatting
             }
             if (element.Name == W + "sdt" && element.Element(W + "sdtContent") is { } content)
             {
-                var children = content.Elements().ToArray();
-                for (var child = 0; child + 1 < children.Length; child++)
-                    KeepPair(children[child], children[child + 1]);
+                var tag = (string?)element.Element(W + "sdtPr")?.Element(W + "tag")?.Attribute(W + "val");
+                if (tag is "DiplomaGitTableObject" or "DiplomaGitImageObject")
+                {
+                    var children = content.Elements().ToArray();
+                    for (var child = 0; child + 1 < children.Length; child++)
+                    {
+                        if (children[child].Name == W + "tbl"
+                            && children[child + 1].Attribute(Pagination + "tablePart") is not null) continue;
+                        KeepPair(children[child], children[child + 1]);
+                    }
+                }
+                else if (element.Descendants(W + "instrText").Any(field => field.Value.TrimStart().StartsWith("TOC ", StringComparison.Ordinal))
+                    || element.Descendants(W + "docPartGallery").Any(gallery => (string?)gallery.Attribute(W + "val") == "Table of Contents"))
+                {
+                    // TOC entries may flow independently. Chaining every entry moves the entire TOC.
+                    foreach (var paragraph in content.Elements(W + "p"))
+                        Set(EnsureParagraphProperties(paragraph), "keepNext", "0");
+                }
             }
         }
     }
@@ -97,7 +112,7 @@ internal static partial class WordDocumentFormatting
         var next = second.Name == W + "p" ? second : second.Descendants(W + "p").FirstOrDefault();
         if (next is null) return;
         var nextProperties = EnsureParagraphProperties(next);
-        nextProperties.Element(W + "pageBreakBefore")?.Remove();
+        Set(nextProperties, "pageBreakBefore", "0");
         KeepProperty(nextProperties, "keepLines");
         if (second.Name == W + "tbl")
         {

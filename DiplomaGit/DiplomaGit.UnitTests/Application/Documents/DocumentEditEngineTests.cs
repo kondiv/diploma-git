@@ -1,4 +1,4 @@
-﻿using DiplomaGit.Application.Contracts.Documents.Models;
+using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Application.Contracts.Documents.Requests;
 using DiplomaGit.Application.Documents;
 using DiplomaGit.Domain.Documents;
@@ -9,6 +9,27 @@ namespace DiplomaGit.UnitTests.Application.Documents;
 
 public sealed class DocumentEditEngineTests
 {
+    [Fact]
+    public void ChecklistContinuesUncheckedAndEmptyItemEndsItWithoutLosingImportedFont()
+    {
+        var paragraph = new DocumentBlock { BlockId = Guid.CreateVersion7(), Type = DocumentBlockType.Paragraph,
+            Text = "Пункт", Formatting = ParagraphStyleDefinition.Body() with { FontFamily = "Arial", FontSizePt = 12 } };
+        var content = new DocumentContent { Blocks = [paragraph] };
+        var command = new EditDocumentRequest { ExpectedCommitSha = "test", BlockId = paragraph.BlockId, Action = "ToggleChecklist" };
+        var checkedList = DocumentEditEngine.Apply(content, command).Value.Content;
+        Assert.False(checkedList.Blocks.First().Checked);
+        Assert.Equal(paragraph.Formatting, checkedList.Blocks.First().Formatting);
+        var marked = DocumentEditEngine.Apply(checkedList, command with { Action = "ToggleChecked" }).Value.Content;
+        var split = DocumentEditEngine.Apply(marked, command with { Action = "Split", Start = 5, End = 5 }).Value;
+        Assert.True(split.Content.Blocks.First().Checked);
+        Assert.False(split.Content.Blocks.Last().Checked);
+        var exited = DocumentEditEngine.Apply(split.Content, command with
+        {
+            Action = "Split", BlockId = split.FocusBlockId
+        }).Value.Content;
+        Assert.Null(exited.Blocks.Last().Checked);
+    }
+
     [Fact]
     public void ClientInlineSnapshotReplacesOnlyTextAndRunsAndPreservesStructure()
     {

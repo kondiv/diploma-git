@@ -1,4 +1,4 @@
-﻿// Проверяет серверную геометрию страниц, переносы таблиц и сохранение исходного текста при экспорте.
+// Проверяет серверную геометрию страниц, переносы таблиц и сохранение исходного текста при экспорте.
 using System.IO.Compression;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -55,19 +55,23 @@ public sealed class ServerDocumentPaginatorTests
     }
 
     [Fact]
-    public void SmallTableWithCaptionMovesTogetherToNextPage()
+    public void TableUsesRemainingPageSpaceAndContinuesWithStyledCaption()
     {
         var style = Profile(160, 110);
-        var prefix = Text(string.Join('\n', Enumerable.Repeat("Первая страница", 7)));
-        var table = Table(3) with { Caption = "Проверка переноса", CaptionPrefix = "Таблица 1" };
-
+        var prefix = Text(string.Join('\n', Enumerable.Repeat("Первая страница", 4)));
+        var table = Table(5) with { Caption = "Проверка переноса", CaptionPrefix = "Таблица 1" };
         var layout = paginator.Calculate(Content(prefix, table), style);
         var plan = layout.Blocks[1];
-
-        Assert.True(plan.KeepTableTogether);
-        Assert.True(plan.PageIndex > 0);
-        Assert.All(plan.Rows, row => Assert.Equal(plan.PageIndex, row.PageIndex));
-        Assert.Equal(3, plan.Rows.Count);
+        Assert.False(plan.KeepTableTogether);
+        Assert.Equal(0, plan.PageIndex);
+        Assert.Equal(plan.PageIndex, plan.Rows[0].PageIndex);
+        Assert.True(plan.Rows[^1].PageIndex > plan.PageIndex);
+        Assert.All(plan.TableContinuations, continuation =>
+        {
+            Assert.Equal("Продолжение Таблицы 1", continuation.Text);
+            Assert.Equal(plan.CaptionParagraph, continuation.Paragraph);
+        });
+        Assert.NotEmpty(plan.TableContinuations);
     }
 
     [Fact]
@@ -162,7 +166,7 @@ public sealed class ServerDocumentPaginatorTests
     }
 
     [Fact]
-    public void ExportUsesBodyWidthAndPreventsSmallTableFromSplitting()
+    public void ExportUsesBodyWidthAndAllowsTableRowsToContinue()
     {
         var written = codec.Write(Content(Table(3)), Profile(160, 110));
         Assert.False(written.IsError);
@@ -174,7 +178,7 @@ public sealed class ServerDocumentPaginatorTests
         var rows = xml.Descendants(w + "tr").ToArray();
         Assert.All(rows, row => Assert.NotNull(row.Element(w + "trPr")?.Element(w + "cantSplit")));
         Assert.All(rows.Take(rows.Length - 1), row => Assert.All(row.Descendants(w + "p"),
-            paragraph => Assert.NotNull(paragraph.Element(w + "pPr")?.Element(w + "keepNext"))));
+            paragraph => Assert.Equal("0", (string?)paragraph.Element(w + "pPr")?.Element(w + "keepNext")?.Attribute(w + "val"))));
         var gridWidth = xml.Descendants(w + "gridCol").Sum(column => (int)column.Attribute(w + "w")!);
         var expected = (160 - 30 - 10) * 1440 / 25.4;
         Assert.InRange(gridWidth, expected - 2, expected + 2);
@@ -418,6 +422,75 @@ public sealed class ServerDocumentPaginatorTests
         Assert.Equal(plan.PageIndex, plan.Rows[0].PageIndex);
         Assert.Equal(plan.PageIndex, plan.Rows[0].Cells[0].Lines[0].PageIndex);
         Assert.True(plan.Rows[0].EndPageIndex > plan.PageIndex);
+    }
+
+    [Fact]
+    public void TableContinuationExportRejoinsWithoutDuplicatingRowsOnReadAndImport()
+    {
+        var content = Content(Table(30) with { Caption = "Данные", CaptionPrefix = "Таблица 2.3" });
+        var style = Profile(160, 110);
+        var written = codec.Write(content, style);
+        Assert.False(written.IsError);
+        using var stream = new MemoryStream(written.Value);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        using var source = archive.GetEntry("word/document.xml")!.Open();
+        var xml = XDocument.Load(source);
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        Assert.Contains(xml.Descendants(w + "t"), text => text.Value == "Продолжение Таблицы 2.3");
+        Assert.True(xml.Descendants(w + "tbl").Count() > 1);
+        var reopened = codec.Read(written.Value);
+        Assert.False(reopened.IsError);
+        Assert.Equal(30, Assert.Single(reopened.Value.Blocks, block => block.Table is not null).Table!.Rows.Count);
+        var imported = codec.Import(written.Value);
+        Assert.False(imported.IsError);
+        Assert.True(imported.Value.IsNative);
+    }
+
+    [Fact]
+    public void ImportedContentsStartsBelowItsTitleAndUsesEntryFontAcrossPages()
+    {
+        var title = Text("ОГЛАВЛЕНИЕ") with { Formatting = ParagraphStyleDefinition.Body() with
+        {
+            Alignment = TextAlignment.Center, FirstLineIndentMm = 12, LeftIndentMm = 4
+        } };
+        var toc = new DocumentBlock { Type = DocumentBlockType.TableOfContents, Text = "", ImportedContents =
+            Enumerable.Range(1, 24).Select(index => new ImportedContentsEntry
+            {
+                Text = "Раздел " + index, PageNumber = index.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                Formatting = ParagraphStyleDefinition.Body() with { FontSizePt = 10 }
+            }).ToArray() };
+        var layout = paginator.Calculate(Content(title, toc), Profile(160, 110));
+        Assert.Equal(layout.Blocks[0].PageIndex, layout.Blocks[1].PageIndex);
+        Assert.Equal(0, layout.Blocks[0].Paragraph!.FirstLineIndentMm);
+        Assert.Equal(0, layout.Blocks[0].Paragraph!.LeftIndentMm);
+        Assert.Equal(24, layout.Blocks[1].ContentsEntries.Count);
+        Assert.True(layout.Blocks[1].ContentsEntries[^1].Lines[^1].PageIndex > layout.Blocks[1].PageIndex);
+        var html = DiplomaGit.Application.Documents.DocumentEditorProjection.Render(Content(title, toc), layout);
+        Assert.Contains("font-size:10pt", html);
+    }
+
+    [Fact]
+    public void OversizedTableRowExportsContinuationCaptionsWithoutLosingCellTextOnRead()
+    {
+        var text = string.Join('\n', Enumerable.Repeat("Строка с форматированием", 45));
+        var table = Table(1) with
+        {
+            Caption = "Высокая ячейка", CaptionPrefix = "Таблица 4.2",
+            Table = new DocumentTable { Rows = [new[] { text, "Вторая ячейка" }] }
+        };
+        var written = codec.Write(Content(table), Profile(160, 110));
+        Assert.False(written.IsError);
+        using var stream = new MemoryStream(written.Value);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        using var source = archive.GetEntry("word/document.xml")!.Open();
+        var xml = XDocument.Load(source);
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        Assert.True(xml.Descendants(w + "tbl").Count() > 1);
+        Assert.Contains(xml.Descendants(w + "t"), value => value.Value == "Продолжение Таблицы 4.2");
+        var reopened = codec.Read(written.Value);
+        Assert.False(reopened.IsError);
+        Assert.Equal(text, Assert.Single(reopened.Value.Blocks, block => block.Table is not null).Table!.Rows[0][0]);
+        Assert.True(codec.Import(written.Value).Value.IsNative);
     }
 
     private static DocumentStyleDefinition Profile(decimal width, decimal height)

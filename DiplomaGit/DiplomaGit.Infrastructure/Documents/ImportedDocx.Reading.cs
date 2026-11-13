@@ -1,4 +1,4 @@
-﻿// Строит блоки редактора и базовый профиль оформления из импортированного DOCX.
+// Строит блоки редактора и базовый профиль оформления из импортированного DOCX.
 using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Application.Documents;
@@ -247,6 +247,12 @@ internal static partial class ImportedDocx
         }).Where(run => run.Text.Length > 0).ToArray();
         var heading = resolver.HeadingLevel(paragraph);
         var type = heading is { } level ? Enum.Parse<DocumentBlockType>("Heading" + level) : DocumentBlockType.Paragraph;
+        var title = string.Concat(runs.Select(run => run.Text)).Trim().ToUpperInvariant();
+        if (title is "АННОТАЦИЯ" or "ОГЛАВЛЕНИЕ" or "СОДЕРЖАНИЕ" or "ВВЕДЕНИЕ"
+            or "ЗАКЛЮЧЕНИЕ" or "СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ" or "ПРИЛОЖЕНИЯ")
+            type = DocumentBlockType.StructuralHeading;
+        else if (System.Text.RegularExpressions.Regex.IsMatch(title, @"^ПРИЛОЖЕНИЕ\s+[А-ЯA-Z]$"))
+            type = DocumentBlockType.AppendixLabel;
         var num = resolver.Numbering(paragraph);
         var numId = (string?)num?.Element(W + "numId")?.Attribute(W + "val");
         var listLevel = (int?)num?.Element(W + "ilvl")?.Attribute(W + "val") ?? 0;

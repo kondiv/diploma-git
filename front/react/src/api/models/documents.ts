@@ -36,6 +36,8 @@ export interface DocumentPageSetup {
 
 export interface ServerBlock {
   type: ServerBlockType;
+  checked?: boolean | null;
+  alignment?: TextAlignment | null;
   pageSetup?: DocumentPageSetup | null;
   /** Постоянный идентификатор блока: к нему привязаны комментарии. Новые блоки получают UUID в редакторе. */
   blockId?: string | null;

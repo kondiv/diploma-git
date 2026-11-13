@@ -36,6 +36,8 @@ interface DocumentToolbarProps {
   onApplyStyle: (id: string) => void;
   onSetType: (type: BlockType) => void;
   onToggleBold: () => void;
+  onCommand: (action: string) => void;
+  activeChecked?: boolean | null;
   onSetAlignment: (alignment: TextAlignment) => void;
   onInsertImage: (file: File) => void;
   onCreateTable: () => void;
@@ -44,11 +46,6 @@ interface DocumentToolbarProps {
   /** Формат листа, с которого начинается текущий блок; `undefined` — курсор не в блоке. */
   pageSetup: DocumentPageSetup | null | undefined;
   onSetPageSetup: (setup: DocumentPageSetup | null) => void;
-}
-
-/** Заголовки ниже 4-го уровня доступны, только если они настроены в стиле документа. */
-function isAvailableHeading(type: BlockType, style: DocumentStyle | null) {
-  return Boolean(style?.definition.blockStyles.styles.some((block) => block.kind === `Heading${type.slice(-1)}`));
 }
 
 /** Частые виды абзацев — отдельными кнопками; редкие собраны в меню «Ещё», чтобы панель оставалась компактной. */
@@ -61,7 +58,7 @@ const TEXT_BUTTONS: { type: BlockType; glyph: string; label: string }[] = [
   { type: 'heading-4', glyph: 'H4', label: BLOCK_LABELS['heading-4'] },
 ];
 const DEEP_HEADINGS: BlockType[] = ['heading-5', 'heading-6', 'heading-7', 'heading-8', 'heading-9'];
-const OTHER_TYPES: BlockType[] = ['note', 'appendix-label', 'appendix-title'];
+const OTHER_TYPES: BlockType[] = ['figure-caption', 'table-caption', 'note', 'appendix-label', 'appendix-title'];
 
 // Кнопки панели не забирают фокус у абзаца: иначе пропало бы выделение для «Ж» и вида блока.
 const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
@@ -69,14 +66,14 @@ const keepFocus = (event: { preventDefault: () => void }) => event.preventDefaul
 export function DocumentToolbar({
   readOnly, activeType, assignedStyle, styleHref, styleLinkState, availableStyles, hasStylesError, blockProperties, onReloadStyles,
   onApplyStyle, onSetType, onToggleBold, onSetAlignment, onInsertImage, onCreateTable, onInsertObject, onUpdateContents,
-  pageSetup, onSetPageSetup,
+  pageSetup, onSetPageSetup, onCommand, activeChecked,
 }: DocumentToolbarProps) {
   const { open: pageOpen, toggle: togglePage, close: closePage, ref: pageRef } = usePopover();
   const pageSize = assignedStyle?.definition.layout.page.size === 'A3' ? 'A3' : 'A4';
   const { open: moreOpen, toggle: toggleMore, close: closeMore, ref: moreRef } = usePopover();
   const { open: propertiesOpen, toggle: toggleProperties, ref: propertiesRef } = usePopover();
   const imageInput = useRef<HTMLInputElement>(null);
-  const moreTypes = [...DEEP_HEADINGS.filter((type) => isAvailableHeading(type, assignedStyle)), ...OTHER_TYPES];
+  const moreTypes = [...DEEP_HEADINGS, ...OTHER_TYPES];
   const moreActive = Boolean(activeType && moreTypes.includes(activeType));
   const assignedStyleMissing = assignedStyle && !availableStyles?.some((style) => style.id === assignedStyle.id);
   const styleChoices = assignedStyleMissing ? [assignedStyle, ...(availableStyles ?? [])] : (availableStyles ?? []);
@@ -167,6 +164,20 @@ export function DocumentToolbar({
         {typeButton('unordered-list', BLOCK_LABELS['unordered-list'], <BulletListIcon size={17} stroke="currentColor" />)}
         {typeButton('lettered-list', BLOCK_LABELS['lettered-list'], <span className={styles.toolGlyph}>а)</span>)}
         {typeButton('bibliography-item', BLOCK_LABELS['bibliography-item'], <BookmarkIcon size={16} stroke="currentColor" />)}
+        <button type="button" className={activeChecked != null ? styles.toolActive : styles.tool}
+          disabled={readOnly || !activeType} aria-label="Контрольный список" aria-pressed={activeChecked != null}
+          onMouseDown={keepFocus} onClick={() => onCommand('ToggleChecklist')}>☐</button>
+        {activeChecked != null && (
+          <button type="button" className={styles.tool} disabled={readOnly}
+            aria-label={activeChecked ? 'Снять отметку' : 'Отметить выполненным'}
+            onMouseDown={keepFocus} onClick={() => onCommand('ToggleChecked')}>✓</button>
+        )}
+        <button type="button" className={styles.tool} disabled={readOnly || !activeType?.endsWith('-list')}
+          aria-label="Повысить уровень списка" title="Повысить уровень списка (Shift+Tab)"
+          onMouseDown={keepFocus} onClick={() => onCommand('Outdent')}>←</button>
+        <button type="button" className={styles.tool} disabled={readOnly || !activeType?.endsWith('-list')}
+          aria-label="Создать подпункт" title="Создать подпункт (Tab)"
+          onMouseDown={keepFocus} onClick={() => onCommand('Indent')}>→</button>
       </div>
 
       <div className={styles.toolGroup} role="group" aria-label="Вставка">
@@ -178,6 +189,8 @@ export function DocumentToolbar({
         {insertButton('Таблица', <TableIcon size={17} stroke="currentColor" />, onCreateTable)}
         {insertButton('Сноска', <span className={styles.toolGlyph}>x<sup>1</sup></span>,
           () => onInsertObject({ type: 'Footnote', text: 'Текст сноски' }))}
+        {insertButton('Ссылка на источник', <BookmarkIcon size={17} stroke="currentColor" />,
+          () => onCommand('PickSource'))}
         {insertButton('Оглавление', <TocIcon size={17} stroke="currentColor" />, onUpdateContents)}
         {insertButton('Разрыв страницы', <PageBreakIcon size={17} stroke="currentColor" />,
           () => onInsertObject({ type: 'PageBreak', text: '' }))}
@@ -192,6 +205,13 @@ export function DocumentToolbar({
           {pageOpen && (
             <div className={styles.menu} role="menu">
               <span className={styles.menuHint}>С этого абзаца — новый лист:</span>
+              {(['A4', 'A3'] as const).map(size => (
+                <button key={size} type="button" role="menuitem" className={styles.menuItem}
+                  onMouseDown={keepFocus}
+                  onClick={() => { onSetPageSetup({ size, orientation: pageSetup?.orientation ?? 'Portrait' }); closePage(); }}>
+                  Формат {size}
+                </button>
+              ))}
               {(['Portrait', 'Landscape'] as const).map((orientation) => (
                 <button key={orientation} type="button" role="menuitem"
                   className={pageSetup?.orientation === orientation ? styles.menuItemActive : styles.menuItem}

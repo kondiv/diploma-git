@@ -70,7 +70,7 @@ internal static partial class ImportedDocx
             is "DiplomaGitCaptionNumber" or "DiplomaGitManualCaptionPrefix";
         return result with
         {
-            IsReadOnly = true,
+            IsReadOnly = (string?)element.Attribute(Dg + "editableObject") != "1",
             Caption = string.Concat(runs.Where(run => !IsPrefix(run)).Select(ReadText)),
             CaptionPrefix = runs.Where(IsPrefix).Select(ReadText).FirstOrDefault(),
             ImportedImageCaption = null
