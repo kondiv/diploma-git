@@ -61,6 +61,8 @@ func registerBackendRoutes(r chi.Router, proxy http.Handler) {
 		{"POST", "/v1/documents/{documentId}/comments/{commentId}/resolve", "user"},
 		{"POST", "/v1/documents/{documentId}/comments/{commentId}/reopen", "user"},
 		{"DELETE", "/v1/documents/{documentId}/comments/{commentId}", "user"},
+		{"GET", "/v1/documents/{documentId}/comments/{commentId}/replies", "user"},
+		{"POST", "/v1/documents/{documentId}/comments/{commentId}/replies", "user"},
 		{"POST", "/v1/documents/{documentId}/share-links", "user"},
 		{"GET", "/v1/document-share-links/{token}/claim", "user"},
 		{"GET", "/v1/groups/{groupId}/documents", "user"},

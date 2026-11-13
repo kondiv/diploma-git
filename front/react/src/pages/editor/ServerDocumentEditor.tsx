@@ -11,6 +11,7 @@ import {
   type DocumentDetails,
 } from '../../api/documents';
 import { useApiQuery } from '../../api/useApiQuery';
+import { ResizableCommentsPanel } from './ResizableCommentsPanel';
 import { useCurrentUser } from '../../auth/currentUserContext';
 import { AppButton } from '../../components/app/AppButton';
 import { Badge } from '../../components/app/Badge';
@@ -319,7 +320,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
 
   // ---------- Комментарии к фрагментам ----------
   const { user } = useCurrentUser();
-  const comments = useApiQuery((signal) => commentsApi.list(details.id, signal), [details.id], { sync: ['Document'] });
+  const comments = useApiQuery((signal) => commentsApi.list(details.id, signal), [details.id], { sync: ['Document', 'DocumentComment', 'Group'] });
   const [commentsOpen, setCommentsOpen] = useState(false);
   // Колонка комментариев занимает место справа; на экране уже 1700 px структура на это время скрывается.
   const outlineHiddenForComments = useRef(false);
@@ -344,7 +345,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
     () => new Map((commentList ?? []).map((comment) => [comment.id, anchorComment(comment, blocks)] as const)),
     [commentList, blocks],
   );
-  const openComments = (commentList ?? []).filter((comment) => comment.status === 'Open' && !comment.isDeleted);
+  const openComments = (commentList ?? []).filter((comment) => comment.status === 'Open');
   // Активный фрагмент: черновик нового комментария или выбранный комментарий.
   const activeAnchor: TextAnchor | null = draft ?? (activeCommentId ? anchors.get(activeCommentId) ?? null : null);
   const textHighlights = supportsTextHighlights();
@@ -633,7 +634,10 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         </PagedDocument>
 
         {commentsOpen && (
+          <ResizableCommentsPanel>
           <DocumentComments
+            documentId={details.id}
+            onReplied={comments.reload}
             comments={comments.data}
             error={comments.error}
             anchors={anchors}
@@ -644,11 +648,13 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
             onClose={() => { toggleComments(false); setDraft(null); setActiveCommentId(null); }}
             onRetry={comments.reload}
             onSelect={selectComment}
+            onClearSelection={() => setActiveCommentId(null)}
             onSubmitDraft={submitDraft}
             onCancelDraft={() => setDraft(null)}
             onSetResolved={setCommentResolved}
             onDelete={async (comment) => setPendingCommentDelete(comment)}
           />
+          </ResizableCommentsPanel>
         )}
       </div>
 
@@ -670,15 +676,14 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
 
       {pendingCommentDelete && (
         <ConfirmDialog
-          title="Удалить комментарий?"
-          description="Комментарий исчезнет из обсуждения. Отменить удаление нельзя."
-          confirmLabel="Удалить"
+          title="Скрыть своё сообщение?"
+          description="Текст сообщения будет скрыт. Обсуждение, ответы и его статус сохранятся."
+          confirmLabel="Скрыть сообщение"
           tone="danger"
           onClose={() => setPendingCommentDelete(null)}
           onConfirm={async () => {
             await commentsApi.remove(details.id, pendingCommentDelete.id);
-            comments.setData((list) => (list ?? []).filter((comment) => comment.id !== pendingCommentDelete.id));
-            if (activeCommentId === pendingCommentDelete.id) setActiveCommentId(null);
+            replaceComment({ ...pendingCommentDelete, isDeleted: true, text: '', deletedAtUtc: new Date().toISOString() });
             setPendingCommentDelete(null);
           }}
         />

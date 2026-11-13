@@ -7,6 +7,22 @@ namespace DiplomaGit.Infrastructure.Persistence.Repositories;
 
 public sealed class DocumentCommentRepository(AppDbContext dbContext) : IDocumentCommentRepository
 {
+    public async Task<IReadOnlyCollection<CommentReplyResponse>> ListRepliesAsync(Guid documentId, Guid commentId,
+        int page, int pageSize, CancellationToken cancellationToken) =>
+        await (from reply in dbContext.DocumentCommentReplies.AsNoTracking()
+            join user in dbContext.Users on reply.AuthorUserId equals user.Id
+            where reply.DocumentId == documentId && reply.CommentId == commentId
+            orderby reply.CreatedAtUtc, reply.Id
+            select new CommentReplyResponse(reply.Id, reply.AuthorUserId, user.DisplayName,
+                reply.DeletedAtUtc == null ? reply.Text : string.Empty, reply.CreatedAtUtc, reply.DeletedAtUtc != null))
+            .Skip((page - 1) * pageSize).Take(pageSize + 1).ToArrayAsync(cancellationToken);
+
+    public Task<DocumentCommentReply?> FindReplyAsync(Guid documentId, Guid commentId, Guid authorId,
+        Guid requestId, CancellationToken cancellationToken) => dbContext.DocumentCommentReplies.SingleOrDefaultAsync(
+            x => x.DocumentId == documentId && x.CommentId == commentId && x.AuthorUserId == authorId && x.RequestId == requestId,
+            cancellationToken);
+
+    public void AddReply(DocumentCommentReply reply) => dbContext.DocumentCommentReplies.Add(reply);
     public Task<DocumentComment?> GetAsync(
         Guid documentId,
         Guid commentId,

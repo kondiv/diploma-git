@@ -1,6 +1,6 @@
 import { onApiSessionReset } from './client';
 
-export type StateChangeKind = 'Group' | 'Document' | 'Invitation';
+export type StateChangeKind = 'Group' | 'Document' | 'Invitation' | 'DocumentComment';
 export interface StateChangedEvent {
   id: string;
   kind: StateChangeKind;
@@ -17,7 +17,7 @@ export function subscribeStateChanges(listener: (kind: StateChangeKind | 'Reconn
 }
 
 export function receiveStateChange(event: StateChangedEvent) {
-  if (!event || typeof event.id !== 'string' || !['Group', 'Document', 'Invitation'].includes(event.kind)) return;
+  if (!event || typeof event.id !== 'string' || !['Group', 'Document', 'Invitation', 'DocumentComment'].includes(event.kind)) return;
   if (seen.has(event.id)) return;
   // Bounded deduplication. Older repeats remain harmless HTTP invalidations.
   if (seen.size >= 1000) seen.delete(seen.values().next().value!);

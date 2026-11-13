@@ -11,6 +11,7 @@ public sealed class StateChangeConfiguration : IEntityTypeConfiguration<StateCha
         builder.HasKey(x => x.Id).HasName("pk_state_changes");
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(x => x.GroupId).HasColumnName("group_id");
+        builder.Property(x => x.DocumentId).HasColumnName("document_id");
         builder.Property(x => x.InvitationId).HasColumnName("invitation_id");
         builder.Property(x => x.Kind).HasColumnName("kind").HasMaxLength(32);
         builder.Property(x => x.Recipients).HasColumnName("recipients");

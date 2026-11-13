@@ -41,6 +41,10 @@ public sealed class StateChangeDeliveryJob(
                     }
                     recipients = await ExpiryRecipientsAsync(invitation, cancellationToken);
                 }
+                else if (change.Kind == "DocumentComment")
+                {
+                    recipients = await CommentRecipientsAsync(change, cancellationToken);
+                }
                 else if (change.Kind == "Document")
                 {
                     recipients = await db.GroupMembers.AsNoTracking()
@@ -60,6 +64,28 @@ public sealed class StateChangeDeliveryJob(
             if (pending.Length < 100)
                 return;
         } while (timeProvider.GetElapsedTime(started) < TimeSpan.FromSeconds(2));
+    }
+
+    private async Task<Guid[]> CommentRecipientsAsync(StateChange change, CancellationToken cancellationToken)
+    {
+        var document = await db.Documents.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == change.DocumentId, cancellationToken);
+        if (document is null)
+            return [];
+        if (document.GroupId is { } groupId)
+            return await (from member in db.GroupMembers.AsNoTracking()
+                join team in db.Groups.AsNoTracking() on member.GroupId equals team.Id
+                where member.GroupId == groupId && change.Recipients.Contains(member.UserId)
+                    && (member.UserId == document.CreatedByUserId || member.UserId == team.AdminUserId
+                        || member.Role == GroupRole.Manager || member.Role == GroupRole.Reviewer || team.MembersCanViewDocuments)
+                select member.UserId).ToArrayAsync(cancellationToken);
+
+        var readers = await db.DocumentUserAccesses.AsNoTracking()
+            .Where(x => x.DocumentId == document.Id && x.CanView && change.Recipients.Contains(x.UserId))
+            .Select(x => x.UserId).ToListAsync(cancellationToken);
+        if (change.Recipients.Contains(document.CreatedByUserId))
+            readers.Add(document.CreatedByUserId);
+        return readers.Distinct().ToArray();
     }
 
     private async Task<Guid[]> ExpiryRecipientsAsync(GroupInvitation invitation, CancellationToken cancellationToken)

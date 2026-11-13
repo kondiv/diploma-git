@@ -5,6 +5,37 @@ namespace DiplomaGit.UnitTests.Domain.Documents;
 
 public sealed class DocumentCommentTests
 {
+    [Theory]
+    [InlineData(301)]
+    [InlineData(10000)]
+    public void LongSelectionSnapshotIsPreserved(int length)
+    {
+        // Arrange
+        var snapshot = new string('я', length);
+        // Act
+        var comment = DocumentComment.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), new string('a', 64),
+            Guid.CreateVersion7(), 0, length, new string('b', 64), snapshot, "Комментарий", DateTime.UtcNow);
+
+        // Assert
+        Assert.Equal(snapshot, comment.SelectedTextSnapshot);
+        Assert.Equal(length, comment.RangeEnd);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10001)]
+    public void SelectionSnapshotOutsideLimitsIsRejected(int length)
+    {
+        // Arrange
+        var snapshot = new string('я', length);
+        // Act
+        var error = Record.Exception(() => DocumentComment.Create(Guid.CreateVersion7(), Guid.CreateVersion7(),
+            new string('a', 64), Guid.CreateVersion7(), 0, Math.Max(1, length), new string('b', 64),
+            snapshot, "Комментарий", DateTime.UtcNow));
+        // Assert
+        Assert.IsType<ArgumentException>(error);
+    }
+
     [Fact]
     public void ResolveAndReopenKeepAnchorAndAuthor()
     {
@@ -36,7 +67,7 @@ public sealed class DocumentCommentTests
     }
 
     [Fact]
-    public void DeleteKeepsRecordButResolvesDiscussion()
+    public void DeleteKeepsRecordAndDiscussionOpen()
     {
         var authorId = Guid.CreateVersion7();
         var now = DateTime.UtcNow;
@@ -47,8 +78,8 @@ public sealed class DocumentCommentTests
 
         Assert.True(changed);
         Assert.Equal(now.AddMinutes(1), comment.DeletedAtUtc);
-        Assert.Equal(DocumentCommentStatus.Resolved, comment.Status);
-        Assert.Equal(authorId, comment.ResolvedByUserId);
+        Assert.Equal(DocumentCommentStatus.Open, comment.Status);
+        Assert.Null(comment.ResolvedByUserId);
         Assert.False(comment.Delete(authorId, now.AddMinutes(2)));
     }
 }

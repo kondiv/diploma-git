@@ -6,6 +6,8 @@ namespace DiplomaGit.Application.Documents;
 
 public interface IDocumentCommentService
 {
+    Task<ErrorOr<CommentRepliesResponse>> ListRepliesAsync(Guid documentId, Guid commentId, GetCommentRepliesRequest request, CancellationToken cancellationToken = default);
+    Task<ErrorOr<CommentReplyResponse>> ReplyAsync(Guid documentId, Guid commentId, CreateCommentReplyRequest request, CancellationToken cancellationToken = default);
     Task<ErrorOr<IReadOnlyCollection<DocumentCommentResponse>>> ListAsync(
         Guid documentId,
         CancellationToken cancellationToken = default);

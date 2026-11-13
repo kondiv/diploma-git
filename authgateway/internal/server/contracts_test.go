@@ -120,6 +120,8 @@ func TestBackendContracts(t *testing.T) {
 		{"POST", document + "/comments/" + user + "/resolve", "", 200},
 		{"POST", document + "/comments/" + user + "/reopen", "", 200},
 		{"DELETE", document + "/comments/" + user, "", 204},
+		{"GET", document + "/comments/" + user + "/replies?page=2&pageSize=30", "", 200},
+		{"POST", document + "/comments/" + user + "/replies", `{"requestId":"` + user + `","text":"Ответ на замечание"}`, 200},
 		{"POST", document + "/share-links", `{"permission":"Comment"}`, 201},
 		{"GET", "/api/v1/document-share-links/token-%2B%2F%3D/claim", "", 200},
 		{"GET", g + "/documents", "", 200},
