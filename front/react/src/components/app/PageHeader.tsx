@@ -15,16 +15,19 @@ interface PageHeaderProps {
 export function PageHeader({ title, eyebrow, description, actions, back }: PageHeaderProps) {
   return (
     <header className={styles.header}>
-      <div className={styles.text}>
+      <div className={styles.lead}>
+        {/* Крупная круглая кнопка слева от заголовка; куда ведёт — в подсказке и для экранного диктора. */}
         {back && (
-          <Link to={back.to} className={styles.back}>
-            <ArrowRightIcon size={15} className={styles.backIcon} />
-            {back.label}
+          <Link to={back.to} className={eyebrow ? `${styles.back} ${styles.backWithEyebrow}` : styles.back}
+            aria-label={`Назад: ${back.label}`} title={back.label}>
+            <ArrowRightIcon size={20} stroke="currentColor" className={styles.backIcon} />
           </Link>
         )}
-        {eyebrow && <span className={styles.eyebrow}>{eyebrow}</span>}
-        <h1 className={styles.title}>{title}</h1>
-        {description && <p className={styles.description}>{description}</p>}
+        <div className={styles.text}>
+          {eyebrow && <span className={styles.eyebrow}>{eyebrow}</span>}
+          <h1 className={styles.title}>{title}</h1>
+          {description && <p className={styles.description}>{description}</p>}
+        </div>
       </div>
       {actions && <div className={styles.actions}>{actions}</div>}
     </header>

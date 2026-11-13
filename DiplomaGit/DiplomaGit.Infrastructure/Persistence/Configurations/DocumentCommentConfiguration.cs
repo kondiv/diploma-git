@@ -19,6 +19,8 @@ public sealed class DocumentCommentConfiguration : IEntityTypeConfiguration<Docu
 
         builder.HasKey(comment => comment.Id)
             .HasName("pk_document_comments");
+        builder.HasAlternateKey(comment => new { comment.DocumentId, comment.Id })
+            .HasName("uq_document_comments_scope");
 
         builder.Property(comment => comment.Id)
             .HasColumnName("id")
@@ -41,7 +43,7 @@ public sealed class DocumentCommentConfiguration : IEntityTypeConfiguration<Docu
             .HasMaxLength(64);
         builder.Property(comment => comment.SelectedTextSnapshot)
             .HasColumnName("selected_text_snapshot")
-            .HasMaxLength(300);
+            .HasMaxLength(DocumentComment.MaximumSelectionLength);
         builder.Property(comment => comment.Text)
             .HasColumnName("text")
             .HasMaxLength(4000);

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { errorMessage } from '../../api/client';
 import { DOCUMENT_TITLE_MAX_LENGTH, documentsApi, stylesApi } from '../../api/documents';
 import { templatesApi } from '../../api/documentTemplates';
@@ -65,6 +65,7 @@ function GroupDocumentForm({ groupId }: { groupId: string }) {
 
 function CreateDocumentForm({ group }: { group: DocumentGroup | null }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
   const groupId = group?.groupId ?? null;
   const back = group ? `/app/groups/${group.groupId}` : '/app';
@@ -156,7 +157,7 @@ function CreateDocumentForm({ group }: { group: DocumentGroup | null }) {
         <Panel
           title="Структура документа"
           actions={
-            <AppButton to="/app/templates" size="sm">
+            <AppButton to="/app/templates" size="sm" state={{ returnTo: `${location.pathname}${location.search}` }}>
               Настроить шаблоны
             </AppButton>
           }

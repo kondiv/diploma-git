@@ -13,6 +13,28 @@ namespace DiplomaGit.Controllers;
 [Route("api/v1/documents/{documentId:guid}/comments")]
 public sealed class DocumentCommentsController(IDocumentCommentService comments) : ControllerBase
 {
+    [HttpGet("{commentId:guid}/replies")]
+    [ProducesResponseType(typeof(CommentRepliesResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Replies(Guid documentId, Guid commentId, [FromQuery] GetCommentRepliesRequest request, CancellationToken cancellationToken)
+    {
+        var result = await comments.ListRepliesAsync(documentId, commentId, request, cancellationToken);
+        return result.IsError ? this.Problem(result.Errors) : Ok(result.Value);
+    }
+
+    [HttpPost("{commentId:guid}/replies")]
+    [ProducesResponseType(typeof(CommentReplyResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Reply(Guid documentId, Guid commentId, [FromBody] CreateCommentReplyRequest request, CancellationToken cancellationToken)
+    {
+        var result = await comments.ReplyAsync(documentId, commentId, request, cancellationToken);
+        return result.IsError ? this.Problem(result.Errors) : Ok(result.Value);
+    }
+
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyCollection<DocumentCommentResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -43,7 +65,7 @@ public sealed class DocumentCommentsController(IDocumentCommentService comments)
                 result.Value);
     }
 
-    /// <summary>Backend action for the “Готово” button.</summary>
+    /// <summary>Close the discussion independently from publishing a message.</summary>
     [HttpPost("{commentId:guid}/resolve")]
     [ProducesResponseType(typeof(DocumentCommentResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<DocumentCommentResponse>> Resolve(

@@ -14,6 +14,7 @@ public class AppDbContext : DbContext
     public DbSet<Document> Documents => Set<Document>();
 
     public DbSet<DocumentComment> DocumentComments => Set<DocumentComment>();
+    public DbSet<DocumentCommentReply> DocumentCommentReplies => Set<DocumentCommentReply>();
 
     public DbSet<DocumentUserAccess> DocumentUserAccesses => Set<DocumentUserAccess>();
 

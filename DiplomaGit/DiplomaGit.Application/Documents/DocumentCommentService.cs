@@ -24,9 +24,44 @@ public sealed class DocumentCommentService(
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider) : IDocumentCommentService
 {
-    private const int MaximumSelectionLength = 300;
+    private const int MaximumSelectionLength = DocumentComment.MaximumSelectionLength;
     private const string ResolvedNotificationType = "DocumentCommentResolved";
     private const string DeletedUserDisplayName = "Удалённый пользователь";
+
+    public async Task<ErrorOr<CommentRepliesResponse>> ListRepliesAsync(Guid documentId, Guid commentId,
+        GetCommentRepliesRequest request, CancellationToken cancellationToken = default)
+    {
+        var access = await GetAccessAsync(documentId, cancellationToken);
+        if (access.IsError) return access.Errors;
+        if (!await CanViewAsync(access.Value, cancellationToken)) return DocumentErrors.NotFound;
+        if (await comments.GetAsync(documentId, commentId, false, cancellationToken) is null)
+            return DocumentCommentErrors.NotFound;
+        var rows = await comments.ListRepliesAsync(documentId, commentId, request.Page, request.PageSize, cancellationToken);
+        return new CommentRepliesResponse(rows.Take(request.PageSize).ToArray(), rows.Count > request.PageSize,
+            await CanCommentAsync(access.Value, cancellationToken));
+    }
+
+    public Task<ErrorOr<CommentReplyResponse>> ReplyAsync(Guid documentId, Guid commentId,
+        CreateCommentReplyRequest request, CancellationToken cancellationToken = default) =>
+        unitOfWork.ExecuteAsync<CommentReplyResponse>(async () =>
+        {
+            var access = await GetAccessAsync(documentId, cancellationToken);
+            if (access.IsError) return access.Errors;
+            if (!await CanViewAsync(access.Value, cancellationToken)) return DocumentErrors.NotFound;
+            if (!await CanCommentAsync(access.Value, cancellationToken)) return DocumentCommentErrors.Forbidden;
+            var root = await comments.GetAsync(documentId, commentId, true, cancellationToken);
+            if (root is null) return DocumentCommentErrors.NotFound;
+            var reply = await comments.FindReplyAsync(documentId, commentId, access.Value.UserId, request.RequestId, cancellationToken);
+            if (reply is null)
+            {
+                var now = timeProvider.GetUtcNow().UtcDateTime;
+                reply = DocumentCommentReply.Create(documentId, commentId, access.Value.UserId, request.RequestId, request.Text, now);
+                comments.AddReply(reply);
+                root.Reopen(now);
+            }
+            return new CommentReplyResponse(reply.Id, reply.AuthorUserId, access.Value.DisplayName,
+                reply.DeletedAtUtc is null ? reply.Text : string.Empty, reply.CreatedAtUtc, reply.DeletedAtUtc is not null);
+        }, cancellationToken);
 
     public async Task<ErrorOr<IReadOnlyCollection<DocumentCommentResponse>>> ListAsync(
         Guid documentId,
@@ -176,7 +211,7 @@ public sealed class DocumentCommentService(
 
         var comment = await comments.GetAsync(documentId, commentId, true, cancellationToken);
 
-        if (comment is null || comment.DeletedAtUtc is not null)
+        if (comment is null)
             return DocumentCommentErrors.NotFound;
 
         if (!await CanChangeStatusAsync(access.Value, comment, cancellationToken))
@@ -286,7 +321,12 @@ public sealed class DocumentCommentService(
     private async Task<bool> CanCommentAsync(CommentAccess access, CancellationToken cancellationToken)
     {
         if (access.Document.GroupId is not null)
-            return true;
+        {
+            var group = await groups.GetAsync(access.Document.GroupId.Value, access.UserId, false, cancellationToken);
+            return group is not null && group.Group.EnsureMember(access.UserId)
+                && (access.Document.CreatedByUserId == access.UserId || group.Group.EnsureCanManage(access.UserId)
+                    || IsReviewer(group.Group, access.UserId));
+        }
 
         return access.Document.CreatedByUserId == access.UserId
             || await documents.HasUserAccessAsync(

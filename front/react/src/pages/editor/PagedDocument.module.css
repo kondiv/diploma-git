@@ -7,7 +7,7 @@
 /* Размер и сдвиг каждого листа задаёт пагинатор: у секций может быть свой формат. */
 .sheet { position: absolute; background: white; box-shadow: 0 2px 8px #0002; }
 .pageGap { position: absolute; top: 100%; width: 100%; background: var(--surface-app, #f0f2ed); z-index: 1; pointer-events: none; }
-.pageLabel { position: absolute; right: 12px; top: 4px; font: 10px sans-serif; color: #888; }
+.pageLabel { position: absolute; right: 2px; bottom: calc(100% + 5px); z-index: 2; font: 10px var(--font-body, sans-serif); letter-spacing: .3px; color: #83907e; }
 .number { position: absolute; bottom: 10mm; width: 100%; text-align: center; font: 10pt 'Times New Roman', serif; color: #000; }
 .flow { position: relative; margin-left: calc((var(--strip-width, var(--page-width)) - var(--page-width)) / 2 + var(--left)); padding-top: var(--top); width: var(--content-width); display: flow-root; }
 .flow > div { display: flow-root; }
@@ -24,6 +24,12 @@
 .flow [data-editor-ui] input[type='checkbox'] { accent-color: var(--brand-primary, #287363); }
 .flow textarea { min-height: 1lh; padding: 0; overflow: hidden; background: transparent; }
 /* Таблицы в ячейках: активная ячейка, удаление рисунка, подписи групп кнопок. */
+/* Ручки изменения размеров таблицы: тонкие полосы на границах ячеек, подсвечиваются при наведении. */
+.flow td { position: relative; }
+.flow [data-col-resize], .flow [data-row-resize] { position: absolute; z-index: 3; background: transparent; transition: background .12s ease; }
+.flow [data-col-resize] { top: 0; right: -4px; width: 7px; height: 100%; cursor: col-resize; }
+.flow [data-row-resize] { left: 0; bottom: -4px; width: 100%; height: 7px; cursor: row-resize; }
+.flow [data-col-resize]:hover, .flow [data-row-resize]:hover { background: color-mix(in srgb, var(--brand-primary, #287363) 45%, transparent); }
 .flow td[data-active-cell] { outline: 2px solid color-mix(in srgb, var(--brand-primary, #287363) 45%, transparent); outline-offset: -2px; }
 .flow [data-cell-image-remove] { position: absolute; top: 2px; right: 2px; display: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: #263431cc; color: #fff; font: 14px/20px sans-serif; cursor: pointer; }
 .flow [data-cell-image]:hover [data-cell-image-remove], .flow [data-cell-image-remove]:focus-visible { display: block; }
