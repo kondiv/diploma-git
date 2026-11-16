@@ -1,4 +1,6 @@
 import { test } from 'node:test';
+import { currentPageSetup, listControls } from '../src/pages/editor/documentToolbarState';
+import type { DocumentBlock as ToolbarBlock } from '../src/demo/types';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -291,4 +293,29 @@ test('growing local paragraph immediately shifts later blocks without moving ear
   assert.deepEqual(previewOffsets(boxes, new Map([[0, 161]])), [100, 261, 329]);
   assert.deepEqual(previewOffsets(boxes, new Map([[0, 161], [1, 64]])), [100, 261, 361]);
   assert.deepEqual(previewOffsets(boxes, new Map()), [100, 132, 200]);
+});
+
+
+
+test('list controls respect server parent requirements and include bibliography', () => {
+  const item = (id: string, level: number, type: ToolbarBlock['type'] = 'numbered-list'): ToolbarBlock =>
+    ({ id, type, text: '', source: { type: 'NumberedList', text: '', listLevel: level } });
+  assert.deepEqual(listControls([item('a', 1)], 'a'), { canIndent: false, canOutdent: false });
+  assert.deepEqual(listControls([item('a', 1), item('b', 1)], 'b'), { canIndent: true, canOutdent: false });
+  assert.deepEqual(listControls([item('a', 1), item('b', 2)], 'b'), { canIndent: false, canOutdent: true });
+  assert.deepEqual(listControls([item('a', 9), item('b', 9)], 'b'), { canIndent: false, canOutdent: true });
+  assert.equal(listControls([item('a', 1, 'bibliography-item'), item('b', 1, 'bibliography-item')], 'b').canIndent, true);
+  assert.equal(listControls([item('a', 1, 'body'), item('b', 1)], 'b').canIndent, false);
+  assert.deepEqual(listControls([], null), { canIndent: false, canOutdent: false });
+});
+
+test('page controls inherit the nearest section without using a later section', () => {
+  const blocks: ToolbarBlock[] = [
+    { id: 'a', type: 'body', text: '', source: { type: 'Paragraph', text: '', pageSetup: { size: 'A3', orientation: 'Landscape' } } },
+    { id: 'b', type: 'body', text: '' },
+    { id: 'c', type: 'body', text: '', source: { type: 'Paragraph', text: '', pageSetup: { size: 'A4', orientation: 'Portrait' } } },
+  ];
+  assert.deepEqual(currentPageSetup(blocks, 'b', null), { size: 'A3', orientation: 'Landscape' });
+  assert.deepEqual(currentPageSetup(blocks, 'c', null), { size: 'A4', orientation: 'Portrait' });
+  assert.deepEqual(currentPageSetup([], null, null), { size: 'A4', orientation: 'Portrait' });
 });

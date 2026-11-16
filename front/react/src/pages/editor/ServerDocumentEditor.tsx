@@ -41,6 +41,7 @@ import type { ServerBlock } from '../../api/documents';
 import { DocumentHeaderActions } from './DocumentHeaderActions';
 import type { SaveStatus } from './SaveStatus';
 import { DocumentToolbar } from './DocumentToolbar';
+import { currentPageSetup, listControls } from './documentToolbarState';
 import { BlockPropertiesPanel } from './BlockPropertiesPanel';
 import {
   anchorComment,
@@ -553,6 +554,9 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         onSetType={setActiveType}
         onToggleBold={() => controllerRef.current?.toggleBold?.()}
         activeChecked={activeBlock?.source?.checked}
+        activeAlignment={activeBlock?.source?.alignment}
+        {...listControls(blocks, activeBlockId)}
+        effectivePageSetup={currentPageSetup(blocks, activeBlockId, assignedStyle)}
         onCommand={action => {
           if (!activeBlock) return;
           if (action === 'PickSource') {

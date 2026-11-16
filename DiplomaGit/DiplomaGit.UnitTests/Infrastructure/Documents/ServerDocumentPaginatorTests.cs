@@ -15,6 +15,52 @@ public sealed class ServerDocumentPaginatorTests
     private readonly OfficeImoDocumentContentCodec codec = new();
 
     [Theory]
+    [InlineData(TextAlignment.Left)]
+    [InlineData(TextAlignment.Center)]
+    [InlineData(TextAlignment.Right)]
+    [InlineData(TextAlignment.Justify)]
+    public void ManualAlignmentUsesFullContentWidth(TextAlignment alignment)
+    {
+        var paragraph = Text("Выравнивание от полей страницы") with
+        {
+            Alignment = alignment,
+            Formatting = ParagraphStyleDefinition.Body() with
+            {
+                FirstLineIndentMm = 12.5m, LeftIndentMm = 8, RightIndentMm = 4
+            }
+        };
+        var layout = paginator.Calculate(Content(paragraph), Profile(160, 297));
+        var block = Assert.Single(layout.Blocks);
+        Assert.Equal(alignment, block.Paragraph!.Alignment);
+        Assert.Equal(0, block.Paragraph.FirstLineIndentMm);
+        Assert.Equal(0, block.Paragraph.LeftIndentMm);
+        Assert.Equal(0, block.Paragraph.RightIndentMm);
+        Assert.Equal(layout.PageWidthMm - layout.MarginLeftMm - layout.MarginRightMm, block.WidthMm, 5);
+        var html = DiplomaGit.Application.Documents.DocumentEditorProjection.Render(Content(paragraph), layout);
+        Assert.Contains("text-indent:0mm", html);
+        Assert.Contains($"text-align:{alignment.ToString().ToLowerInvariant()}", html);
+    }
+
+
+    [Fact]
+    public void ParagraphWithoutManualAlignmentKeepsProfileIndents()
+    {
+        var paragraph = Text("Обычный абзац") with
+        {
+            Formatting = ParagraphStyleDefinition.Body() with
+            {
+                Alignment = TextAlignment.Justify,
+                FirstLineIndentMm = 12.5m, LeftIndentMm = 8, RightIndentMm = 4
+            }
+        };
+        var layout = paginator.Calculate(Content(paragraph), Profile(160, 297));
+        var block = Assert.Single(layout.Blocks);
+        Assert.Equal(12.5m, block.Paragraph!.FirstLineIndentMm);
+        Assert.Equal(8, block.Paragraph.LeftIndentMm);
+        Assert.Equal(4, block.Paragraph.RightIndentMm);
+    }
+
+    [Theory]
     [InlineData(PageSize.A4, PageOrientation.Portrait, 210, 297)]
     [InlineData(PageSize.A4, PageOrientation.Landscape, 297, 210)]
     [InlineData(PageSize.A3, PageOrientation.Portrait, 297, 420)]
@@ -491,6 +537,29 @@ public sealed class ServerDocumentPaginatorTests
         Assert.False(reopened.IsError);
         Assert.Equal(text, Assert.Single(reopened.Value.Blocks, block => block.Table is not null).Table!.Rows[0][0]);
         Assert.True(codec.Import(written.Value).Value.IsNative);
+    }
+
+    [Fact]
+    public void RepeatedHeaderFillsReservedSpaceBelowContinuationCaption()
+    {
+        var table = Table(30) with { Caption = "Проверка шапки", CaptionPrefix = "Таблица 1.1" };
+        table = table with { Table = table.Table! with { HeaderRow = true } };
+        var content = Content(table);
+        var style = Profile(160, 110);
+        var layout = paginator.Calculate(content, style);
+        var plan = Assert.Single(layout.Blocks);
+        Assert.NotEmpty(plan.TableContinuations);
+        var html = DiplomaGit.Application.Documents.DocumentEditorProjection.Render(content, layout, style);
+        Assert.Contains("data-repeated-header", html);
+        var repeated = plan.Rows.Where(row => row.RepeatedHeaderTopMm is not null).ToArray();
+        Assert.Equal(plan.TableContinuations.Count, repeated.Length);
+        foreach (var row in repeated)
+        {
+            var caption = Assert.Single(plan.TableContinuations, value => value.PageIndex == row.PageIndex);
+            Assert.Equal(caption.TopMm + caption.HeightMm, row.RepeatedHeaderTopMm!.Value, 5);
+            Assert.Equal(row.RepeatedHeaderTopMm.Value + plan.Rows[0].HeightMm, row.TopMm, 5);
+        }
+        Assert.DoesNotContain("box-shadow:0 0 0 1px", html);
     }
 
     private static DocumentStyleDefinition Profile(decimal width, decimal height)

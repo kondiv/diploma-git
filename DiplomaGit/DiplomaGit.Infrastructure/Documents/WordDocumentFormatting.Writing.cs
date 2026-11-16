@@ -31,7 +31,6 @@ internal static partial class WordDocumentFormatting
             var styleId = EnsureParagraphStyle(definitions, properties, block, headingLevel);
 
             ApplyParagraph(properties, blockStyle.Paragraph);
-            ApplyManualAlignment(paragraph, block);
             if (headingLevel >= 0 || block.Type == DocumentBlockType.StructuralHeading)
             {
                 properties.Element(W + "numPr")?.Remove();
@@ -67,6 +66,8 @@ internal static partial class WordDocumentFormatting
             else previousList = string.Empty;
 
             WriteHeadingNumber(block, properties, blockStyle.Paragraph, style.Rules.HeadingNumbering, headingCounters);
+            // List and heading properties must not restore indents after manual alignment.
+            ApplyManualAlignment(paragraph, block);
         }
 
         return nextNumberingId;

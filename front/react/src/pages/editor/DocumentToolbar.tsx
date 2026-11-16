@@ -18,6 +18,7 @@ import {
 import { BLOCK_LABELS } from '../../demo/styleDefaults';
 import type { BlockType } from '../../demo/types';
 import { SERVER_BLOCK_TYPES } from '../../documents/serverModel';
+import { ParagraphAlignmentIcon, ListIndentIcon } from './ParagraphToolbarIcons';
 import { StyleCombobox } from './StyleCombobox';
 import styles from './ServerEditorPage.module.css';
 
@@ -30,7 +31,7 @@ interface DocumentToolbarProps {
   styleLinkState: { returnTo: string };
   availableStyles?: DocumentStyle[];
   hasStylesError: boolean;
-  /** Ссылка, закладка и параметры списка выбранного абзаца; `null` — курсор не в текстовом абзаце. */
+  /** Свойства абзаца, ссылка и нумерация списка выбранного абзаца; `null` — курсор не в текстовом абзаце. */
   blockProperties: ReactNode;
   onReloadStyles: () => void;
   onApplyStyle: (id: string) => void;
@@ -38,6 +39,10 @@ interface DocumentToolbarProps {
   onToggleBold: () => void;
   onCommand: (action: string) => void;
   activeChecked?: boolean | null;
+  activeAlignment?: TextAlignment | null;
+  canIndent: boolean;
+  canOutdent: boolean;
+  effectivePageSetup: DocumentPageSetup;
   onSetAlignment: (alignment: TextAlignment) => void;
   onInsertImage: (file: File) => void;
   onCreateTable: () => void;
@@ -66,10 +71,9 @@ const keepFocus = (event: { preventDefault: () => void }) => event.preventDefaul
 export function DocumentToolbar({
   readOnly, activeType, assignedStyle, styleHref, styleLinkState, availableStyles, hasStylesError, blockProperties, onReloadStyles,
   onApplyStyle, onSetType, onToggleBold, onSetAlignment, onInsertImage, onCreateTable, onInsertObject, onUpdateContents,
-  pageSetup, onSetPageSetup, onCommand, activeChecked,
+  pageSetup, onSetPageSetup, onCommand, activeChecked, activeAlignment, canIndent, canOutdent, effectivePageSetup,
 }: DocumentToolbarProps) {
   const { open: pageOpen, toggle: togglePage, close: closePage, ref: pageRef } = usePopover();
-  const pageSize = assignedStyle?.definition.layout.page.size === 'A3' ? 'A3' : 'A4';
   const { open: moreOpen, toggle: toggleMore, close: closeMore, ref: moreRef } = usePopover();
   const { open: propertiesOpen, toggle: toggleProperties, ref: propertiesRef } = usePopover();
   const imageInput = useRef<HTMLInputElement>(null);
@@ -146,17 +150,18 @@ export function DocumentToolbar({
       </div>
 
       <div className={styles.toolGroup} role="group" aria-label="Выравнивание">
-        <select aria-label="Выравнивание абзаца" disabled={readOnly || !activeType} defaultValue=""
-          onChange={event => {
-            onSetAlignment(event.target.value as TextAlignment);
-            event.target.value = '';
-          }}>
-          <option value="" disabled>Выравнивание</option>
-          <option value="Left">Слева</option>
-          <option value="Center">По центру</option>
-          <option value="Right">Справа</option>
-          <option value="Justify">По ширине</option>
-        </select>
+        {([
+          ['Left', 'По левому краю'], ['Center', 'По центру'],
+          ['Right', 'По правому краю'], ['Justify', 'По ширине'],
+        ] as const).map(([alignment, label]) => (
+          <button key={alignment} type="button"
+            className={activeAlignment === alignment ? styles.toolActive : styles.tool}
+            disabled={readOnly || !activeType || activeType === 'page-break' || activeType === 'table-of-contents'}
+            aria-label={label} title={label} aria-pressed={activeAlignment === alignment}
+            onMouseDown={keepFocus} onClick={() => onSetAlignment(alignment)}>
+            <ParagraphAlignmentIcon alignment={alignment} />
+          </button>
+        ))}
       </div>
 
       <div className={styles.toolGroup} role="group" aria-label="Списки">
@@ -165,19 +170,21 @@ export function DocumentToolbar({
         {typeButton('lettered-list', BLOCK_LABELS['lettered-list'], <span className={styles.toolGlyph}>а)</span>)}
         {typeButton('bibliography-item', BLOCK_LABELS['bibliography-item'], <BookmarkIcon size={16} stroke="currentColor" />)}
         <button type="button" className={activeChecked != null ? styles.toolActive : styles.tool}
-          disabled={readOnly || !activeType} aria-label="Контрольный список" aria-pressed={activeChecked != null}
+          disabled={readOnly || !activeType || activeType === 'table' || activeType === 'image' || activeType === 'page-break' || activeType === 'table-of-contents'} title="Контрольный список" aria-label="Контрольный список" aria-pressed={activeChecked != null}
           onMouseDown={keepFocus} onClick={() => onCommand('ToggleChecklist')}>☐</button>
         {activeChecked != null && (
           <button type="button" className={styles.tool} disabled={readOnly}
             aria-label={activeChecked ? 'Снять отметку' : 'Отметить выполненным'}
             onMouseDown={keepFocus} onClick={() => onCommand('ToggleChecked')}>✓</button>
         )}
-        <button type="button" className={styles.tool} disabled={readOnly || !activeType?.endsWith('-list')}
-          aria-label="Повысить уровень списка" title="Повысить уровень списка (Shift+Tab)"
-          onMouseDown={keepFocus} onClick={() => onCommand('Outdent')}>←</button>
-        <button type="button" className={styles.tool} disabled={readOnly || !activeType?.endsWith('-list')}
-          aria-label="Создать подпункт" title="Создать подпункт (Tab)"
-          onMouseDown={keepFocus} onClick={() => onCommand('Indent')}>→</button>
+        <button type="button" className={styles.tool} disabled={readOnly || !canOutdent}
+          aria-label="Уменьшить вложенность списка"
+          title={canOutdent ? 'Уменьшить вложенность списка (Shift+Tab)' : 'Выберите пункт списка с уровнем выше 1'}
+          onMouseDown={keepFocus} onClick={() => onCommand('Outdent')}><ListIndentIcon direction="outdent" /></button>
+        <button type="button" className={styles.tool} disabled={readOnly || !canIndent}
+          aria-label="Увеличить вложенность списка"
+          title={canIndent ? 'Сделать подпунктом предыдущего пункта (Tab)' : 'Нужен предыдущий пункт списка; максимальный уровень — 9'}
+          onMouseDown={keepFocus} onClick={() => onCommand('Indent')}><ListIndentIcon direction="indent" /></button>
       </div>
 
       <div className={styles.toolGroup} role="group" aria-label="Вставка">
@@ -197,8 +204,8 @@ export function DocumentToolbar({
         <div className={styles.menuWrap} ref={pageRef}>
           <button type="button" className={pageOpen || pageSetup ? styles.toolActive : styles.tool}
             disabled={readOnly || pageSetup === undefined} aria-haspopup="menu" aria-expanded={pageOpen}
-            aria-label="Ориентация страницы"
-            title={pageSetup === undefined ? 'Поставьте курсор в абзац, с которого сменится ориентация' : 'Ориентация страницы'}
+            aria-label="Формат и ориентация страницы"
+            title={pageSetup === undefined ? 'Поставьте курсор в абзац, с которого сменится ориентация' : 'Формат и ориентация страницы'}
             onMouseDown={keepFocus} onClick={togglePage}>
             <OrientationIcon size={17} stroke="currentColor" /> <ChevronDownIcon size={13} stroke="currentColor" />
           </button>
@@ -206,24 +213,24 @@ export function DocumentToolbar({
             <div className={styles.menu} role="menu">
               <span className={styles.menuHint}>С этого абзаца — новый лист:</span>
               {(['A4', 'A3'] as const).map(size => (
-                <button key={size} type="button" role="menuitem" className={styles.menuItem}
+                <button key={size} type="button" role="menuitem" className={effectivePageSetup.size === size ? styles.menuItemActive : styles.menuItem}
                   onMouseDown={keepFocus}
-                  onClick={() => { onSetPageSetup({ size, orientation: pageSetup?.orientation ?? 'Portrait' }); closePage(); }}>
+                  onClick={() => { onSetPageSetup({ size, orientation: effectivePageSetup.orientation }); closePage(); }}>
                   Формат {size}
                 </button>
               ))}
               {(['Portrait', 'Landscape'] as const).map((orientation) => (
                 <button key={orientation} type="button" role="menuitem"
-                  className={pageSetup?.orientation === orientation ? styles.menuItemActive : styles.menuItem}
+                  className={effectivePageSetup.orientation === orientation ? styles.menuItemActive : styles.menuItem}
                   onMouseDown={keepFocus}
-                  onClick={() => { onSetPageSetup({ size: pageSetup?.size ?? pageSize, orientation }); closePage(); }}>
+                  onClick={() => { onSetPageSetup({ size: effectivePageSetup.size, orientation }); closePage(); }}>
                   {orientation === 'Portrait' ? 'Книжная' : 'Альбомная'}
                 </button>
               ))}
               {pageSetup && (
                 <button type="button" role="menuitem" className={styles.menuItem} onMouseDown={keepFocus}
                   onClick={() => { onSetPageSetup(null); closePage(); }}>
-                  Убрать смену ориентации
+                  Наследовать параметры предыдущей секции
                 </button>
               )}
             </div>
@@ -232,13 +239,13 @@ export function DocumentToolbar({
         <div className={styles.menuWrap} ref={propertiesRef}>
           <button type="button" className={propertiesOpen ? styles.toolActive : styles.tool}
             disabled={readOnly || !blockProperties} aria-haspopup="dialog" aria-expanded={propertiesOpen}
-            aria-label="Ссылка, закладка и параметры списка"
-            title={blockProperties ? 'Ссылка, закладка и параметры списка' : 'Поставьте курсор в абзац'}
+            aria-label="Свойства абзаца, ссылка и нумерация списка"
+            title={blockProperties ? 'Свойства абзаца, ссылка и нумерация списка' : 'Поставьте курсор в абзац'}
             onMouseDown={keepFocus} onClick={toggleProperties}>
             <LinkIcon size={16} stroke="currentColor" /> <ChevronDownIcon size={13} stroke="currentColor" />
           </button>
           {propertiesOpen && blockProperties && (
-            <div className={styles.menuPanel} role="dialog" aria-label="Ссылка и параметры абзаца">{blockProperties}</div>
+            <div className={styles.menuPanel} role="dialog" aria-label="Свойства абзаца">{blockProperties}</div>
           )}
         </div>
       </div>
@@ -250,8 +257,8 @@ export function DocumentToolbar({
           <button type="button" className={styles.tool} onClick={onReloadStyles}>Повторить загрузку стилей</button>
         )}
         {styleHref && (
-          <Link className={styles.tool} to={styleHref} state={styleLinkState} title="Колонтитулы и номера страниц"
-            aria-label="Колонтитулы и номера страниц">
+          <Link className={styles.tool} to={styleHref} state={styleLinkState} title="Настройки стиля: шрифты, поля, интервалы, колонтитулы и номера страниц"
+            aria-label="Настройки стиля документа">
             <SettingsIcon size={16} stroke="currentColor" />
           </Link>
         )}

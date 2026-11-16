@@ -55,6 +55,7 @@ internal sealed class ImportedDocxPackage : IDisposable
             WordDocumentFormatting.RestoreTableContinuations(Document);
 
             ValidateMainPart();
+            ImportedTableContinuations.Restore(Document);
         }
         catch
         {

@@ -35,7 +35,7 @@ public static class DocumentEditorProjection
             html.Append(CultureInfo.InvariantCulture, $"<!--editor-fragment:page:{page}-->");
             html.Append(CultureInfo.InvariantCulture,
                 $"<div aria-label='Страница {page + 1}' style='position:absolute;left:0;top:{N(pageTops[page])}px;width:{Mm(pages[page].WidthMm)};"
-                + $"height:{Mm(pages[page].HeightMm)};background:white;box-shadow:0 0 0 1px #d3d6db;pointer-events:none'>");
+                + $"height:{Mm(pages[page].HeightMm)};background:white;border-inline:1px solid #d3d6db;pointer-events:none'>");
             RunningContent(html, page + 1, definition ?? DocumentStyleDefinition.Gost7322017());
             html.Append("</div><!--/editor-fragment-->");
         }
@@ -129,7 +129,7 @@ public static class DocumentEditorProjection
                         }
                 }
                 if (block.Type == DocumentBlockType.PageBreak)
-                    html.Append("<span class='document-page-break' aria-label='Разрыв страницы' style='display:block;height:1px'></span>");
+                    html.Append("<span aria-label='Разрыв страницы' hidden></span>");
                 
                 if (!block.IsReadOnly)
                 {
@@ -258,64 +258,86 @@ public static class DocumentEditorProjection
         }
         foreach (var row in layout.Rows)
         {
-            var left = 0d;
-            foreach (var cell in row.Cells)
+            if (row.RepeatedHeaderTopMm is { } headerTop)
             {
-                var width = layout.WidthMm * (double)(table.ColumnWidthsPercent?[cell.ColumnIndex] ?? 100m / table.Rows[row.RowIndex].Count) / 100;
-                var text = table.Rows[row.RowIndex][cell.ColumnIndex];
-                var paragraph = cell.Paragraph ?? ParagraphStyleDefinition.Body();
-                html.Append(CultureInfo.InvariantCulture,
-                    $"<div role='cell' style='position:absolute;left:{Mm(left)};top:{N(y(row.PageIndex, row.TopMm) - top)}px;"
-                    + $"width:{Mm(width)};height:{Mm(row.HeightMm)};border:1px solid;box-sizing:border-box;{H(Font(paragraph))}'>");
-                html.Append(CultureInfo.InvariantCulture,
-                    $"<div contenteditable='{(!readOnly).ToString().ToLowerInvariant()}' data-readonly='{readOnly.ToString().ToLowerInvariant()}' "
-                    + $"data-cell data-table-path='' data-block-id='{blockId}' data-row='{row.RowIndex}' data-column='{cell.ColumnIndex}' style='position:relative;"
-                    + $"height:100%'>");
-                foreach (var line in cell.Lines)
+                var header = layout.Rows[0];
+                var headerCells = header.Cells.Select(cell => cell with
                 {
-                    var end = Math.Min(text.Length, line.Offset + line.Length);
-                    html.Append(CultureInfo.InvariantCulture,
-                        $"<span data-line data-offset='{line.Offset}' style='position:absolute;white-space:pre;left:1mm;right:1mm;"
-                        + $"top:{N(y(line.PageIndex, line.TopMm) - y(row.PageIndex, row.TopMm))}px;line-height:{Mm(line.HeightMm)};"
-                        + $"text-align:{paragraph.Alignment.ToString().ToLowerInvariant()}'>{H(text[line.Offset..end])}");
-                    if (line.Length == 0) html.Append("<br>");
-                    html.Append("</span>");
-                }
-                html.Append("</div>");
-                if (!readOnly)
+                    Lines = cell.Lines.Select(line => line with
+                    {
+                        PageIndex = row.PageIndex, TopMm = headerTop + line.TopMm - header.TopMm
+                    }).ToArray()
+                }).ToArray();
+                TableRow(html, table, blockId, true, layout, header with
                 {
-                    html.Append(CultureInfo.InvariantCulture,
-                        $"<details data-cell-controls style='position:absolute;right:0;top:0;z-index:4;font:11px Arial'>"
-                        + $"<summary aria-label='Параметры ячейки {row.RowIndex + 1}:{cell.ColumnIndex + 1}'>⋮</summary>"
-                        + $"<div style='background:white;padding:6px;min-width:160px'>");
-                    foreach (var (action, label) in new[] { ("AddNestedTable", "Вложенная таблица"), ("RemoveNestedTable", "Убрать вложенную таблицу") })
-                        html.Append(CultureInfo.InvariantCulture,
-                            $"<button type='button' data-edit-action='{action}' data-block-id='{blockId}' "
-                            + $"data-row='{row.RowIndex}' data-column='{cell.ColumnIndex}'>{label}</button>");
-                    html.Append(CultureInfo.InvariantCulture,
-                        $"<label>Ширина столбца, %<input type='number' data-edit-field='SetColumnWidth' data-block-id='{blockId}' "
-                        + $"data-column='{cell.ColumnIndex}' value='{N(width / layout.WidthMm * 100)}'></label>"
-                        + $"<label>Высота строки, мм<input type='number' data-edit-field='SetRowHeight' data-block-id='{blockId}' "
-                        + $"data-row='{row.RowIndex}' value='{N((double)(table.RowHeightsMm?[row.RowIndex] ?? 0))}'></label>"
-                        + $"<label>Изображение в ячейке<input type='file' accept='image/png,image/jpeg' data-cell-image data-block-id='{blockId}' "
-                        + $"data-row='{row.RowIndex}' data-column='{cell.ColumnIndex}'></label></div></details>");
-                }
-                var embedded = table.CellContents?.ElementAtOrDefault(row.RowIndex)?.ElementAtOrDefault(cell.ColumnIndex);
-                if (embedded is not null)
-                {
-                    var last = cell.Lines.Count == 0 ? null : cell.Lines[^1];
-                    var afterText = last is null ? 0 : y(last.PageIndex, last.TopMm + last.HeightMm) - y(row.PageIndex, row.TopMm);
-                    html.Append(CultureInfo.InvariantCulture, $"<div style='position:absolute;top:{N(afterText)}px;width:100%'>");
-                    if (embedded.NestedTable is { } nested) Table(html, nested, blockId, readOnly, row.RowIndex + ":" + cell.ColumnIndex);
-                    foreach (var image in embedded.Images)
-                        html.Append(CultureInfo.InvariantCulture,
-                            $"<img alt='{H(image.AltText)}' src='data:{H(image.ContentType)};base64,{H(image.DataBase64)}' style='display:block;"
-                            + $"width:{Mm((double)image.WidthMm)};max-width:100%;height:auto'>");
-                    html.Append("</div>");
-                }
-                html.Append("</div>");
-                left += width;
+                    PageIndex = row.PageIndex, EndPageIndex = row.PageIndex,
+                    TopMm = headerTop, Cells = headerCells, RepeatedHeaderTopMm = null
+                }, top, y, repeated: true);
             }
+            TableRow(html, table, blockId, readOnly, layout, row, top, y);
+        }
+    }
+
+    private static void TableRow(StringBuilder html, DocumentTable table, Guid? blockId, bool readOnly,
+        DocumentBlockLayout layout, DocumentTableRowLayout row, double top, Func<int, double, double> y, bool repeated = false)
+    {
+        var left = 0d;
+        foreach (var cell in row.Cells)
+        {
+            var width = layout.WidthMm * (double)(table.ColumnWidthsPercent?[cell.ColumnIndex] ?? 100m / table.Rows[row.RowIndex].Count) / 100;
+            var text = table.Rows[row.RowIndex][cell.ColumnIndex];
+            var paragraph = cell.Paragraph ?? ParagraphStyleDefinition.Body();
+            html.Append(CultureInfo.InvariantCulture,
+                $"<div role='cell' style='position:absolute;left:{Mm(left)};top:{N(y(row.PageIndex, row.TopMm) - top)}px;"
+                + $"width:{Mm(width)};height:{Mm(row.HeightMm)};border:1px solid;box-sizing:border-box;{H(Font(paragraph))}'>");
+            html.Append(CultureInfo.InvariantCulture,
+                $"<div contenteditable='{(!readOnly).ToString().ToLowerInvariant()}' data-readonly='{readOnly.ToString().ToLowerInvariant()}' "
+                + $"data-cell data-table-path='' data-block-id='{blockId}' data-row='{row.RowIndex}' data-column='{cell.ColumnIndex}' style='position:relative;"
+                + $"height:100%' {(repeated ? "data-repeated-header" : "")}>");
+            foreach (var line in cell.Lines)
+            {
+                var end = Math.Min(text.Length, line.Offset + line.Length);
+                html.Append(CultureInfo.InvariantCulture,
+                    $"<span data-line data-offset='{line.Offset}' style='position:absolute;white-space:pre;left:1mm;right:1mm;"
+                    + $"top:{N(y(line.PageIndex, line.TopMm) - y(row.PageIndex, row.TopMm))}px;line-height:{Mm(line.HeightMm)};"
+                    + $"text-align:{paragraph.Alignment.ToString().ToLowerInvariant()}'>{H(text[line.Offset..end])}");
+                if (line.Length == 0) html.Append("<br>");
+                html.Append("</span>");
+            }
+            html.Append("</div>");
+            if (!readOnly)
+            {
+                html.Append(CultureInfo.InvariantCulture,
+                    $"<details data-cell-controls style='position:absolute;right:0;top:0;z-index:4;font:11px Arial'>"
+                    + $"<summary aria-label='Параметры ячейки {row.RowIndex + 1}:{cell.ColumnIndex + 1}'>⋮</summary>"
+                    + $"<div style='background:white;padding:6px;min-width:160px'>");
+                foreach (var (action, label) in new[] { ("AddNestedTable", "Вложенная таблица"), ("RemoveNestedTable", "Убрать вложенную таблицу") })
+                    html.Append(CultureInfo.InvariantCulture,
+                        $"<button type='button' data-edit-action='{action}' data-block-id='{blockId}' "
+                        + $"data-row='{row.RowIndex}' data-column='{cell.ColumnIndex}'>{label}</button>");
+                html.Append(CultureInfo.InvariantCulture,
+                    $"<label>Ширина столбца, %<input type='number' data-edit-field='SetColumnWidth' data-block-id='{blockId}' "
+                    + $"data-column='{cell.ColumnIndex}' value='{N(width / layout.WidthMm * 100)}'></label>"
+                    + $"<label>Высота строки, мм<input type='number' data-edit-field='SetRowHeight' data-block-id='{blockId}' "
+                    + $"data-row='{row.RowIndex}' value='{N((double)(table.RowHeightsMm?[row.RowIndex] ?? 0))}'></label>"
+                    + $"<label>Изображение в ячейке<input type='file' accept='image/png,image/jpeg' data-cell-image data-block-id='{blockId}' "
+                    + $"data-row='{row.RowIndex}' data-column='{cell.ColumnIndex}'></label></div></details>");
+            }
+            var embedded = table.CellContents?.ElementAtOrDefault(row.RowIndex)?.ElementAtOrDefault(cell.ColumnIndex);
+            if (embedded is not null)
+            {
+                var last = cell.Lines.Count == 0 ? null : cell.Lines[^1];
+                var afterText = last is null ? 0 : y(last.PageIndex, last.TopMm + last.HeightMm) - y(row.PageIndex, row.TopMm);
+                html.Append(CultureInfo.InvariantCulture, $"<div style='position:absolute;top:{N(afterText)}px;width:100%'>");
+                if (embedded.NestedTable is { } nested) Table(html, nested, blockId, readOnly, row.RowIndex + ":" + cell.ColumnIndex);
+                foreach (var image in embedded.Images)
+                    html.Append(CultureInfo.InvariantCulture,
+                        $"<img alt='{H(image.AltText)}' src='data:{H(image.ContentType)};base64,{H(image.DataBase64)}' style='display:block;"
+                        + $"width:{Mm((double)image.WidthMm)};max-width:100%;height:auto'>");
+                html.Append("</div>");
+            }
+            html.Append("</div>");
+            left += width;
         }
     }
 

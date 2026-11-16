@@ -157,19 +157,23 @@ public sealed class DocxImportTests
             block => block.BlockId == split.Value.FocusBlockId && block.Text == "Новая строка");
     }
 
-    [Fact]
-    public void ManualCenterInImportedDocumentClearsRedLineAndSideIndents()
+    [Theory]
+    [InlineData(TextAlignment.Left)]
+    [InlineData(TextAlignment.Center)]
+    [InlineData(TextAlignment.Right)]
+    [InlineData(TextAlignment.Justify)]
+    public void ManualAlignmentInImportedDocumentClearsRedLineAndSideIndents(TextAlignment alignment)
     {
         var imported = codec.Import(ExternalDocxFixture.Create()).Value;
         var content = codec.Read(imported.Content).Value;
         var target = content.Blocks.First(block => block.Type == DocumentBlockType.Paragraph && !block.IsReadOnly);
         var saved = codec.UpdateImported(imported.Content, content with
         {
-            Blocks = content.Blocks.Select(block => block == target ? block with { Alignment = TextAlignment.Center } : block).ToArray()
+            Blocks = content.Blocks.Select(block => block == target ? block with { Alignment = alignment } : block).ToArray()
         });
         Assert.False(saved.IsError);
         var paragraph = codec.Read(saved.Value).Value.Blocks.First(block => block.SourceId == target.SourceId);
-        Assert.Equal(TextAlignment.Center, paragraph.Formatting!.Alignment);
+        Assert.Equal(alignment, paragraph.Formatting!.Alignment);
         Assert.Equal(0, paragraph.Formatting.FirstLineIndentMm);
         Assert.Equal(0, paragraph.Formatting.LeftIndentMm);
         Assert.Equal(0, paragraph.Formatting.RightIndentMm);

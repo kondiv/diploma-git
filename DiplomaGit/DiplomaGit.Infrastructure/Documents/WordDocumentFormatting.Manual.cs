@@ -1,4 +1,4 @@
-﻿using System.Xml.Linq;
+using System.Xml.Linq;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Domain.Documents;
 
@@ -54,7 +54,7 @@ internal static partial class WordDocumentFormatting
             element.AddFirst(properties);
         }
         Set(properties, "jc", alignment == TextAlignment.Justify ? "both" : alignment.ToString().ToLowerInvariant());
-        if (name == "pPr" && alignment is TextAlignment.Center or TextAlignment.Right)
+        if (name == "pPr")
         {
             var indentation = properties.Element(W + "ind");
             if (indentation is null)
@@ -70,6 +70,9 @@ internal static partial class WordDocumentFormatting
             indentation.Attribute(W + "rightChars")?.Remove();
             indentation.SetAttributeValue(W + "left", 0);
             indentation.SetAttributeValue(W + "right", 0);
+            // Logical indents take precedence over left/right in modern Word documents.
+            indentation.SetAttributeValue(W + "start", 0);
+            indentation.SetAttributeValue(W + "end", 0);
         }
     }
 }

@@ -349,7 +349,7 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
                 FirstLineIndentMm = -list.HangingIndentMm
             };
         }
-        if (paragraph.Alignment is TextAlignment.Center or TextAlignment.Right)
+        if (block.Alignment is not null || paragraph.Alignment is TextAlignment.Center or TextAlignment.Right)
         {
             paragraph = paragraph with { FirstLineIndentMm = 0, LeftIndentMm = 0, RightIndentMm = 0 };
         }
@@ -373,7 +373,11 @@ public sealed class ServerDocumentPaginator : IDocumentPaginator
                         && table.CellFormatting[row] is { } formats && column < formats.Count
                         ? formats[column] : null;
                     var cellStyle = imported ?? style.BlockStyles.Get(kind).Paragraph;
-                    if (block.Alignment is { } cellAlignment) cellStyle = cellStyle with { Alignment = cellAlignment };
+                    if (block.Alignment is { } cellAlignment)
+                        cellStyle = cellStyle with
+                        {
+                            Alignment = cellAlignment, FirstLineIndentMm = 0, LeftIndentMm = 0, RightIndentMm = 0
+                        };
                     var columnWidth = tableWidth * (double)(table.ColumnWidthsPercent?[column] ?? 100m / table.Rows[row].Count) / 100;
                     var contentWidth = (double)TableCellGeometry.ContentWidthMm((decimal)columnWidth, settings);
                     var cellWidth = Math.Max(0.1, contentWidth - (double)(cellStyle.LeftIndentMm + cellStyle.RightIndentMm));

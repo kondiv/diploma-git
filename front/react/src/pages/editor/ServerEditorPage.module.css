@@ -43,7 +43,7 @@
 .menuWrap { position: relative; }
 .menu, .menuPanel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; background: var(--surface-white, #fff); border: 1px solid var(--border-light); border-radius: var(--radius-lg); box-shadow: 0 18px 40px #20372a24; animation: menu-in .16s ease-out; }
 .menu { min-width: 210px; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
-.menuPanel { width: 320px; padding: 16px; }
+.menuPanel { width: min(360px, calc(100vw - 32px)); max-height: min(650px, 70vh); overflow-y: auto; padding: 16px; }
 .menuEnd { left: auto; right: 0; }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } }
 .menuItem, .menuItemActive { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 6px; background: none; color: #41534a; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
@@ -52,8 +52,9 @@
 .properties { display: flex; flex-direction: column; gap: 14px; }
 .propertiesActions { display: flex; gap: 8px; flex-wrap: wrap; }
 .propertiesRow { display: flex; align-items: flex-end; gap: 10px; }
-.propertiesRow > :first-child { width: 110px; }
+.propertiesRow > * { flex: 1; min-width: 0; }
 .tool, .toolActive { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 30px; height: 30px; padding: 0 6px; border: 0; border-radius: 5px; background: none; font: inherit; font-size: 12px; color: #5e7464; white-space: nowrap; cursor: pointer; }
+.tool:focus-visible, .toolActive:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
 .tool:hover { background: #f0f4ec; }
 .toolActive { background: #e9f2e5; color: #287363; }
 .tool:disabled, .toolActive:disabled { opacity: .45; cursor: not-allowed; }

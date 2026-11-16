@@ -35,12 +35,11 @@ public sealed class ManualFormattingTests
         Assert.Empty(new OpenXmlValidator(DocumentFormat.OpenXml.FileFormatVersions.Office2013).Validate(package));
         var justification = package.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.Justification>().First();
         Assert.Equal(alignment == TextAlignment.Justify ? "both" : alignment.ToString().ToLowerInvariant(), justification.Val!.InnerText);
-        if (alignment is TextAlignment.Center or TextAlignment.Right)
-        {
-            var indentation = package.MainDocumentPart.Document.Descendants<DocumentFormat.OpenXml.Wordprocessing.Indentation>().First();
-            Assert.Equal("0", indentation.FirstLine!.Value);
-            Assert.Null(indentation.Hanging);
-        }
+        var indentation = package.MainDocumentPart.Document.Descendants<DocumentFormat.OpenXml.Wordprocessing.Indentation>().First();
+        Assert.Equal("0", indentation.FirstLine!.Value);
+        Assert.Null(indentation.Hanging);
+        Assert.Equal("0", (indentation.Start ?? indentation.Left)!.Value);
+        Assert.Equal("0", (indentation.End ?? indentation.Right)!.Value);
         var restored = codec.Read(written.Value);
         Assert.False(restored.IsError);
         var block = Assert.Single(restored.Value.Blocks);
@@ -72,6 +71,35 @@ public sealed class ManualFormattingTests
         var table = Assert.Single(restored.Value.Blocks);
         Assert.Equal(TextAlignment.Right, table.Alignment);
         Assert.Equal("Первая ячейка", table.Table!.Rows[0][0]);
+    }
+
+    [Theory]
+    [InlineData(TextAlignment.Left)]
+    [InlineData(TextAlignment.Center)]
+    [InlineData(TextAlignment.Right)]
+    [InlineData(TextAlignment.Justify)]
+    public void ManualAlignmentOverridesNestedListIndentInDocx(TextAlignment alignment)
+    {
+        var codec = new OfficeImoDocumentContentCodec();
+        var written = codec.Write(new DocumentContent
+        {
+            Blocks = [new DocumentBlock
+            {
+                Type = DocumentBlockType.NumberedList, Text = "Подпункт",
+                ListLevel = 2, Alignment = alignment
+            }]
+        });
+        Assert.False(written.IsError);
+        using var stream = new MemoryStream(written.Value);
+        using var package = WordprocessingDocument.Open(stream, false);
+        var properties = package.MainDocumentPart!.Document!.Body!
+            .Elements<DocumentFormat.OpenXml.Wordprocessing.Paragraph>().First().ParagraphProperties!;
+        Assert.NotNull(properties.NumberingProperties);
+        var indentation = properties.Indentation!;
+        Assert.Equal("0", indentation.FirstLine!.Value);
+        Assert.Null(indentation.Hanging);
+        Assert.Equal("0", (indentation.Start ?? indentation.Left)!.Value);
+        Assert.Equal("0", (indentation.End ?? indentation.Right)!.Value);
     }
 
     [Fact]
