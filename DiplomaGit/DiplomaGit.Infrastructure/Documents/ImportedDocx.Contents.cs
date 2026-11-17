@@ -16,8 +16,11 @@ internal static partial class ImportedDocx
     private static DocumentBlock ReadContents(
         XElement element, ImportedDocxStyles resolver, XDocument? relationships, XDocument? numbering)
     {
-        var entries = element.Element(W + "sdtContent")?.Elements(W + "p")
-            .Select(paragraph => ReadContentsEntry(paragraph, resolver, relationships, numbering)).ToArray() ?? [];
+        var paragraphs = element.Name == W + "p"
+            ? new[] { element }
+            : element.Element(W + "sdtContent")?.Elements(W + "p") ?? [];
+        var entries = paragraphs
+            .Select(paragraph => ReadContentsEntry(paragraph, resolver, relationships, numbering)).ToArray();
         return new DocumentBlock
         {
             Type = DocumentBlockType.TableOfContents,

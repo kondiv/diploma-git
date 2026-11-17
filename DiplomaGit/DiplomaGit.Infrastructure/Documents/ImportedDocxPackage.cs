@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
 using DiplomaGit.Application.Documents;
+using DiplomaGit.Application.Contracts.Documents.Models;
 
 namespace DiplomaGit.Infrastructure.Documents;
 
@@ -51,8 +52,10 @@ internal sealed class ImportedDocxPackage : IDisposable
             var original = ReadRaw(DocumentPath) ?? throw new InvalidDataException("Не DOCX.");
             isStrict = original.Root?.Name.NamespaceName == ImportedDocxNamespaces.StrictWord;
             Document = ImportedDocxNamespaces.Convert(original);
+            WordDocumentFormatting.RestoreTableContinuations(Document);
 
             ValidateMainPart();
+            ImportedTableContinuations.Restore(Document);
         }
         catch
         {
@@ -212,8 +215,50 @@ internal sealed class ImportedDocxPackage : IDisposable
             attribute.Remove();
     }
 
+    internal XElement CreateObject(DocumentBlock block, DocumentBlock[] blocks, int index,
+        DiplomaGit.Domain.Documents.DocumentStyleDefinition style)
+    {
+        var relationships = DocumentRelationships() ?? new XDocument(new XElement(
+            XNamespace.Get("http://schemas.openxmlformats.org/package/2006/relationships") + "Relationships"));
+        var stylesRelationship = relationships.Root!.Elements().FirstOrDefault(item =>
+            ((string?)item.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true);
+        if (stylesRelationship is null) throw new InvalidDataException("Отсутствует часть стилей DOCX.");
+        var stylesPath = ResolveTarget(DocumentPath, (string)stylesRelationship.Attribute("Target")!);
+        var definitions = Read(stylesPath)!;
+        var imageIndex = Document.Descendants().Where(element => element.Name.LocalName == "docPr")
+            .Select(element => int.TryParse((string?)element.Attribute("id"), out var id) ? id : 0).DefaultIfEmpty().Max() + 1;
+        while (archive.GetEntry($"word/media/dg{imageIndex}.png") is not null
+            || archive.GetEntry($"word/media/dg{imageIndex}.jpg") is not null
+            || relationships.Root.Elements().Any(item => (string?)item.Attribute("Id") == $"dgImage{imageIndex}")) imageIndex++;
+        var previousIds = relationships.Root.Elements().Select(item => (string?)item.Attribute("Id")).ToHashSet();
+        var result = WordDocumentFormatting.CreateImportedObject(archive, block, blocks, index, style,
+            relationships, definitions, imageIndex);
+        foreach (var relationship in relationships.Root.Elements().Where(item => !previousIds.Contains((string?)item.Attribute("Id"))))
+        {
+            if ((string?)relationship.Attribute("TargetMode") == "External") continue;
+            var target = (string?)relationship.Attribute("Target");
+            if (target is not null)
+                relationship.SetAttributeValue("Target", new Uri("https://package/" + DocumentPath)
+                    .MakeRelativeUri(new Uri("https://package/word/" + target)).ToString());
+        }
+        SaveXml(RelationshipsPath, relationships);
+        SaveXml(stylesPath, definitions);
+        result.SetAttributeValue(Import + "id", Guid.NewGuid().ToString("N"));
+        result.SetAttributeValue(Import + "editableObject", "1");
+        return result;
+    }
+
+    private void SaveXml(string path, XDocument document)
+    {
+        archive.GetEntry(path)?.Delete();
+        using var output = archive.CreateEntry(path).Open();
+        (isStrict ? ImportedDocxNamespaces.Convert(document, toStrict: true) : document).Save(output);
+    }
+
     internal byte[] Save()
     {
+        WordDocumentFormatting.KeepRelatedContent(Document);
+        WordDocumentFormatting.FinalizeTableContinuations(Document);
         archive.GetEntry(DocumentPath)!.Delete();
         using (var target = archive.CreateEntry(DocumentPath).Open())
             (isStrict ? ImportedDocxNamespaces.Convert(Document, toStrict: true) : Document).Save(target, SaveOptions.DisableFormatting);

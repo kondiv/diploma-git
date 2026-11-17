@@ -59,7 +59,7 @@ internal static partial class ImportedDocx
         {
             Type = DocumentBlockType.Image,
             Text = "",
-            IsReadOnly = true,
+            IsReadOnly = (string?)element.Attribute(Dg + "editableObject") != "1",
             Formatting = paragraph.Formatting,
             ImportedImageCaption = captionText.Length == 0 ? null : new ImportedParagraphPreview
             {

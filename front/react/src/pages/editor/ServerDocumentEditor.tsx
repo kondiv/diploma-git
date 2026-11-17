@@ -25,21 +25,23 @@ import {
 } from '../../components/icons';
 import type { BlockType, DocumentBlock } from '../../demo/types';
 import type { DocumentAccess } from '../../documents/access';
-import { styleFromServer, toEditorBlocks, toServerContent } from '../../documents/serverModel';
+import { toEditorBlocks } from '../../documents/serverModel';
 import { formatTime } from '../../utils/format';
-import { BlockEditor, type BlockEditorController } from './BlockEditor';
+import type { BlockEditorController } from './editorController';
+import { documentEditorApi, type EditorProjection } from '../../api/documentEditor';
+import { ServerEditQueue, type CapturedCommand } from '../../documents/serverEditQueue';
+import { ServerDocumentCanvas } from './ServerDocumentCanvas';
+import { SERVER_BLOCK_TYPE_BY_EDITOR_TYPE } from '../../documents/blockTypes';
+import { SourcePicker, type SourcePickerTarget } from './SourcePicker';
 import { ObjectCaptionDialog } from './ObjectCaptionDialog';
-import { PagedDocument } from './PagedDocument';
-import { computeNumbers } from './numbering';
 import styles from './ServerEditorPage.module.css';
-import { OBJECT_TYPES } from './DocumentObject';
+import { OBJECT_TYPES } from './objectTypes';
 import type { ServerBlock } from '../../api/documents';
 
-import { isSupportedLink, replaceBlockLink } from './linkEditing';
-import { readImageBlock } from './imageImport';
 import { DocumentHeaderActions } from './DocumentHeaderActions';
 import type { SaveStatus } from './SaveStatus';
 import { DocumentToolbar } from './DocumentToolbar';
+import { currentPageSetup, listControls } from './documentToolbarState';
 import { BlockPropertiesPanel } from './BlockPropertiesPanel';
 import {
   anchorComment,
@@ -48,7 +50,6 @@ import {
   paintCommentHighlights,
   scrollToAnchor,
   selectionAnchor,
-  supportsTextHighlights,
   type TextAnchor,
 } from './commentAnchors';
 import { DocumentComments, type CommentDraft } from './DocumentComments';
@@ -75,81 +76,107 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
   // Структура работы лежит на холсте слева от листа; по умолчанию открыта, если рядом с ней лист помещается целиком.
   const [outlineOpen, setOutlineOpen] = useState(() => window.matchMedia(OUTLINE_FITS_QUERY).matches);
   const [linkText, setLinkText] = useState('');
+  const [pendingImage, setPendingImage] = useState<File | null>(null);
   const [pendingObject, setPendingObject] = useState<ServerBlock | null>(null);
   const [linkUrl, setLinkUrl] = useState('');
   const [assignedStyle, setAssignedStyle] = useState(details.style);
   // Версия сохранённого DOCX: новый комментарий привязывается именно к ней.
   const commitSha = useRef(details.commitSha);
   // Пустой документ показывает один абзац; его UUID сохраняется вместе с первым набранным текстом.
-  const placeholderId = useMemo(() => crypto.randomUUID(), []);
+  const [citation, setCitation] = useState<SourcePickerTarget | null>(null);
+  const [projection, setProjection] = useState<EditorProjection | null>(null);
   const [applyingStyle, setApplyingStyle] = useState(false);
   const styleChangeInFlight = useRef(false);
   const availableStyles = useApiQuery((signal) => access.groupId
     ? stylesApi.listForGroup(access.groupId, signal) : stylesApi.list(signal), [access.groupId]);
 
-  const readOnly = forbidden || gone || applyingStyle;
+  const readOnly = forbidden || gone || applyingStyle || !projection;
   useEffect(() => {
     const media = window.matchMedia(OUTLINE_FITS_QUERY);
     const resize = () => setOutlineOpen(media.matches);
     media.addEventListener('change', resize);
     return () => media.removeEventListener('change', resize);
   }, []);
-  const style = useMemo(() => styleFromServer(assignedStyle), [assignedStyle]);
-  const numbers = useMemo(() => computeNumbers(blocks, style), [blocks, style]);
+  const style = { name: assignedStyle?.name ?? 'Без стиля' };
   const activeBlock = blocks.find((block) => block.id === activeBlockId);
 
-  // Что подтверждено сервером: «сохранено» показываем только после успешного ответа.
-  const [savedBlocks, setSavedBlocks] = useState(initialBlocks);
   const savedBlocksRef = useRef(initialBlocks);
-  const latest = useRef({ blocks, title });
-  const inFlight = useRef<Promise<void> | null>(null);
-  const dirty = blocks !== savedBlocks || title.trim() !== savedTitle;
+  const updateComments = useRef<((items: DocumentComment[]) => void) | null>(null);
+  const [pendingCommands, setPendingCommands] = useState(0);
+  const commandQueue = useRef<ServerEditQueue | null>(null);
+  const dirty = pendingCommands > 0 || title.trim() !== savedTitle;
+
+  const adoptProjection = useCallback((result: EditorProjection) => {
+    commitSha.current = result.document.commitSha;
+    const received = toEditorBlocks(result.document.content);
+    savedBlocksRef.current = received;
+    setBlocks(received);
+    setAssignedStyle(result.document.style);
+    setSavedTitle(result.document.title);
+    setProjection(result);
+    if (result.comments) updateComments.current?.(result.comments);
+    const target = result.citationTarget;
+    if (target) {
+      const rectangle = document.getElementById(`block-${target.blockId}`)?.getBoundingClientRect();
+      setCitation({ ...target, left: rectangle?.left ?? 300, top: rectangle?.bottom ?? 200 });
+    }
+  }, []);
 
   useEffect(() => {
-    latest.current = { blocks, title };
-  }, [blocks, title]);
+    const abort = new AbortController();
+    let deferred: EditorProjection | null = null;
+    let count = 0;
+    const queue = new ServerEditQueue(commitSha.current,
+      (revision, command) => documentEditorApi.edit(details.id, revision, command),
+      result => {
+        commitSha.current = result.document.commitSha;
+        if (count > 0) deferred = result;
+        else adoptProjection(result);
+      },
+      pending => {
+        count = pending;
+        setPendingCommands(pending);
+        if (pending === 0 && deferred) {
+          adoptProjection(deferred);
+          deferred = null;
+          setStatus({ kind: 'saved', at: new Date() });
+        }
+      },
+      reason => {
+        if (reason instanceof ApiError && reason.status === 403) setForbidden(true);
+        if (reason instanceof ApiError && reason.status === 404) setGone(true);
+        setStatus({ kind: 'error', message: errorMessage(reason) });
+      });
+    commandQueue.current = queue;
+    documentEditorApi.get(details.id, abort.signal).then(result => queue.adopt(result)).catch(reason => {
+      if (!abort.signal.aborted) setStatus({ kind: 'error', message: errorMessage(reason) });
+    });
+    return () => abort.abort();
+  }, [details.id, adoptProjection]);
+
+  const dispatchCommand = useCallback((command: CapturedCommand): Promise<boolean> => {
+    if (readOnly) return Promise.resolve(false);
+    setStatus({ kind: 'saving' });
+    const selection = command.start == null && command.blockId
+      ? controllerRef.current?.captureSelection?.() : null;
+    const input = selection?.blockId === command.blockId ? { ...selection, ...command } : command;
+    return commandQueue.current?.enqueue(input) ?? Promise.resolve(false);
+  }, [readOnly]);
 
   const save = useCallback(async (): Promise<boolean> => {
-    if (readOnly) return false;
-    // Сохранения выполняются строго по очереди: параллельные PUT могли бы записать старую версию последней.
-    while (inFlight.current) await inFlight.current;
-    const snapshot = latest.current;
-    const trimmedTitle = snapshot.title.trim().slice(0, DOCUMENT_TITLE_MAX_LENGTH);
-    if (snapshot.blocks === savedBlocksRef.current && (!trimmedTitle || trimmedTitle === savedTitle)) return true;
-
-    let ok = false;
-    const run = (async () => {
-      setStatus({ kind: 'saving' });
+    const queue = commandQueue.current;
+    if (!queue) return false;
+    if (!await queue.flush()) {
       try {
-        const result = await documentsApi.update(details.id, {
-          title: trimmedTitle && trimmedTitle !== savedTitle ? trimmedTitle : undefined,
-          content: toServerContent(snapshot.blocks),
-        });
-        commitSha.current = result.commitSha;
-        savedBlocksRef.current = snapshot.blocks;
-        setSavedBlocks(snapshot.blocks);
-        if (trimmedTitle) setSavedTitle(trimmedTitle);
-        setStatus({ kind: 'saved', at: new Date() });
-        ok = true;
+        if (!await queue.retry(await documentEditorApi.get(details.id))) return false;
       } catch (reason) {
-        if (reason instanceof ApiError && reason.status === 403) {
-          setForbidden(true);
-          setStatus({ kind: 'error', message: 'Нет прав на изменение: правки не сохранены.' });
-        } else if (reason instanceof ApiError && reason.status === 404) {
-          setGone(true);
-          setStatus({ kind: 'error', message: 'Документ удалён или доступ отозван: правки не сохранены.' });
-        } else if (reason instanceof TypeError) {
-          setStatus({ kind: 'offline' });
-        } else {
-          setStatus({ kind: 'error', message: errorMessage(reason) });
-        }
+        setStatus({ kind: 'error', message: errorMessage(reason) });
+        return false;
       }
-    })();
-    inFlight.current = run;
-    await run;
-    inFlight.current = null;
-    return ok;
-  }, [details.id, readOnly, savedTitle]);
+    }
+    if (title.trim() === savedTitle) return true;
+    return dispatchCommand({ action: 'Rename', text: title.trim() });
+  }, [details.id, dispatchCommand, savedTitle, title]);
 
   // Автосохранение черновика после паузы в наборе. Это не коммит и в историю версий не попадает.
   useEffect(() => {
@@ -202,7 +229,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
       toast.show('Поставьте курсор в абзац, который нужно оформить.', 'info');
       return;
     }
-    setBlocks((list) => list.map((block) => (block.id === activeBlock.id ? { ...block, type } : block)));
+    void dispatchCommand({ action: 'ToggleType', blockId: activeBlock.id, type: SERVER_BLOCK_TYPE_BY_EDITOR_TYPE[type] });
   };
 
   const applyStyle = async (styleId: string) => {
@@ -211,14 +238,8 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
     setApplyingStyle(true);
     try {
       if (!await save()) return;
-      const result = await documentsApi.applyStyle(details.id, styleId);
-      commitSha.current = result.commitSha;
-      const updated = toEditorBlocks(result.content);
-      setAssignedStyle(result.style);
-      setBlocks(updated);
-      setSavedBlocks(updated);
-      savedBlocksRef.current = updated;
-      latest.current = { blocks: updated, title: latest.current.title };
+      await documentsApi.applyStyle(details.id, styleId);
+      commandQueue.current?.adopt(await documentEditorApi.get(details.id));
       setStatus({ kind: 'saved', at: new Date() });
       toast.show('Стиль применён. Текст и ссылки сохранены.');
     } catch (reason) { toast.show(errorMessage(reason), 'error'); }
@@ -227,16 +248,8 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
 
   const setLink = (remove: boolean) => {
     if (readOnly || !activeBlock) return;
-    const target = linkText || activeBlock.text;
-    const start = activeBlock.text.indexOf(target);
-    if (start < 0 || !target) { toast.show('Укажите текст, который встречается в выбранном абзаце.', 'error'); return; }
-    if (!remove && !isSupportedLink(linkUrl)) {
-      toast.show('Используйте https://, http://, mailto: или #закладку.', 'error');
-      return;
-    }
-
-    const updated = replaceBlockLink(activeBlock, start, target.length, remove ? null : linkUrl);
-    setBlocks(previous => previous.map(block => block.id === activeBlock.id ? updated : block));
+    const ok = controllerRef.current?.setLink?.(activeBlock.id, linkText, remove ? null : linkUrl);
+    if (!ok) toast.show('Проверьте текст и адрес ссылки.', 'error');
   };
 
   // Структура работы: структурные заголовки (ВВЕДЕНИЕ, ЗАКЛЮЧЕНИЕ) — на первом уровне вместе с главами.
@@ -249,78 +262,40 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
     const known = knownHeadings.current;
     knownHeadings.current = new Set(ids);
     const created = known && ids.find((id) => !known.has(id));
-    if (!created) return;
-    document.getElementById(`outline-${created}`)?.scrollIntoView({ block: 'nearest' });
-    // Глава или структурный заголовок начинаются с нового листа: после пересчёта страниц
-    // заголовок может оказаться ниже экрана — прокручиваем документ к нему.
-    const timer = window.setTimeout(() => {
-      const element = document.getElementById(`block-${created}`);
-      const viewport = element?.closest('[aria-label="Страницы документа"]')?.parentElement?.getBoundingClientRect();
-      const rect = element?.getBoundingClientRect();
-      if (element && viewport && rect && (rect.top < viewport.top + 24 || rect.bottom > viewport.bottom - 24)) {
-        element.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      }
-    }, 160);
-    return () => window.clearTimeout(timer);
+    if (created) document.getElementById(`outline-${created}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [headingIds]);
-
-  // Клик под текстом: курсор в конец последнего абзаца; после таблицы или рисунка — новый абзац.
-  const focusDocumentEnd = () => {
-    if (readOnly) return;
-    const last = blocks[blocks.length - 1];
-    if (!last) {
-      controllerRef.current?.focusBlock(placeholderId);
-    } else if (!OBJECT_TYPES.has(last.type)) {
-      controllerRef.current?.focusBlock(last.id);
-    } else {
-      const paragraph: DocumentBlock = { id: crypto.randomUUID(), type: 'body', text: '' };
-      setBlocks((previous) => [...previous, paragraph]);
-      controllerRef.current?.focusBlock(paragraph.id);
-    }
-  };
 
   const insertObject = (source: ServerBlock) => {
     if (readOnly) return;
-    const [object] = toEditorBlocks({ blocks: [source] });
-    const after = { id: crypto.randomUUID(), type: 'body' as const, text: '' };
-    setBlocks((previous) => {
-      const at = previous.findIndex((item) => item.id === activeBlockId);
-      const index = at < 0 ? previous.length : at + 1;
-      return [...previous.slice(0, index), object, after, ...previous.slice(index)];
-    });
-    setActiveBlockId(object.id);
+    void dispatchCommand({ action: 'InsertObject', blockId: activeBlockId,
+      type: source.type, caption: source.caption });
   };
-  const insertImage = async (file: File) => {
-    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 2097152) {
-      toast.show('Выберите PNG или JPEG размером не более 2 МБ.', 'error'); return;
-    }
-    try {
-      setPendingObject(await readImageBlock(file));
-    } catch { toast.show('Не удалось прочитать изображение.', 'error'); }
+  const insertImage = (file: File, caption: string | null) => {
+    // FileReader только кодирует транспортное тело; размеры и оформление задаёт сервер.
+    const reader = new FileReader();
+    reader.onload = () => {
+      const data = String(reader.result).split(',')[1];
+      void dispatchCommand({ action: 'InsertImage', blockId: activeBlockId,
+        imageDataBase64: data, contentType: file.type, text: file.name, caption });
+    };
+    reader.onerror = () => toast.show('Не удалось прочитать файл.', 'error');
+    reader.readAsDataURL(file);
   };
-
-
   const updateContents = () => {
-    if (blocks.some((block) => block.type === 'table-of-contents')) {
-      setBlocks((previous) => [...previous]);
-      toast.show('Оглавление обновлено.');
-      return;
-    }
-
-    insertObject({ type: 'TableOfContents', text: '' });
+    void dispatchCommand({ action: 'UpdateContents', blockId: activeBlockId });
   };
-
   const updateActiveSource = (changes: Partial<ServerBlock>) => {
     if (!activeBlock) return;
-    const source = toServerContent([activeBlock]).blocks[0];
-    setBlocks((previous) => previous.map((block) => block.id === activeBlock.id
-      ? { ...block, source: { ...source, ...changes } }
-      : block));
+    if ('bookmark' in changes) void dispatchCommand({ action: 'SetBookmark', blockId: activeBlock.id, bookmark: changes.bookmark });
+    if ('pageSetup' in changes) void dispatchCommand({ action: 'SetPageSetup', blockId: activeBlock.id, pageSetup: changes.pageSetup });
+    if ('listLevel' in changes) void dispatchCommand({ action: 'SetListLevel', blockId: activeBlock.id, listLevel: changes.listLevel });
+    if ('listStartAt' in changes) void dispatchCommand({ action: 'RestartList', blockId: activeBlock.id, listStartAt: changes.listStartAt });
   };
 
   // ---------- Комментарии к фрагментам ----------
   const { user } = useCurrentUser();
   const comments = useApiQuery((signal) => commentsApi.list(details.id, signal), [details.id], { sync: ['Document', 'DocumentComment', 'Group'] });
+  useEffect(() => { updateComments.current = comments.setData; }, [comments.setData]);
   const [commentsOpen, setCommentsOpen] = useState(false);
   // Колонка комментариев занимает место справа; на экране уже 1700 px структура на это время скрывается.
   const outlineHiddenForComments = useRef(false);
@@ -348,7 +323,6 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
   const openComments = (commentList ?? []).filter((comment) => comment.status === 'Open');
   // Активный фрагмент: черновик нового комментария или выбранный комментарий.
   const activeAnchor: TextAnchor | null = draft ?? (activeCommentId ? anchors.get(activeCommentId) ?? null : null);
-  const textHighlights = supportsTextHighlights();
 
   // Подсвечиваются только сами фрагменты; после перерисовки и пагинации диапазоны строятся заново.
   useEffect(() => {
@@ -399,11 +373,11 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
     if (!draft) return;
     try {
       // Комментарий привязывается к сохранённой версии: несохранённые правки сначала уходят на сервер.
-      if (!readOnly && latest.current.blocks !== savedBlocksRef.current && !(await save())) {
+      if (!readOnly && !(await save())) {
         toast.show('Не удалось сохранить документ — комментарий не отправлен.', 'error');
         return;
       }
-      while (inFlight.current) await inFlight.current;
+      await commandQueue.current?.flush();
       const block = savedBlocksRef.current.find((item) => item.id === draft.blockId);
       let { start, end } = draft;
       if (block && block.text.slice(start, end) !== draft.text) {
@@ -472,6 +446,20 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
 
   return (
     <div className={styles.page}>
+      {citation && <SourcePicker target={citation} sources={projection?.sources ?? []}
+        onClose={() => setCitation(null)}
+        onChoose={sourceBlockId => {
+          void dispatchCommand({ action: 'InsertCitation', blockId: citation.blockId,
+            start: citation.offset, end: citation.offset, sourceBlockId });
+          setCitation(null);
+        }}
+        onCreate={text => {
+          void dispatchCommand({ action: 'CreateSourceCitation', blockId: citation.blockId,
+            start: citation.offset, end: citation.offset, text });
+          setCitation(null);
+        }} />}
+      {pendingImage && <ObjectCaptionDialog kind="Image" onClose={() => setPendingImage(null)}
+        onInsert={caption => { insertImage(pendingImage, caption); setPendingImage(null); }} />}
       {pendingObject && <ObjectCaptionDialog kind={pendingObject.type as 'Table' | 'Image'} onClose={() => setPendingObject(null)}
         onInsert={(caption) => { insertObject({ ...pendingObject, caption }); setPendingObject(null); }} />}
       <div className={styles.fileBar}>
@@ -565,7 +553,25 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         onApplyStyle={(id) => void applyStyle(id)}
         onSetType={setActiveType}
         onToggleBold={() => controllerRef.current?.toggleBold?.()}
-        onInsertImage={(file) => void insertImage(file)}
+        activeChecked={activeBlock?.source?.checked}
+        activeAlignment={activeBlock?.source?.alignment}
+        {...listControls(blocks, activeBlockId)}
+        effectivePageSetup={currentPageSetup(blocks, activeBlockId, assignedStyle)}
+        onCommand={action => {
+          if (!activeBlock) return;
+          if (action === 'PickSource') {
+            const selection = controllerRef.current?.captureSelection?.();
+            const rectangle = document.getElementById(`block-${activeBlock.id}`)?.getBoundingClientRect();
+            setCitation({ blockId: activeBlock.id, offset: selection?.start ?? activeBlock.text.length,
+              left: rectangle?.left ?? 300, top: rectangle?.bottom ?? 200 });
+          } else {
+            void dispatchCommand({ action, blockId: activeBlock.id });
+          }
+        }}
+        onSetAlignment={alignment => {
+          if (activeBlock) void dispatchCommand({ action: 'SetAlignment', blockId: activeBlock.id, alignment });
+        }}
+        onInsertImage={setPendingImage}
         onCreateTable={() => setPendingObject({
           type: 'Table', text: '', table: { rows: [['', ''], ['', '']], headerRow: true },
         })}
@@ -613,47 +619,31 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
         </nav>
         </aside>
 
-        <PagedDocument definition={assignedStyle?.definition} onClickBelowContent={focusDocumentEnd}>
-          {blocks.length === 0 && readOnly ? (
-            <p className={styles.outlineEmpty}>Документ пуст.</p>
-          ) : (
-            <BlockEditor
-              blocks={blocks.length ? blocks : [{ id: placeholderId, type: 'body', text: '' }]}
-              onChange={setBlocks}
-              style={style}
-              numbers={numbers}
-              activeBlockId={activeBlockId}
-              onActiveChange={setActiveBlockId}
-              // Без CSS Custom Highlight API (старые браузеры) подсвечивается хотя бы абзац с комментарием.
-              commentedIds={textHighlights ? EMPTY_SET : new Set(openComments.map((comment) => comment.blockId))}
-              highlightedId={textHighlights ? null : activeAnchor?.blockId ?? null}
-              controllerRef={controllerRef}
-              readOnly={readOnly}
-            />
-          )}
-        </PagedDocument>
+        <ServerDocumentCanvas projection={projection} readOnly={readOnly}
+          onCommand={command => { void dispatchCommand(command); }}
+          onActiveChange={setActiveBlockId} controllerRef={controllerRef} />
 
         {commentsOpen && (
           <ResizableCommentsPanel>
-          <DocumentComments
-            documentId={details.id}
-            onReplied={comments.reload}
-            comments={comments.data}
-            error={comments.error}
-            anchors={anchors}
-            activeId={activeCommentId}
-            draft={draft}
-            currentUserId={user.id}
-            canModerate={canModerate}
-            onClose={() => { toggleComments(false); setDraft(null); setActiveCommentId(null); }}
-            onRetry={comments.reload}
-            onSelect={selectComment}
-            onClearSelection={() => setActiveCommentId(null)}
-            onSubmitDraft={submitDraft}
-            onCancelDraft={() => setDraft(null)}
-            onSetResolved={setCommentResolved}
-            onDelete={async (comment) => setPendingCommentDelete(comment)}
-          />
+            <DocumentComments
+              documentId={details.id}
+              onReplied={comments.reload}
+              comments={comments.data}
+              error={comments.error}
+              anchors={anchors}
+              activeId={activeCommentId}
+              draft={draft}
+              currentUserId={user.id}
+              canModerate={canModerate}
+              onClose={() => { toggleComments(false); setDraft(null); setActiveCommentId(null); }}
+              onRetry={comments.reload}
+              onSelect={selectComment}
+              onClearSelection={() => setActiveCommentId(null)}
+              onSubmitDraft={submitDraft}
+              onCancelDraft={() => setDraft(null)}
+              onSetResolved={setCommentResolved}
+              onDelete={async (comment) => setPendingCommentDelete(comment)}
+            />
           </ResizableCommentsPanel>
         )}
       </div>
@@ -702,6 +692,3 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
     </div>
   );
 }
-
-const EMPTY_SET = new Set<string>();
-

@@ -5,6 +5,9 @@ namespace DiplomaGit.Application.Contracts.Documents.Models;
 
 public sealed record DocumentBlock
 {
+    public TextAlignment? Alignment { get; init; }
+    public bool? Checked { get; init; }
+
     public DocumentPageSetup? PageSetup { get; init; }
 
     /// <summary>Stable server identifier used by text comments.</summary>
@@ -70,6 +73,8 @@ public sealed record DocumentBlock
     {
         get; init;
     }
+    public bool? ListIncludeParentNumbers { get; init; }
+
     public int? ListLevel
     {
         get; init;

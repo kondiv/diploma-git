@@ -17,11 +17,14 @@
 - [document-formatting.md](document-formatting.md) — реализованные настройки оформления, списки, ссылки, закладки, браузерная форма стилей и границы совместимости с Word.
 - [server-document-pagination.md](server-document-pagination.md) — серверная карта страниц, API раскладки, экспорт разрывов и ограничения совместимости.
 - [editor-regressions-20261027.md](editor-regressions-20261027.md) — восстановление заголовков, подсказок и прокрутки после серверной пагинации; проверка в приложении и Google Docs.
+- [server-document-editor.md](server-document-editor.md) — серверные команды редактирования, HTML-проекция и границы браузера.
 - [docx-import.md](docx-import.md) — загрузка личных сторонних DOCX, сохранение исходного оформления и ограничения предпросмотра.
 - [document-templates.md](document-templates.md) — API и интерфейс шаблонов структуры, создание документов по шаблону, удаление стилей и разделение типов по слоям.
 - [document-versioning.md](document-versioning.md) — принятая архитектура хранения, Git-версий, черновиков, merge и проекций для чтения.
 - [style-profile-gost-7-32-2017.md](style-profile-gost-7-32-2017.md) — принятая конфигурация системного профиля оформления по ГОСТ 7.32-2017.
 - [`authgateway/internal/docs/keycloak-integration.md`](../authgateway/internal/docs/keycloak-integration.md) — подробности текущей интеграции Gateway и Keycloak.
+
+- [editor-vkr-20261113.md](editor-vkr-20261113.md) — исправления импорта ВКР, оглавления, продолжений таблиц и проверки DOCX.
 
 ## Маршрутизация для агентов
 

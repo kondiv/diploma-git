@@ -36,16 +36,6 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
             .When(request => request.Content?.Blocks is not null);
 
         RuleFor(request => request.Content.Blocks)
-            .Must(blocks => blocks.Where(block => block?.SourceId is null || !block.IsReadOnly)
-                .Sum(block => (long)(block?.Image?.DataBase64?.Length ?? 0)
-                    + (block?.Table is null
-                        ? 0
-                        : DocumentObjectValidation.EnumerateTableImages(block.Table)
-                            .Sum(image => (long)image.DataBase64.Length))) <= 12_000_000)
-            .WithMessage("Общий размер изображений превышает 9 МБ.")
-            .When(request => request.Content?.Blocks is not null);
-
-        RuleFor(request => request.Content.Blocks)
             .Cascade(CascadeMode.Stop)
             .NotNull()
             .WithMessage("Список блоков документа обязателен.")
@@ -87,8 +77,12 @@ public sealed class UpdateDocumentRequestValidator : AbstractValidator<UpdateDoc
 
         RuleForEach(request => request.Content.Blocks).ChildRules(block =>
         {
+            block.RuleFor(item => item.Alignment).IsInEnum();
+            block.RuleFor(item => item.Checked)
+                .Must((item, value) => value is null || item.Type == Contracts.Documents.Models.DocumentBlockType.Paragraph)
+                .WithMessage("Контрольный список доступен для текстовых абзацев.");
             block.RuleFor(item => item).Must(item => DocumentObjectValidation.IsValid(item, validateImageData))
-                .WithMessage("Некорректная таблица или изображение. Таблица: до 100×20 ячеек и 4 уровней вложенности; PNG/JPEG: до 2 МБ, размеры 1–500 мм.");
+                .WithMessage("Некорректная таблица или изображение. Таблица: до 100×20 ячеек и 4 уровней вложенности; PNG/JPEG: размеры 1–500 мм.");
             block.RuleFor(item => item.Type)
                 .IsInEnum()
                 .WithErrorCode("Documents.Content.BlockType");

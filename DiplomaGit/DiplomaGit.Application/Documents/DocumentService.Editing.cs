@@ -1,4 +1,4 @@
-// Проверяет права и сохраняет изменения документа или применяет выбранный стиль.
+﻿// Проверяет права и сохраняет изменения документа или применяет выбранный стиль.
 using DiplomaGit.Application.Common.Interfaces;
 using DiplomaGit.Application.Contracts.Documents.Models;
 using DiplomaGit.Application.Contracts.Documents.Requests;
@@ -19,6 +19,16 @@ public sealed partial class DocumentService
         Guid documentId,
         UpdateDocumentRequest request,
         CancellationToken cancellationToken = default)
+    {
+        var gate = EditLock(documentId);
+        await gate.WaitAsync(cancellationToken);
+        try { return await UpdateCoreAsync(documentId, request, cancellationToken); }
+        finally { gate.Release(); }
+    }
+
+    private async Task<ErrorOr<UpdateDocumentResponse>> UpdateCoreAsync(
+        Guid documentId, UpdateDocumentRequest request, CancellationToken cancellationToken,
+        byte[]? originalContent = null, Action<byte[]>? onSaved = null)
     {
         var context = await GetDocumentContextAsync(documentId, trackChanges: true, cancellationToken);
         if (context.IsError)
@@ -57,10 +67,13 @@ public sealed partial class DocumentService
         {
             if (request.StyleId is not null && request.StyleId != context.Value.Document.StyleId)
                 return DocumentErrors.UnsupportedImportedEdit;
-            var original = await documentFileStorage.DownloadAsync(context.Value.Document.StorageKey!, cancellationToken);
-            if (original.IsError)
-                return original.Errors;
-            encodedContent = documentContentCodec.UpdateImported(original.Value.Content, request.Content);
+            if (originalContent is null)
+            {
+                var original = await documentFileStorage.DownloadAsync(context.Value.Document.StorageKey!, cancellationToken);
+                if (original.IsError) return original.Errors;
+                originalContent = original.Value.Content;
+            }
+            encodedContent = documentContentCodec.UpdateImported(originalContent, request.Content);
         }
         else
         {
@@ -104,6 +117,7 @@ public sealed partial class DocumentService
         if (previousStorageKey is not null)
             await documentFileStorage.DeleteAsync(previousStorageKey, cancellationToken);
 
+        onSaved?.Invoke(encodedContent.Value);
         return new UpdateDocumentResponse
         {
             CommitSha = HashContent(encodedContent.Value),
@@ -144,6 +158,15 @@ public sealed partial class DocumentService
         Guid documentId,
         ApplyDocumentStyleRequest request,
         CancellationToken cancellationToken = default)
+    {
+        var gate = EditLock(documentId);
+        await gate.WaitAsync(cancellationToken);
+        try { return await ApplyStyleCoreAsync(documentId, request, cancellationToken); }
+        finally { gate.Release(); }
+    }
+
+    private async Task<ErrorOr<DocumentDetailsResponse>> ApplyStyleCoreAsync(
+        Guid documentId, ApplyDocumentStyleRequest request, CancellationToken cancellationToken)
     {
         var context = await GetDocumentContextAsync(documentId, trackChanges: true, cancellationToken);
         if (context.IsError)

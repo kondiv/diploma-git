@@ -12,6 +12,7 @@ internal static partial class WordDocumentFormatting
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
 
         var document = ReadXmlPart(archive, "word/document.xml");
+        RestoreTableContinuations(document);
         var relationships = ReadDocumentRelationships(archive);
         var hyperlinkTargets = ReadHyperlinkTargets(relationships);
         var body = document.Root?.Element(W + "body")
@@ -70,14 +71,14 @@ internal static partial class WordDocumentFormatting
             var objectBlock = ReadObject(archive, element, relationships);
             if (objectBlock is not null)
             {
-                blocks.Add(objectBlock with { PageSetup = ReadPageSetup(element) });
+                blocks.Add(objectBlock with { PageSetup = ReadPageSetup(element), Alignment = ReadManualAlignment(element) });
                 continue;
             }
 
             if (element.Name != W + "p" || ReadStyleId(element) == "DiplomaGitTableTail")
                 continue;
 
-            blocks.Add(ReadTextBlock(element, hyperlinkTargets, numbering, seenLists) with { PageSetup = ReadPageSetup(element) });
+            blocks.Add(ReadTextBlock(element, hyperlinkTargets, numbering, seenLists) with { PageSetup = ReadPageSetup(element), Alignment = ReadManualAlignment(element) });
         }
 
         return blocks;
@@ -104,10 +105,13 @@ internal static partial class WordDocumentFormatting
 
         return new DocumentBlock
         {
+            Alignment = ReadManualAlignment(paragraph),
+            Checked = (bool?)paragraph.Attribute(BlockIdentity + "checked"),
             BlockId = ReadBlockId(paragraph),
             Type = blockType,
             Text = string.Concat(runs.Select(run => run.Text)),
             Runs = runs.Any(run => run.Link is not null || run.Bold.HasValue) ? runs : null,
+            ListIncludeParentNumbers = (bool?)paragraph.Attribute(BlockIdentity + "listParents"),
             ListId = listId,
             ListLevel = listLevel + 1,
             ListStartAt = ReadListStart(numbering, listId, listLevel, seenLists),
@@ -164,6 +168,7 @@ internal static partial class WordDocumentFormatting
             var link = ReadHyperlink(element, hyperlinkTargets);
             var properties = element.Element(W + "rPr");
             var runStyleId = (string?)properties?.Element(W + "rStyle")?.Attribute(W + "val");
+            if (runStyleId == "DiplomaGitCheckbox") continue;
             if (runStyleId == HeadingNumberStyle && HeadingLevel(blockType) >= 0)
                 continue;
 

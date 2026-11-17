@@ -10,6 +10,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.AddStructuredLogging();
 
+// Документы содержат изображения в JSON, поэтому лимит нужен и для сохранения.
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = null);
+
 builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration)

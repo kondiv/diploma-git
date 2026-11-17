@@ -15,6 +15,171 @@ public sealed class DocxImportTests
 
 
     [Fact]
+    public void ExternalTableEditInvalidatesContinuationSnapshotInsteadOfOverwritingTheEdit()
+    {
+        var style = DocumentStyleDefinition.Gost7322017();
+        style = style with { Layout = style.Layout with { Page = style.Layout.Page with { HeightMm = 110 } } };
+        var written = codec.Write(new DocumentContent { Blocks = [new DocumentBlock
+        {
+            Type = DocumentBlockType.Table, Text = "", Caption = "Проверка", CaptionPrefix = "Таблица 1",
+            Table = new DocumentTable { Rows = Enumerable.Range(1, 30)
+                .Select(index => (IReadOnlyList<string>)new[] { "Данные " + index, "Ячейка" }).ToArray() }
+        }] }, style);
+        Assert.False(written.IsError);
+        var changed = RewritePart(written.Value, "word/document.xml", xml =>
+            xml.Descendants(W + "tc").First().Descendants(W + "t").First().Value = "Внешняя правка");
+        var imported = codec.Import(changed);
+        Assert.False(imported.IsError);
+        Assert.False(imported.Value.IsNative);
+        Assert.Contains("Внешняя правка", string.Concat(codec.Read(imported.Value.Content).Value.Blocks.Select(block => block.Text)));
+    }
+
+    [Fact]
+    public void ImportedDocumentAcceptsImageAndRetainsOneMediaCopyAfterTextSave()
+    {
+        var imported = codec.Import(ExternalDocxFixture.Create()).Value;
+        var content = DiplomaGit.Application.Documents.DocumentBlockIdentity.Ensure(codec.Read(imported.Content).Value);
+        var image = new DocumentBlock
+        {
+            BlockId = Guid.CreateVersion7(), Type = DocumentBlockType.Image, Text = "", Caption = "Новый рисунок",
+            Image = new DocumentImage
+            {
+                ContentType = "image/png", WidthMm = 25, HeightMm = 25, AltText = "Описание",
+                DataBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOioAAAAASUVORK5CYII="
+            }
+        };
+        var saved = codec.UpdateImported(imported.Content, content with { Blocks = content.Blocks.Append(image).ToArray() });
+        Assert.False(saved.IsError);
+        var reopened = codec.Read(saved.Value).Value;
+        var actual = Assert.Single(reopened.Blocks, block => block.BlockId == image.BlockId);
+        Assert.False(actual.IsReadOnly);
+        Assert.Equal(image.Image, actual.Image);
+        Assert.Equal(image.Caption, actual.Caption);
+        var savedAgain = codec.UpdateImported(saved.Value, reopened);
+        Assert.False(savedAgain.IsError);
+        using var stream = new MemoryStream(savedAgain.Value);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        Assert.Single(archive.Entries, entry => entry.FullName.StartsWith("word/media/dg", StringComparison.Ordinal));
+        var removed = codec.UpdateImported(savedAgain.Value, reopened with
+        {
+            Blocks = reopened.Blocks.Where(block => block.BlockId != image.BlockId).ToArray()
+        });
+        Assert.False(removed.IsError);
+        Assert.DoesNotContain(codec.Read(removed.Value).Value.Blocks, block => block.BlockId == image.BlockId);
+    }
+
+    [Fact]
+    public void ContentsEntriesAreNotChainedTogetherAndStructuralLabelsRetainTheirSemanticType()
+    {
+        var source = RewritePart(ExternalDocxFixture.Create(), "word/document.xml", xml =>
+        {
+            var body = xml.Root!.Element(W + "body")!;
+            var section = body.Element(W + "sectPr");
+            body.ReplaceNodes(
+                new XElement(W + "p", new XElement(W + "pPr", new XElement(W + "jc", new XAttribute(W + "val", "center"))),
+                    new XElement(W + "r", new XElement(W + "t", "ОГЛАВЛЕНИЕ"))),
+                new XElement(W + "sdt",
+                    new XElement(W + "sdtPr", new XElement(W + "docPartObj", new XElement(W + "docPartGallery", new XAttribute(W + "val", "Table of Contents")))),
+                    new XElement(W + "sdtContent", Enumerable.Range(1, 6).Select(index =>
+                        new XElement(W + "p", new XElement(W + "r", new XElement(W + "t", "Раздел " + index)))))), section);
+        });
+        var imported = codec.Import(source);
+        Assert.False(imported.IsError);
+        var read = codec.Read(imported.Value.Content).Value;
+        Assert.Equal(DocumentBlockType.StructuralHeading, read.Blocks.First().Type);
+        var entries = Part(imported.Value.Content, "word/document.xml").Descendants(W + "sdtContent").Elements(W + "p");
+        Assert.All(entries, paragraph => Assert.Equal("0", (string?)paragraph.Element(W + "pPr")?.Element(W + "keepNext")?.Attribute(W + "val")));
+    }
+
+    [Fact]
+    public void EmptyImportedParagraphAfterEnterKeepsFontForTheNextTypedText()
+    {
+        var source = RewritePart(ExternalDocxFixture.Create(), "word/document.xml", xml =>
+        {
+            foreach (var run in xml.Descendants(W + "r"))
+            {
+                run.Element(W + "rPr")?.Remove();
+                run.AddFirst(new XElement(W + "rPr", new XElement(W + "sz", new XAttribute(W + "val", 32)),
+                    new XElement(W + "rFonts", new XAttribute(W + "ascii", "Courier New"), new XAttribute(W + "hAnsi", "Courier New"))));
+            }
+        });
+        var imported = codec.Import(source).Value;
+        var content = DiplomaGit.Application.Documents.DocumentBlockIdentity.Ensure(codec.Read(imported.Content).Value);
+        var paragraph = content.Blocks.First(block => block.Type == DocumentBlockType.Paragraph && !block.IsReadOnly);
+        var command = new DiplomaGit.Application.Contracts.Documents.Requests.EditDocumentRequest
+        {
+            Action = "Split", ExpectedCommitSha = "test", BlockId = paragraph.BlockId,
+            Start = paragraph.Text.Length, End = paragraph.Text.Length
+        };
+        var split = DiplomaGit.Application.Documents.DocumentEditEngine.Apply(content, command).Value;
+        var saved = codec.UpdateImported(imported.Content, split.Content);
+        Assert.False(saved.IsError);
+        var reopened = codec.Read(saved.Value).Value;
+        var empty = reopened.Blocks.First(block => block.BlockId == split.FocusBlockId);
+        Assert.Equal(16, empty.Formatting!.FontSizePt);
+        Assert.Equal("Courier New", empty.Formatting.FontFamily);
+        var typed = DiplomaGit.Application.Documents.DocumentEditEngine.Apply(reopened, command with
+        {
+            Action = "ReplaceText", BlockId = empty.BlockId, Start = 0, End = 0, Text = "Новый текст"
+        }).Value;
+        var next = codec.UpdateImported(saved.Value, typed.Content);
+        Assert.False(next.IsError);
+        var result = codec.Read(next.Value).Value.Blocks.First(block => block.BlockId == empty.BlockId);
+        Assert.Equal(16, result.Formatting!.FontSizePt);
+        Assert.Equal("Courier New", result.Formatting.FontFamily);
+    }
+
+    [Fact]
+    public void EnterInImportedParagraphPreservesIdentityAndAllowsFurtherTypingAfterReopen()
+    {
+        var imported = codec.Import(ExternalDocxFixture.Create()).Value;
+        var content = DiplomaGit.Application.Documents.DocumentBlockIdentity.Ensure(codec.Read(imported.Content).Value);
+        var paragraph = content.Blocks.First(block => block.Type == DocumentBlockType.Paragraph && !block.IsReadOnly);
+        var command = new DiplomaGit.Application.Contracts.Documents.Requests.EditDocumentRequest
+        {
+            Action = "Split", ExpectedCommitSha = "test", BlockId = paragraph.BlockId,
+            Start = paragraph.Text.Length, End = paragraph.Text.Length
+        };
+        var split = DiplomaGit.Application.Documents.DocumentEditEngine.Apply(content, command);
+        Assert.False(split.IsError);
+        var saved = codec.UpdateImported(imported.Content, split.Value.Content);
+        Assert.False(saved.IsError);
+        var reopened = codec.Read(saved.Value).Value;
+        Assert.Contains(reopened.Blocks, block => block.BlockId == split.Value.FocusBlockId);
+        var typed = DiplomaGit.Application.Documents.DocumentEditEngine.Apply(reopened, command with
+        {
+            Action = "ReplaceText", BlockId = split.Value.FocusBlockId, Start = 0, End = 0, Text = "Новая строка"
+        });
+        Assert.False(typed.IsError);
+        var savedAgain = codec.UpdateImported(saved.Value, typed.Value.Content);
+        Assert.False(savedAgain.IsError);
+        Assert.Contains(codec.Read(savedAgain.Value).Value.Blocks,
+            block => block.BlockId == split.Value.FocusBlockId && block.Text == "Новая строка");
+    }
+
+    [Theory]
+    [InlineData(TextAlignment.Left)]
+    [InlineData(TextAlignment.Center)]
+    [InlineData(TextAlignment.Right)]
+    [InlineData(TextAlignment.Justify)]
+    public void ManualAlignmentInImportedDocumentClearsRedLineAndSideIndents(TextAlignment alignment)
+    {
+        var imported = codec.Import(ExternalDocxFixture.Create()).Value;
+        var content = codec.Read(imported.Content).Value;
+        var target = content.Blocks.First(block => block.Type == DocumentBlockType.Paragraph && !block.IsReadOnly);
+        var saved = codec.UpdateImported(imported.Content, content with
+        {
+            Blocks = content.Blocks.Select(block => block == target ? block with { Alignment = alignment } : block).ToArray()
+        });
+        Assert.False(saved.IsError);
+        var paragraph = codec.Read(saved.Value).Value.Blocks.First(block => block.SourceId == target.SourceId);
+        Assert.Equal(alignment, paragraph.Formatting!.Alignment);
+        Assert.Equal(0, paragraph.Formatting.FirstLineIndentMm);
+        Assert.Equal(0, paragraph.Formatting.LeftIndentMm);
+        Assert.Equal(0, paragraph.Formatting.RightIndentMm);
+    }
+
+    [Fact]
     public void SelectedStyleChangesExternalTextAndPageWithoutRemovingTables()
     {
         var source = RewritePart(ExternalDocxFixture.Create(), "word/document.xml", document =>

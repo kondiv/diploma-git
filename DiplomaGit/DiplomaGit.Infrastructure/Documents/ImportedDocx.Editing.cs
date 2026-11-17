@@ -12,7 +12,9 @@ internal static partial class ImportedDocx
         using var package = new ImportedDocxPackage(original);
         if (!package.IsImported)
             throw new InvalidDataException("Не импортированный DOCX.");
-        var previous = Read(package).Blocks.ToDictionary(block => block.SourceId!);
+        var originalContent = Read(package);
+        var previous = originalContent.Blocks.ToDictionary(block => block.SourceId!);
+        var blocks = content.Blocks.ToArray();
         var elements = package.Body.Elements().Where(element => element.Attribute(Dg + "id") is not null)
             .ToDictionary(element => (string)element.Attribute(Dg + "id")!);
         var seen = new HashSet<string>();
@@ -28,15 +30,41 @@ internal static partial class ImportedDocx
                 {
                     EnsureReadOnlyBlockUnchanged(old, block);
                 }
+                else if ((string?)element.Attribute(Dg + "editableObject") == "1")
+                {
+                    var objectChanged = !EquivalentImages(old.Image, block.Image)
+                        || System.Text.Json.JsonSerializer.Serialize(old.Table) != System.Text.Json.JsonSerializer.Serialize(block.Table)
+                        || old.Caption != block.Caption || old.CaptionPrefix != block.CaptionPrefix;
+                    if (objectChanged)
+                    {
+                        element = package.CreateObject(block, blocks, Array.IndexOf(blocks, block), originalContent.ImportedStyle!);
+                        element.SetAttributeValue(Dg + "id", block.SourceId);
+                    }
+                }
                 else if (element.Name == W + "tbl")
                     UpdateTable(package, element, old, block);
                 else
                     UpdateParagraph(package, element, old, block);
+                WordDocumentFormatting.ApplyManualAlignment(element, block);
+                if (element.Name == W + "tbl")
+                {
+                    foreach (var paragraph in element.Descendants(W + "p"))
+                        WordDocumentFormatting.ApplyManualAlignment(paragraph, block);
+                }
+                else if (element.Name == W + "p")
+                    WordDocumentFormatting.ApplyChecklist(element, block);
+                if (block.BlockId is { } blockId)
+                    element.SetAttributeValue(XName.Get("id", "urn:diplomagit:block:v1"), blockId.ToString("N"));
                 result.Add(element);
             }
             else
             {
-                result.Add(CreateImportedParagraph(package, block, elements, previous));
+                var added = block.Image is not null || block.Table is not null
+                    ? package.CreateObject(block, blocks, Array.IndexOf(blocks, block), originalContent.ImportedStyle!)
+                    : CreateImportedParagraph(package, block, elements, previous);
+                if (block.BlockId is { } blockId)
+                    added.SetAttributeValue(XName.Get("id", "urn:diplomagit:block:v1"), blockId.ToString("N"));
+                result.Add(added);
             }
         }
         // Удаление защищённого блока может повредить границы секций или ссылки.
@@ -44,6 +72,9 @@ internal static partial class ImportedDocx
             throw new InvalidDataException("Удаление сложного объекта не поддерживается.");
         var section = package.Body.Element(W + "sectPr");
         package.Body.ReplaceNodes(result.Append(section).Where(element => element is not null));
+        var updated = Read(package);
+        var layout = new ServerDocumentPaginator().Calculate(updated, updated.ImportedStyle!);
+        WordDocumentFormatting.MaterializeTableContinuations(package.Document, updated, layout);
         return package.Save();
     }
 
@@ -90,7 +121,10 @@ internal static partial class ImportedDocx
 
         if (template?.Name == W + "p" && template.Element(W + "pPr") is { } properties)
         {
-            element.Add(new XElement(properties));
+            var inherited = new XElement(properties);
+            inherited.Element(W + "sectPr")?.Remove();
+            inherited.Element(W + "pageBreakBefore")?.Remove();
+            element.Add(inherited);
         }
         else if (block.Formatting is not null)
         {
@@ -99,6 +133,16 @@ internal static partial class ImportedDocx
 
         var templateRuns = template?.Descendants(W + "r").ToArray() ?? [];
         WriteRuns(package, element, block, templateRuns);
+        if (block.Text.Length == 0 && !element.Elements(W + "r").Any())
+        {
+            var inherited = block.Runs?.LastOrDefault() ?? new DocumentTextRun
+            {
+                Text = "", Formatting = block.Formatting
+            };
+            var run = CreateFormattedRun(inherited, null);
+            run.Add(new XElement(W + "t", ""));
+            element.Add(run);
+        }
 
         if (template is null
             || !previous.TryGetValue(block.FormattingSourceId!, out var templateBlock)
@@ -107,6 +151,8 @@ internal static partial class ImportedDocx
             ApplyBlockType(element, block);
         }
 
+        WordDocumentFormatting.ApplyManualAlignment(element, block);
+        WordDocumentFormatting.ApplyChecklist(element, block);
         return element;
     }
 

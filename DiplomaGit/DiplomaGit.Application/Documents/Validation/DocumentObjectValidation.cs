@@ -171,8 +171,7 @@ internal static class DocumentObjectValidation
             || image.HeightMm is < 1 or > 500
             || image.AltText is null
             || image.AltText.Length > 1_000
-            || image.DataBase64 is null
-            || validateImageData && image.DataBase64.Length > 2_800_000)
+            || image.DataBase64 is null)
         {
             return false;
         }
@@ -185,7 +184,7 @@ internal static class DocumentObjectValidation
         try
         {
             var bytes = Convert.FromBase64String(image.DataBase64);
-            return bytes.Length is >= 8 and <= 2_097_152 && (image.ContentType switch
+            return bytes.Length >= 8 && (image.ContentType switch
             {
                 "image/png" => bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }),
                 "image/jpeg" => bytes[0] == 255 && bytes[1] == 216 && bytes[2] == 255,

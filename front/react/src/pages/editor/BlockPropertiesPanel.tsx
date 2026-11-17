@@ -2,6 +2,7 @@ import type { DocumentBlock } from '../../demo/types';
 import type { ServerBlock } from '../../api/documents';
 import { AppButton } from '../../components/app/AppButton';
 import { Field, TextInput } from '../../components/app/Field';
+import { LIST_TYPES } from './documentToolbarState';
 import styles from './ServerEditorPage.module.css';
 
 interface BlockPropertiesPanelProps {
@@ -13,8 +14,6 @@ interface BlockPropertiesPanelProps {
   onSetLink: (remove: boolean) => void;
   onUpdateSource: (changes: Partial<ServerBlock>) => void;
 }
-
-const LIST_TYPES = new Set(['numbered-list', 'unordered-list', 'lettered-list', 'bibliography-item']);
 
 /** Ссылка, закладка и параметры списка выбранного абзаца — содержимое выпадающей панели «Ссылка». */
 export function BlockPropertiesPanel({
@@ -79,13 +78,32 @@ export function BlockPropertiesPanel({
                 max={9}
                 value={block.source?.listLevel ?? 1}
                 onChange={(event) =>
-                  onUpdateSource({ listLevel: Math.max(1, Math.min(9, Number(event.target.value))) })
+                  event.target.value !== '' && event.target.validity.valid && onUpdateSource({ listLevel: Number(event.target.value) })
                 }
               />
             )}
           </Field>
-          <AppButton size="sm" onClick={() => onUpdateSource({ listStartAt: 1 })}>
-            Начать заново
+          {block.type !== 'unordered-list' && (
+            <Field label="Начальный номер" hint="Пусто — продолжить нумерацию.">
+              {(id, describedBy) => (
+                <TextInput key={`${block.id}-${block.source?.listStartAt ?? 'continue'}`}
+                  id={id} aria-describedby={describedBy} type="number" min={1} max={999999}
+                  defaultValue={block.source?.listStartAt ?? ''} placeholder="Продолжить"
+                  onBlur={event => {
+                    if (!event.target.validity.valid) return;
+                    const value = event.target.value === '' ? null : Number(event.target.value);
+                    if (value !== (block.source?.listStartAt ?? null)) onUpdateSource({ listStartAt: value });
+                  }} />
+              )}
+            </Field>
+          )}
+        </div>
+      )}
+      {LIST_TYPES.has(block.type) && block.type !== 'unordered-list' && (
+        <div className={styles.propertiesActions}>
+          <AppButton size="sm" onClick={() => onUpdateSource({ listStartAt: 1 })}>Начать с 1</AppButton>
+          <AppButton size="sm" variant="ghost" onClick={() => onUpdateSource({ listStartAt: null })}>
+            Продолжить нумерацию
           </AppButton>
         </div>
       )}

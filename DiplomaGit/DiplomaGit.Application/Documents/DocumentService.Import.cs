@@ -1,4 +1,4 @@
-// Импортирует личный DOCX с новым извлечённым стилем или выбранным доступным профилем.
+﻿// Импортирует личный DOCX с новым извлечённым стилем или выбранным доступным профилем.
 using System.Globalization;
 using DiplomaGit.Application.Contracts.Documents.Responses;
 using DiplomaGit.Domain.Documents;
@@ -8,10 +8,13 @@ namespace DiplomaGit.Application.Documents;
 
 public sealed partial class DocumentService
 {
+    public Task<ErrorOr<DocumentResponse>> ImportPersonalAsync(
+        string fileName, byte[] content, Guid? styleId = null, CancellationToken cancellationToken = default) =>
+        ImportPersonalAsync(fileName, content, styleId, null, null, cancellationToken);
+
+
     public async Task<ErrorOr<DocumentResponse>> ImportPersonalAsync(
-        string fileName,
-        byte[] content,
-        Guid? styleId = null,
+        string fileName, byte[] content, Guid? styleId, string? title, string? styleName,
         CancellationToken cancellationToken = default)
     {
         var user = await currentUserProvider.GetAsync(cancellationToken);
@@ -37,11 +40,13 @@ public sealed partial class DocumentService
             return imported.Errors;
         }
 
-        var title = CreateImportedDocumentTitle(fileName);
+        title = string.IsNullOrWhiteSpace(title) ? CreateImportedDocumentTitle(fileName) : title.Trim();
+        if (title.Length > DocumentConstraints.TitleMaxLength || styleName?.Length > DocumentConstraints.DefinitionNameMaxLength)
+            return Error.Validation("Documents.ImportName", "Название превышает допустимую длину.");
         var style = selectedStyle.Value;
         if (style is null)
         {
-            var styleName = CreateImportedStyleName(title);
+            styleName = string.IsNullOrWhiteSpace(styleName) ? CreateImportedStyleName(title) : styleName.Trim();
             style = DocumentStyle.CreatePersonal(styleName, user.Value.Id, imported.Value.Definition);
         }
         else
@@ -95,8 +100,7 @@ public sealed partial class DocumentService
             StringComparison.OrdinalIgnoreCase);
 
         return hasDocxExtension
-            && content.Length > 0
-            && content.Length <= DocumentImportLimits.MaxFileBytes;
+            && content.Length > 0;
     }
 
     private static string CreateImportedDocumentTitle(string fileName)

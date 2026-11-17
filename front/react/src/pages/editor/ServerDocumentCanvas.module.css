@@ -1,0 +1,31 @@
+.viewport {
+  min-width: 0;
+  overflow: auto;
+  padding: 24px 24px 48px var(--outline-space, 28px);
+}
+.canvas {
+  width: max-content;
+  min-width: 100%;
+}
+.canvas > div {
+  margin: 0 auto;
+}
+.canvas [contenteditable] {
+  outline: none;
+}
+.canvas [data-object-controls] {
+  position: absolute;
+  z-index: 8;
+  padding: 8px;
+  background: white;
+  border: 1px solid #d3d6db;
+  box-shadow: 0 3px 12px #0002;
+  font: 13px Arial, sans-serif;
+}
+.canvas [data-document-text]:focus {
+  outline: 1px solid #28736333;
+}
+
+.canvas [data-marker]::before {
+  content: attr(data-marker);
+}

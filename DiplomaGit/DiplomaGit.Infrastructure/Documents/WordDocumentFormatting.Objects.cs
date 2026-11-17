@@ -54,11 +54,15 @@ internal static partial class WordDocumentFormatting
                         relationships,
                         availableWidthMm: null,
                         ref imageIndex);
+                    ApplyManualAlignment(nativeTable, block);
+                    foreach (var cellParagraph in nativeTable.Descendants(W + "p"))
+                        ApplyManualAlignment(cellParagraph, block);
                     WrapCaption(nativeTable, block, blocks, index, style, definitions);
                     break;
 
                 case DocumentBlockType.Image when block.Image is { } image:
                     WriteImageObject(zip, paragraph, image, imageIndex++, sectionStyle, relationships);
+                    ApplyManualAlignment(paragraph, block);
                     WrapCaption(paragraph, block, blocks, index, style, definitions);
                     break;
 

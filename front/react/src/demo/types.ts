@@ -97,6 +97,7 @@ export interface ElementFormat {
   spaceAfter: number;
   /** Отступ слева, мм. */
   indentLeft: number;
+  listLevelIndentStepMm?: number;
   /** Отступ первой строки, мм. */
   firstLineIndent: number;
   /** Разрыв страницы перед блоком. */

@@ -21,6 +21,15 @@ const documentPath = (documentId: string) => `/api/v1/documents/${documentId}`;
 
 /** `/api/v1/documents`, `/api/v1/groups/{id}/documents` — документы и их DOCX-файлы. */
 export const documentsApi = {
+  importFile: (file: File, styleId: string | null, title: string, styleName: string) => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('title', title);
+    if (styleId) form.append('styleId', styleId);
+    else form.append('styleName', styleName);
+    return apiRequest<DocumentSummary>('/api/v1/documents/import', { method: 'POST', body: form });
+  },
+
   /** Документы, созданные текущим пользователем: личные и групповые. */
   listCreated: (signal?: AbortSignal) => apiRequest<DocumentListItem[]>('/api/v1/documents', { signal }),
 

@@ -67,11 +67,14 @@ internal static partial class WordDocumentFormatting
                 style.BlockStyles.Get(SemanticBlockKind.Body).Paragraph.Advanced.DefaultTabStopMm);
             var pagination = new ServerDocumentPaginator().Calculate(content, style);
             ApplyServerPagination(document, content, pagination);
+            CacheContentsPageNumbers(document, pagination, style.Layout.PageNumbering);
             ApplyNumberedSection(zip, document, relationships, pagination, style.Layout.PageNumbering);
             if (content.Blocks.Any(block => block.PageSetup is not null)) ApplyPageSections(document, style);
+            KeepRelatedContent(document);
             NormalizeOrder(document);
             NormalizeOrder(definitions);
             NativeDocumentProfile.Store(document, definitions, style);
+            MaterializeTableContinuations(document, content, pagination);
             WriteXmlPart(zip, "word/document.xml", document);
             WriteXmlPart(zip, "word/styles.xml", definitions);
             WriteXmlPart(zip, "word/_rels/document.xml.rels", relationships);
@@ -88,7 +91,7 @@ internal static partial class WordDocumentFormatting
 
     private static void WriteBlockIdentities(XDocument document, XElement[] paragraphs, DocumentBlock[] blocks)
     {
-        if (!blocks.Any(block => block.BlockId.HasValue)) return;
+
         var root = document.Root!;
         const string prefix = "dgBlock";
         root.SetAttributeValue(XNamespace.Xmlns + prefix, BlockIdentity.NamespaceName);
@@ -97,8 +100,11 @@ internal static partial class WordDocumentFormatting
             .Split(' ', StringSplitOptions.RemoveEmptyEntries).Append(prefix).Distinct();
         root.SetAttributeValue(compatibility + "Ignorable", string.Join(" ", ignored));
         for (var index = 0; index < blocks.Length; index++)
+        {
+            paragraphs[index].SetAttributeValue(BlockIdentity + "listParents", blocks[index].ListIncludeParentNumbers);
             if (blocks[index].BlockId is { } id)
                 paragraphs[index].SetAttributeValue(BlockIdentity + "id", id.ToString("N"));
+        }
     }
 
     private static string HeadingBase(DocumentBlockType type) => type switch

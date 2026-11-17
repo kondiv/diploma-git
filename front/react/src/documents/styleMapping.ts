@@ -69,6 +69,9 @@ export function styleFromServer(style: DocumentStyle | null): DemoStyle {
     }
     if (definition.list) {
       format.listMarker = definition.list.marker;
+      format.indentLeft = definition.list.leftIndentMm;
+      format.firstLineIndent = -definition.list.hangingIndentMm;
+      format.listLevelIndentStepMm = definition.list.levelIndentStepMm ?? 6.25;
       format.listNumberFormat = definition.list.numberFormat;
       format.includeParentNumbers = definition.list.includeParentNumbers;
       format.autoNumber = definition.list.numberFormat !== 'Bullet';

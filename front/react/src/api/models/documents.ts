@@ -36,6 +36,8 @@ export interface DocumentPageSetup {
 
 export interface ServerBlock {
   type: ServerBlockType;
+  checked?: boolean | null;
+  alignment?: TextAlignment | null;
   pageSetup?: DocumentPageSetup | null;
   /** Постоянный идентификатор блока: к нему привязаны комментарии. Новые блоки получают UUID в редакторе. */
   blockId?: string | null;
@@ -121,7 +123,7 @@ export interface SemanticBlockStyle {
   paragraph: ParagraphStyleDefinition;
   caption?: { label: string; separator: string; position: 'Above' | 'Below'; endPunctuation: string; numbering: { startAt: number; scope?: string; separator?: string } } | null;
   table?: { borderWidthPt: number; borderColor: string; cellPaddingMm: number; widthPercent: number } | null;
-  list?: { marker: string; numberFormat: string; level: number; leftIndentMm: number; hangingIndentMm: number; restartAfterHigherLevel: boolean; includeParentNumbers: boolean } | null;
+  list?: { marker: string; numberFormat: string; level: number; leftIndentMm: number; hangingIndentMm: number; levelIndentStepMm?: number; restartAfterHigherLevel: boolean; includeParentNumbers: boolean } | null;
 }
 
 export interface DocumentStyleDefinition {

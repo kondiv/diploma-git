@@ -1,3 +1,4 @@
+import { documentEditorApi } from '../api/documentEditor';
 import { documentsApi, type DocumentListItem } from '../api/documents';
 import type { GroupRole, UserGroupMembership } from '../api/types';
 import { usersApi } from '../api/users';
@@ -55,7 +56,7 @@ export async function loadDocumentEntries(userId: string, signal?: AbortSignal) 
 /** Переименование: API принимает название только вместе с содержимым, поэтому текущее содержимое сохраняется как есть. */
 export async function renameDocument(documentId: string, title: string) {
   const details = await documentsApi.get(documentId);
-  await documentsApi.update(documentId, { title, content: details.content });
+  await documentEditorApi.edit(documentId, details.commitSha, { action: 'Rename', text: title });
 }
 
 export function deleteDocument(item: Pick<DocumentListItem, 'id' | 'groupId'>) {

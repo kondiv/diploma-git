@@ -60,6 +60,9 @@ internal static partial class ImportedDocx
 
             blocks.Add(block with
             {
+                BlockId = Guid.TryParse((string?)element.Attribute(XName.Get("id", "urn:diplomagit:block:v1")), out var blockId) ? blockId : null,
+                Alignment = WordDocumentFormatting.ReadManualAlignment(element),
+                Checked = (bool?)element.Attribute(XName.Get("checked", "urn:diplomagit:block:v1")),
                 SourceId = id,
                 SourceBookmarks = element.Descendants(W + "bookmarkStart").Select(bookmark => (string?)bookmark.Attribute(W + "name"))
                     .Where(name => name is not null).Cast<string>().Distinct().ToArray()
@@ -234,7 +237,8 @@ internal static partial class ImportedDocx
             var formatting = resolver.Paragraph(paragraph, run);
             return new DocumentTextRun
             {
-                Text = ReadText(run),
+                Text = (string?)run.Element(W + "rPr")?.Element(W + "rStyle")?.Attribute(W + "val") == "DiplomaGitCheckbox"
+                    ? "" : ReadText(run),
                 Formatting = formatting,
                 Bold = formatting.Bold,
                 SourceRunId = index,
@@ -243,6 +247,12 @@ internal static partial class ImportedDocx
         }).Where(run => run.Text.Length > 0).ToArray();
         var heading = resolver.HeadingLevel(paragraph);
         var type = heading is { } level ? Enum.Parse<DocumentBlockType>("Heading" + level) : DocumentBlockType.Paragraph;
+        var title = string.Concat(runs.Select(run => run.Text)).Trim().ToUpperInvariant();
+        if (title is "АННОТАЦИЯ" or "ОГЛАВЛЕНИЕ" or "СОДЕРЖАНИЕ" or "ВВЕДЕНИЕ"
+            or "ЗАКЛЮЧЕНИЕ" or "СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ" or "ПРИЛОЖЕНИЯ")
+            type = DocumentBlockType.StructuralHeading;
+        else if (System.Text.RegularExpressions.Regex.IsMatch(title, @"^ПРИЛОЖЕНИЕ\s+[А-ЯA-Z]$"))
+            type = DocumentBlockType.AppendixLabel;
         var num = resolver.Numbering(paragraph);
         var numId = (string?)num?.Element(W + "numId")?.Attribute(W + "val");
         var listLevel = (int?)num?.Element(W + "ilvl")?.Attribute(W + "val") ?? 0;
