@@ -266,18 +266,25 @@ public sealed class DocumentModelTests
         var table = definition.BlockStyles.Get(SemanticBlockKind.Table).Table!;
 
         Assert.Equal(DocumentStyleDefinition.CurrentSchemaVersion, definition.SchemaVersion);
-        Assert.Equal(10, definition.Layout.Page.MarginRightMm);
+        Assert.Equal(15, definition.Layout.Page.MarginRightMm);
         Assert.Equal(12.7m, definition.Layout.HeaderFooter.FooterDistanceMm);
-        Assert.Equal(3, definition.Layout.PageNumbering.StartAt);
-        Assert.True(definition.Layout.PageNumbering.ShowOnFirstPage);
-        Assert.Equal(18, heading1.FontSizePt);
-        Assert.Equal(16, heading2.FontSizePt);
+        Assert.Equal(1, definition.Layout.PageNumbering.StartAt);
+        Assert.False(definition.Layout.PageNumbering.ShowOnFirstPage);
+        Assert.Equal(14, heading1.FontSizePt);
+        Assert.Equal(14, heading2.FontSizePt);
         Assert.Equal(8.47m, heading2.SpaceBeforeMm);
         Assert.Equal(12, figureCaption.FontSizePt);
-        Assert.True(figureCaption.Bold);
-        Assert.True(tableCaption.Italic);
-        Assert.Equal(10, tableHeader.FontSizePt);
-        Assert.True(tableHeader.Bold);
+        Assert.False(figureCaption.Bold);
+        Assert.False(tableCaption.Italic);
+        Assert.Equal(12, tableHeader.FontSizePt);
+        Assert.False(tableHeader.Bold);
+        Assert.False(definition.Rules.HeadingNumbering.TrailingPeriod);
+        Assert.Equal("—", definition.BlockStyles.Get(SemanticBlockKind.UnorderedList).List!.Marker);
+        Assert.Equal("%1)", definition.BlockStyles.Get(SemanticBlockKind.NumberedList).List!.Marker);
+        Assert.Equal(1, figureCaption.LineSpacing.Value);
+        Assert.Equal(1, tableCaption.LineSpacing.Value);
+        Assert.Equal(NumberingScope.Continuous, definition.Rules.ObjectNumbering.Tables.Scope);
+        Assert.Equal(12.5m, definition.BlockStyles.Get(SemanticBlockKind.Footnote).Paragraph.FirstLineIndentMm);
         Assert.Equal(1, table.BorderWidthPt);
         Assert.Equal(TableWidthMode.Fixed, table.WidthMode);
         Assert.Equal(

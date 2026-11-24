@@ -214,7 +214,8 @@ public sealed class ServerDocumentPaginatorTests
     [Fact]
     public void ExportUsesBodyWidthAndAllowsTableRowsToContinue()
     {
-        var written = codec.Write(Content(Table(3)), Profile(160, 110));
+        var profile = Profile(160, 110);
+        var written = codec.Write(Content(Table(3)), profile);
         Assert.False(written.IsError);
         using var stream = new MemoryStream(written.Value);
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
@@ -226,7 +227,7 @@ public sealed class ServerDocumentPaginatorTests
         Assert.All(rows.Take(rows.Length - 1), row => Assert.All(row.Descendants(w + "p"),
             paragraph => Assert.Equal("0", (string?)paragraph.Element(w + "pPr")?.Element(w + "keepNext")?.Attribute(w + "val"))));
         var gridWidth = xml.Descendants(w + "gridCol").Sum(column => (int)column.Attribute(w + "w")!);
-        var expected = (160 - 30 - 10) * 1440 / 25.4;
+        var expected = (160 - (double)profile.Layout.Page.MarginLeftMm - (double)profile.Layout.Page.MarginRightMm) * 1440 / 25.4;
         Assert.InRange(gridWidth, expected - 2, expected + 2);
     }
 
@@ -375,10 +376,10 @@ public sealed class ServerDocumentPaginatorTests
 
         var layout = paginator.Calculate(content, Profile(210, 297));
 
-        Assert.Equal("1.", layout.Blocks[1].Marker!.Trim());
-        Assert.Equal("1.1.", layout.Blocks[2].Marker!.Trim());
-        Assert.Equal("2.", layout.Blocks[3].Marker!.Trim());
-        Assert.Equal("3.", layout.Blocks[4].Marker!.Trim());
+        Assert.Equal("1", layout.Blocks[1].Marker!.Trim());
+        Assert.Equal("1.1", layout.Blocks[2].Marker!.Trim());
+        Assert.Equal("2", layout.Blocks[3].Marker!.Trim());
+        Assert.Equal("3", layout.Blocks[4].Marker!.Trim());
         Assert.True(layout.Blocks[1].PageIndex > layout.Blocks[0].PageIndex);
         Assert.True(layout.Blocks[3].PageIndex > layout.Blocks[2].PageIndex);
         Assert.True(layout.Blocks[4].PageIndex > layout.Blocks[3].PageIndex);
@@ -423,7 +424,7 @@ public sealed class ServerDocumentPaginatorTests
         var layout = paginator.Calculate(content, style);
         var headings = layout.Blocks.Where(item => item.Marker is not null).ToArray();
 
-        Assert.Equal(["1.", "2.", "3."], headings.Select(item => item.Marker!.Trim()).ToArray());
+        Assert.Equal(["1", "2", "3"], headings.Select(item => item.Marker!.Trim()).ToArray());
         Assert.Equal([1, 2, 3], headings.Select(item => item.PageIndex).ToArray());
 
         var written = codec.Write(content, style);
