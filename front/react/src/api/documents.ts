@@ -13,6 +13,8 @@ import type {
   DocumentStyleDefinition,
   DocumentSummary,
   DocumentUserAccess,
+  DocumentVersion,
+  DocumentVersionHistory,
 } from './models/documents';
 export type * from './models/documents';
 export { COMMENT_SELECTION_MAX_LENGTH, COMMENT_TEXT_MAX_LENGTH, DOCUMENT_TITLE_MAX_LENGTH } from './models/documents';
@@ -82,6 +84,23 @@ export const documentsApi = {
   /** Активирует ссылку: текущий пользователь получает доступ, ссылка становится использованной. */
   claimShareLink: (token: string) =>
     apiRequest<DocumentShareLinkClaim>(`/api/v1/document-share-links/${encodeURIComponent(token)}/claim`),
+};
+
+const versionsPath = (documentId: string) => `${documentPath(documentId)}/versions`;
+
+/** Явные снимки DOCX. Эти запросы не перезаписывают рабочий документ. */
+export const versionsApi = {
+  list: (documentId: string, signal?: AbortSignal) =>
+    apiRequest<DocumentVersionHistory>(versionsPath(documentId), { signal }),
+
+  create: (documentId: string, input: { message: string; expectedSha256: string; expectedHead: string | null }) =>
+    apiRequest<DocumentVersion>(versionsPath(documentId), { method: 'POST', body: input }),
+
+  preview: (documentId: string, versionId: string, signal?: AbortSignal) =>
+    apiRequest<DocumentContent>(`${versionsPath(documentId)}/${encodeURIComponent(versionId)}/preview`, { signal }),
+
+  download: (documentId: string, version: DocumentVersion) =>
+    apiDownload(`${versionsPath(documentId)}/${encodeURIComponent(version.id)}/download`, `version-${version.number}.docx`),
 };
 
 /** `/api/v1/documents/{id}/comments` — комментарии к фрагментам текста. */

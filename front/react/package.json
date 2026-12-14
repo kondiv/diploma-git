@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test:documents": "node scripts/test-document-formatting.mjs",
-    "test:discussions": "node scripts/test-discussions-browser.mjs",
+    "test:discussions": "node scripts/test-editor-browser.mjs discussions",
+    "test:versions": "node scripts/test-editor-browser.mjs versions",
     "preview": "vite preview"
   },
   "dependencies": {

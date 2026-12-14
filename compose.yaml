@@ -17,6 +17,9 @@ services:
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=diplomagit;Username=diplomagit;Password=diplomagit"
       S3__ServiceUrl: "http://minio:9000"
       Invitations__PublicAppUrl: http://localhost:4000
+      DocumentVersions__RootPath: /var/lib/diplomagit/versions
+    volumes:
+      - document_versions:/var/lib/diplomagit/versions
     ports:
       - "5000:5000"
     depends_on:
@@ -151,3 +154,4 @@ volumes:
   postgres_data:
   minio_data:
   keycloak_data:
+  document_versions:

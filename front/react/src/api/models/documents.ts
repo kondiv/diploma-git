@@ -57,6 +57,24 @@ export interface DocumentContent {
   blocks: ServerBlock[];
 }
 
+/** id идентифицирует Git-коммит, sha256 — содержимое DOCX, как commitSha в редакторе. */
+export interface DocumentVersion {
+  id: string;
+  number: number;
+  createdAtUtc: string;
+  authorName: string;
+  sha256: string;
+  sizeBytes: number;
+  isCurrent: boolean;
+  message: string;
+}
+
+export interface DocumentVersionHistory {
+  versions: DocumentVersion[];
+  canCreate: boolean;
+  currentSha256: string;
+}
+
 export interface DocumentListItem {
   id: string;
   title: string;

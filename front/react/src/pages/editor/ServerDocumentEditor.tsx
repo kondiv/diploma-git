@@ -486,7 +486,7 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
           <Badge tone="neutral">В работе</Badge>
           </div>
           <span className={styles.meta}>
-            <span className={styles.branch} title="Ветки появятся вместе с API версий документа (GIT-3 #108)">
+            <span className={styles.branch} title="Отдельные ветки пока недоступны (GIT-3 #108)">
               <BranchIcon size={15} />
             Основной вариант
             </span>
@@ -521,6 +521,9 @@ export function ServerDocumentEditor({ details, access }: { details: DocumentDet
           </AppButton>
           <DocumentHeaderActions
             documentId={details.id}
+            documentTitle={savedTitle}
+            draftSha256={projection?.document.commitSha ?? details.commitSha}
+            draftPending={dirty || status.kind !== 'saved'}
             canShare={access.own && !access.groupId}
             isGroupDocument={Boolean(access.groupId)}
             readOnly={readOnly}

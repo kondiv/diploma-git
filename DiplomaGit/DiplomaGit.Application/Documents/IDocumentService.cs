@@ -8,6 +8,18 @@ namespace DiplomaGit.Application.Documents;
 
 public interface IDocumentService
 {
+    Task<ErrorOr<DocumentHistoryResponse>> ListVersionsAsync(
+        Guid documentId, CancellationToken cancellationToken = default);
+
+    Task<ErrorOr<DocumentVersionResponse>> CreateVersionAsync(
+        Guid documentId, CreateDocumentVersionRequest request, CancellationToken cancellationToken = default);
+
+    Task<ErrorOr<DocumentFile>> DownloadVersionAsync(
+        Guid documentId, string versionId, CancellationToken cancellationToken = default);
+
+    Task<ErrorOr<DocumentContent>> PreviewVersionAsync(
+        Guid documentId, string versionId, CancellationToken cancellationToken = default);
+
     Task<ErrorOr<DocumentResponse>> MigrateDraftAsync(MigrateDocumentDraftRequest request, CancellationToken cancellationToken = default);
 
     Task<ErrorOr<DocumentEditorResponse>> GetEditorAsync(Guid documentId, CancellationToken cancellationToken = default);
