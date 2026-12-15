@@ -64,6 +64,7 @@ public static class DependencyInjection
         services.AddSingleton<IInvitationLinkGenerator, InvitationLinkGenerator>();
         services.AddScoped<IAvatarStorage, S3AvatarStorage>();
         services.AddScoped<IDocumentFileStorage, S3DocumentFileStorage>();
+        services.AddSingleton<IDocumentVersionStore, GitDocumentVersionStore>();
         services.AddSingleton<IDocumentContentCodec, OfficeImoDocumentContentCodec>();
         services.AddSingleton<IDocumentPaginator, ServerDocumentPaginator>();
 

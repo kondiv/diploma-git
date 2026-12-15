@@ -22,7 +22,8 @@ public sealed partial class DocumentService(
     IDocumentTemplateRepository templates,
     IDocumentPaginator? paginator = null,
     IDocumentCommentRepository? commentRepository = null,
-    TimeProvider? timeProvider = null) : IDocumentService
+    TimeProvider? timeProvider = null,
+    IDocumentVersionStore? versionStore = null) : IDocumentService
 {
     private static readonly TimeSpan ShareLinkLifetime = TimeSpan.FromDays(7);
 
@@ -127,7 +128,7 @@ public sealed partial class DocumentService(
         var document = await documentRepository.GetAsync(documentId, trackChanges, cancellationToken);
         return document is null
             ? DocumentErrors.NotFound
-            : new DocumentContext(currentUser.Value.Id, document);
+            : new DocumentContext(currentUser.Value.Id, document, currentUser.Value.DisplayName);
     }
 
     private async Task<ErrorOr<T>> SaveAsync<T>(T response, CancellationToken cancellationToken)

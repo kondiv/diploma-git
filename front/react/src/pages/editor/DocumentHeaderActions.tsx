@@ -5,6 +5,7 @@ import { usePopover } from '../../components/app/usePopover';
 import { Modal } from '../../components/ui/Modal';
 import { ChevronDownIcon, CommitIcon, ExportIcon, PeopleIcon, SendIcon } from '../../components/icons';
 import { DocumentSharing } from './DocumentSharing';
+import { DocumentVersions } from './DocumentVersions';
 import styles from './ServerEditorPage.module.css';
 
 const SHARE_TITLE_ID = 'document-share-title';
@@ -12,10 +13,13 @@ const REVIEW_TITLE_ID = 'document-review-title';
 
 /**
  * Действия в шапке документа: доступ, скачивание, коммит и — для документа группы — отправка на проверку.
- * Коммиты, проверки и PDF ждут серверного API: кнопки есть, но недоступные действия выключены с пояснением.
+ * Проверки и PDF ждут серверного API: кнопки есть, но недоступные действия выключены с пояснением.
  */
 export function DocumentHeaderActions({
   documentId,
+  documentTitle,
+  draftSha256,
+  draftPending,
   canShare,
   isGroupDocument,
   readOnly,
@@ -23,6 +27,9 @@ export function DocumentHeaderActions({
   onDownloadDocx,
 }: {
   documentId: string;
+  documentTitle: string;
+  draftSha256: string;
+  draftPending: boolean;
   /** Владелец личного документа: ссылки доступа есть только у документов без группы. */
   canShare: boolean;
   isGroupDocument: boolean;
@@ -31,6 +38,7 @@ export function DocumentHeaderActions({
   onDownloadDocx: () => void;
 }) {
   const { open: downloadOpen, toggle: toggleDownload, close: closeDownload, ref: downloadRef } = usePopover();
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
 
@@ -62,11 +70,16 @@ export function DocumentHeaderActions({
         )}
       </div>
 
-      <AppButton size="sm" variant={isGroupDocument ? 'secondary' : 'primary'} disabled
+      <AppButton size="sm" variant={isGroupDocument ? 'secondary' : 'primary'}
         icon={<CommitIcon size={15} stroke="currentColor" />}
-        title="Коммиты появятся вместе с API истории документа (GIT-2 #107)">
-        Коммит
+        aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}>
+        История версий
       </AppButton>
+      {historyOpen && (
+        <DocumentVersions documentId={documentId} documentTitle={documentTitle}
+          draftSha256={draftSha256} draftPending={draftPending} readOnly={readOnly}
+          onClose={() => setHistoryOpen(false)} />
+      )}
       {isGroupDocument && (
         <AppButton size="sm" variant="primary" disabled={readOnly} icon={<SendIcon size={15} stroke="#FFFFFF" />}
           aria-haspopup="dialog" onClick={() => setReviewOpen(true)}>

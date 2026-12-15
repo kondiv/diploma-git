@@ -146,6 +146,10 @@ DTO и бизнес-проверки определены в backend. Созда
 | PUT | `/documents/{d}` | `{ "title"?, "styleId"?, "content": { "blocks": [...] } }` | 200 `{ "updated_at_utc": … }` |
 | DELETE | `/documents/{d}` | — | 204 |
 | GET | `/documents/{d}/file` | — | 200, DOCX, `Content-Disposition` |
+| GET | `/documents/{d}/versions` | — | 200 DocumentHistoryResponse |
+| POST | `/documents/{d}/versions` | `{ "message": "Введение", "expectedSha256": "…", "expectedHead": null }` | 200 DocumentVersionResponse; 409 при конфликте или дублировании |
+| GET | `/documents/{d}/versions/{versionId}/preview` | — | 200 DocumentContent |
+| GET | `/documents/{d}/versions/{versionId}/download` | — | 200, DOCX, `Content-Disposition` |
 | PUT | `/documents/{d}/style` | `{ "styleId": "UUID" }` | 200 DocumentDetailsResponse |
 | GET | `/documents/{d}/users` | — | 200 DocumentUserAccessResponse[] |
 | GET | `/documents/{d}/comments` | — | 200 DocumentCommentResponse[] |

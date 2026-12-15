@@ -5,6 +5,18 @@ namespace DiplomaGit.Application.Documents;
 
 public static class DocumentErrors
 {
+    public static Error VersionNotFound => Error.NotFound(
+        "Documents.VersionNotFound", "Версия не найдена.");
+
+    public static Error HistoryUnavailable => Error.Failure(
+        "Documents.HistoryUnavailable", "Не удалось обратиться к истории версий.");
+
+    public static Error StaleVersion => Error.Conflict(
+        "Documents.StaleVersion", "Документ или история изменились. Обновите данные.");
+
+    public static Error UnchangedVersion => Error.Conflict(
+        "Documents.UnchangedVersion", "С последней версии документ не изменился.");
+
     public static Error InvalidImport => Error.Validation("Documents.InvalidImport",
         "Загрузите корректный DOCX. Файлы с паролем и макросами не поддерживаются.");
 
