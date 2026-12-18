@@ -7,7 +7,7 @@
       "size": "A4",
       "orientation": "Portrait",
       "marginLeftMm": 30,
-      "marginRightMm": 10,
+      "marginRightMm": 15,
       "marginTopMm": 20,
       "marginBottomMm": 20,
       "gutterMm": 0,
@@ -23,7 +23,7 @@
     "headerFooter": {
       "headerDistanceMm": 12.7,
       "footerDistanceMm": 12.7,
-      "differentFirstPage": false,
+      "differentFirstPage": true,
       "differentOddAndEvenPages": false,
       "header": {
         "enabled": false,
@@ -157,10 +157,10 @@
     "pageNumbering": {
       "firstNumberedPage": 1,
       "enabled": true,
-      "startAt": 3,
+      "startAt": 1,
       "format": "Arabic",
       "position": "BottomCenter",
-      "showOnFirstPage": true,
+      "showOnFirstPage": false,
       "prefix": "",
       "suffix": ""
     },
@@ -269,7 +269,7 @@
             }
           },
           "fontFamily": "Times New Roman",
-          "fontSizePt": 18,
+          "fontSizePt": 14,
           "color": "#000000",
           "bold": true,
           "italic": false,
@@ -336,7 +336,7 @@
             }
           },
           "fontFamily": "Times New Roman",
-          "fontSizePt": 18,
+          "fontSizePt": 14,
           "color": "#000000",
           "bold": true,
           "italic": false,
@@ -346,7 +346,7 @@
           "textTransform": "None",
           "characterSpacingPt": 0,
           "characterScalePercent": 100,
-          "alignment": "Justify",
+          "alignment": "Left",
           "lineSpacing": {
             "mode": "Multiple",
             "value": 1.5,
@@ -403,7 +403,7 @@
             }
           },
           "fontFamily": "Times New Roman",
-          "fontSizePt": 16,
+          "fontSizePt": 14,
           "color": "#000000",
           "bold": true,
           "italic": false,
@@ -413,7 +413,7 @@
           "textTransform": "None",
           "characterSpacingPt": 0,
           "characterScalePercent": 100,
-          "alignment": "Justify",
+          "alignment": "Left",
           "lineSpacing": {
             "mode": "Multiple",
             "value": 1.5,
@@ -480,7 +480,7 @@
           "textTransform": "None",
           "characterSpacingPt": 0,
           "characterScalePercent": 100,
-          "alignment": "Justify",
+          "alignment": "Left",
           "lineSpacing": {
             "mode": "Multiple",
             "value": 1.5,
@@ -537,7 +537,7 @@
             }
           },
           "fontFamily": "Times New Roman",
-          "fontSizePt": 13,
+          "fontSizePt": 14,
           "color": "#000000",
           "bold": true,
           "italic": false,
@@ -547,7 +547,7 @@
           "textTransform": "None",
           "characterSpacingPt": 0,
           "characterScalePercent": 100,
-          "alignment": "Justify",
+          "alignment": "Left",
           "lineSpacing": {
             "mode": "Multiple",
             "value": 1.5,
@@ -632,7 +632,7 @@
           "suppressHyphenation": false
         },
         "list": {
-          "marker": "•",
+          "marker": "—",
           "numberFormat": "Bullet",
           "level": 1,
           "leftIndentMm": 12.5,
@@ -784,7 +784,7 @@
           "suppressHyphenation": false
         },
         "list": {
-          "marker": "%1.",
+          "marker": "%1)",
           "numberFormat": "Arabic",
           "level": 1,
           "leftIndentMm": 12.5,
@@ -1190,7 +1190,7 @@
           "fontFamily": "Times New Roman",
           "fontSizePt": 12,
           "color": "#000000",
-          "bold": true,
+          "bold": false,
           "italic": false,
           "underline": false,
           "strikeThrough": false,
@@ -1201,7 +1201,7 @@
           "alignment": "Center",
           "lineSpacing": {
             "mode": "Multiple",
-            "value": 1.5,
+            "value": 1,
             "unit": "Multiplier"
           },
           "firstLineIndentMm": 0,
@@ -1210,7 +1210,7 @@
           "spaceBeforeMm": 0,
           "spaceAfterMm": 0,
           "pageBreakBefore": false,
-          "keepWithNext": true,
+          "keepWithNext": false,
           "keepLinesTogether": false,
           "widowControl": true,
           "suppressHyphenation": true
@@ -1221,10 +1221,10 @@
         "caption": {
           "position": "Below",
           "label": "Рисунок",
-          "separator": " - ",
+          "separator": " — ",
           "endPunctuation": "",
           "numbering": {
-            "scope": "WithinSection",
+            "scope": "Continuous",
             "separator": ".",
             "startAt": 1
           }
@@ -1343,7 +1343,7 @@
           "fontSizePt": 12,
           "color": "#000000",
           "bold": false,
-          "italic": true,
+          "italic": false,
           "underline": false,
           "strikeThrough": false,
           "smallCaps": false,
@@ -1353,7 +1353,7 @@
           "alignment": "Left",
           "lineSpacing": {
             "mode": "Multiple",
-            "value": 1.5,
+            "value": 1,
             "unit": "Multiplier"
           },
           "firstLineIndentMm": 0,
@@ -1373,10 +1373,10 @@
         "caption": {
           "position": "Above",
           "label": "Таблица",
-          "separator": " - ",
+          "separator": " — ",
           "endPunctuation": "",
           "numbering": {
-            "scope": "WithinSection",
+            "scope": "Continuous",
             "separator": ".",
             "startAt": 1
           }
@@ -1417,9 +1417,9 @@
             }
           },
           "fontFamily": "Times New Roman",
-          "fontSizePt": 10,
+          "fontSizePt": 12,
           "color": "#000000",
-          "bold": true,
+          "bold": false,
           "italic": false,
           "underline": false,
           "strikeThrough": false,
@@ -1427,7 +1427,7 @@
           "textTransform": "None",
           "characterSpacingPt": 0,
           "characterScalePercent": 100,
-          "alignment": "Left",
+          "alignment": "Center",
           "lineSpacing": {
             "mode": "Multiple",
             "value": 1.5,
@@ -1484,7 +1484,7 @@
             }
           },
           "fontFamily": "Times New Roman",
-          "fontSizePt": 10,
+          "fontSizePt": 12,
           "color": "#000000",
           "bold": false,
           "italic": false,
@@ -1588,7 +1588,7 @@
           "numberAlignment": "Right",
           "numberTemplate": "({number})",
           "numbering": {
-            "scope": "WithinSection",
+            "scope": "Continuous",
             "separator": ".",
             "startAt": 1
           },
@@ -1763,7 +1763,7 @@
             }
           },
           "fontFamily": "Times New Roman",
-          "fontSizePt": 10,
+          "fontSizePt": 12,
           "color": "#000000",
           "bold": false,
           "italic": false,
@@ -1779,7 +1779,7 @@
             "value": 1.5,
             "unit": "Multiplier"
           },
-          "firstLineIndentMm": 0,
+          "firstLineIndentMm": 12.5,
           "leftIndentMm": 0,
           "rightIndentMm": 0,
           "spaceBeforeMm": 0,
@@ -1911,7 +1911,7 @@
             }
           },
           "fontFamily": "Times New Roman",
-          "fontSizePt": 18,
+          "fontSizePt": 14,
           "color": "#000000",
           "bold": true,
           "italic": false,
@@ -1978,7 +1978,7 @@
             }
           },
           "fontFamily": "Times New Roman",
-          "fontSizePt": 18,
+          "fontSizePt": 14,
           "color": "#000000",
           "bold": true,
           "italic": false,
@@ -2088,21 +2088,21 @@
       "maximumDepth": 4,
       "separator": ".",
       "numberSuffix": " ",
-      "trailingPeriod": true
+      "trailingPeriod": false
     },
     "objectNumbering": {
       "figures": {
-        "scope": "WithinSection",
+        "scope": "Continuous",
         "separator": ".",
         "startAt": 1
       },
       "tables": {
-        "scope": "WithinSection",
+        "scope": "Continuous",
         "separator": ".",
         "startAt": 1
       },
       "formulas": {
-        "scope": "WithinSection",
+        "scope": "Continuous",
         "separator": ".",
         "startAt": 1
       },
@@ -2143,8 +2143,8 @@
     }
   },
   "inlineStyles": {
-    "hyperlinkColor": "#0563C1",
-    "hyperlinkUnderline": true
+    "hyperlinkColor": "#000000",
+    "hyperlinkUnderline": false
   },
   "sectionOverrides": [
     {
